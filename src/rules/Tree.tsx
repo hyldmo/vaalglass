@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { activeWeaponSets } from '../../workers/src/rules/validate'
+import { describeBuild } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { Findings, Snapshot } from './shared'
@@ -56,13 +57,16 @@ export default function Tree() {
 	}, [nodes])
 
 	const className = build?.className ?? (chosenClass || view.classes[0] || '')
+	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
+
 	useEffect(() => {
 		if (!className) return
 		const sets = build && activeWeaponSets(build)
 		const exclusive = new Set(Object.values(sets ?? {}).flat())
-		const nodes = build?.nodes ?? []
+		const allocated = build?.nodes ?? []
 		mutate({
-			nodes: weapon && sets ? nodes.filter(id => !exclusive.has(id) || sets[weapon]?.includes(id)) : nodes,
+			nodes:
+				weapon && sets ? allocated.filter(id => !exclusive.has(id) || sets[weapon]?.includes(id)) : allocated,
 			class_name: className,
 			ascendancy: build?.ascendancy || undefined,
 			tree_version: build?.treeVersion || undefined,
@@ -89,51 +93,57 @@ export default function Tree() {
 						: colors.node
 	const name = (id: string) => view.byId.get(id)?.name ?? id
 
+	function selectTarget(id: string) {
+		setTarget(id)
+		setSearch(id ? name(id) : '')
+	}
+
 	function pick(value: string) {
 		setSearch(value)
 		const node = view.named.find(item => item.name.toLowerCase() === value.trim().toLowerCase())
 		if (node) setTarget(node.id)
+		else if (!value.trim()) setTarget('')
 	}
 
 	return (
 		<main className="page">
-			<header>
-				<h1>Passive tree</h1>
-				<p className="muted">
-					{build
-						? `Checking the ${build.className}${build.ascendancy ? ` ${build.ascendancy}` : ''} allocation from your imported build.`
-						: 'Choose a class and a target to find the shortest legal path. '}
-					{!build && <Link to="/build">Import a build</Link>}
-					{!build && ' to check its allocation.'}
+			<h1>Passive tree</h1>
+			{graph.error && (
+				<p role="alert" className="error">
+					{graph.error.message}
 				</p>
-			</header>
-			{graph.error && <p className="error">{graph.error.message}</p>}
-			{graph.data && !graph.data.nodes.length && (
-				<p className="muted">This catalog snapshot has no passive tree data.</p>
 			)}
+			{graph.data && !graph.data.nodes.length && <p className="muted">No passive tree data in this catalog.</p>}
 			<div className="grid lg:grid-cols-[2fr_1fr]">
 				<section className="panel" aria-labelledby="map-title">
-					{build && Object.keys(activeWeaponSets(build) ?? {}).length > 0 && (
-						<label>
-							Path from
-							<select value={weapon} onChange={e => setWeapon(e.target.value)}>
-								<option value="">Shared passives</option>
-								{Object.keys(activeWeaponSets(build) ?? {}).map(id => (
-									<option key={id} value={id}>
-										Weapon set {id}
-									</option>
-								))}
-							</select>
-						</label>
-					)}
-					<h2 id="map-title">Map</h2>
-					<div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
+					<div className="table-head">
+						<h2 id="map-title">Map</h2>
+						{build ? (
+							<span className="badge badge-gold">{describeBuild(build)}</span>
+						) : (
+							<Link to="/build">Import build →</Link>
+						)}
+					</div>
+					<div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
 						{!build && (
 							<label>
 								Class
 								<select value={className} onChange={event => setChosenClass(event.target.value)}>
 									{view.classes.map(item => (
 										<option key={item}>{item}</option>
+									))}
+								</select>
+							</label>
+						)}
+						{weaponSetKeys.length > 0 && (
+							<label>
+								Weapon set
+								<select value={weapon} onChange={e => setWeapon(e.target.value)}>
+									<option value="">Shared</option>
+									{weaponSetKeys.map(id => (
+										<option key={id} value={id}>
+											Set {id}
+										</option>
 									))}
 								</select>
 							</label>
@@ -157,9 +167,9 @@ export default function Tree() {
 					{nodes && nodes.length > 0 && (
 						<svg
 							viewBox={view.box}
-							className="aspect-square w-full rounded-lg bg-[#0c0907]"
+							className="aspect-square w-full border border-(--outline) bg-[#0c0907]"
 							role="group"
-							aria-label="Passive tree. Select a node to set it as the path target."
+							aria-label="Passive tree map"
 						>
 							{view.edges.map(([a, b]) => (
 								<line
@@ -193,11 +203,11 @@ export default function Tree() {
 										tabIndex={major ? 0 : -1}
 										aria-label={`${node.name}, ${node.type}`}
 										className="cursor-pointer"
-										onClick={() => setTarget(node.id)}
+										onClick={() => selectTarget(node.id)}
 										onKeyDown={event => {
 											if (event.key === 'Enter' || event.key === ' ') {
 												event.preventDefault()
-												setTarget(node.id)
+												selectTarget(node.id)
 											}
 										}}
 									>
@@ -211,8 +221,8 @@ export default function Tree() {
 						{(
 							[
 								['allocated', 'Allocated'],
-								['path', 'Path to target'],
-								['nearby', 'Nearby notable'],
+								['path', 'Path'],
+								['nearby', 'Nearby'],
 								['loose', 'Disconnected']
 							] as const
 						).map(([key, label]) => (
@@ -230,31 +240,43 @@ export default function Tree() {
 
 				<section className="panel" aria-labelledby="analysis-title" aria-live="polite">
 					<h2 id="analysis-title">Analysis</h2>
-					{analysis.error && <p className="error">{analysis.error.message}</p>}
+					{analysis.error && (
+						<p role="alert" className="error">
+							{analysis.error.message}
+						</p>
+					)}
 					{result && (
 						<>
 							{build && (
-								<p>
-									{result.connected.length} connected node{result.connected.length === 1 ? '' : 's'}
-									{result.disconnected.length > 0 && `, ${result.disconnected.length} disconnected`}.
-								</p>
+								<div className="chip-row">
+									<span className="badge">{result.connected.length} connected</span>
+									{result.disconnected.length > 0 && (
+										<span className="badge badge-neg">
+											{result.disconnected.length} disconnected
+										</span>
+									)}
+								</div>
 							)}
 							{target && (
-								<div className="grid gap-1">
-									<h3>Path to {name(target)}</h3>
+								<div className="grid gap-1.5">
+									<div className="table-head">
+										<h3>{name(target)}</h3>
+										<button type="button" className="quiet-button" onClick={() => selectTarget('')}>
+											Clear
+										</button>
+									</div>
 									{result.path === null ? (
-										<p className="muted">No legal path.</p>
+										<p className="muted">Unreachable</p>
 									) : result.path.length === 0 ? (
-										<p className="muted">Already allocated.</p>
+										<p className="muted">Allocated</p>
 									) : (
 										<p>
-											{result.cost} point{result.cost === 1 ? '' : 's'}:{' '}
-											{result.path.map(name).join(' → ')}
+											<strong>
+												{result.cost} pt{result.cost === 1 ? '' : 's'}
+											</strong>{' '}
+											· {result.path.map(name).join(' → ')}
 										</p>
 									)}
-									<button type="button" className="justify-self-start" onClick={() => setTarget('')}>
-										Clear target
-									</button>
 								</div>
 							)}
 							<div className="grid gap-2">
@@ -265,17 +287,28 @@ export default function Tree() {
 											<li key={node.id}>
 												<button
 													type="button"
-													className="w-full text-left"
-													onClick={() => setTarget(node.id)}
+													className={
+														target === node.id
+															? 'result-row result-row-active w-full'
+															: 'result-row w-full'
+													}
+													onClick={() => selectTarget(node.id)}
 												>
-													{node.name} · {node.cost} point{node.cost === 1 ? '' : 's'}
-													{node.kind === 'keystone' && ' · keystone'}
+													<span>
+														{node.name}
+														{node.kind === 'keystone' && (
+															<span className="muted"> · keystone</span>
+														)}
+													</span>
+													<span className="muted num">
+														{node.cost} pt{node.cost === 1 ? '' : 's'}
+													</span>
 												</button>
 											</li>
 										))}
 									</ul>
 								) : (
-									<p className="muted">None within reach.</p>
+									<p className="muted">None nearby</p>
 								)}
 							</div>
 							<Findings findings={result.findings} skipped={result.skipped} />

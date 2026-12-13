@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Pin } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
@@ -5,6 +6,7 @@ import { engineOptions } from '../../workers/src/combat/service'
 import { compareUpgrade, valueBuild } from '../../workers/src/companion/economy'
 import { categories, currencies } from '../../workers/src/companion/market'
 import type { Calculator } from '../../workers/src/engine'
+import { BuildImport } from '../build/Import'
 import { useCalculation } from '../combat/local'
 import { useBuild } from '../lib/build'
 import { trpc, trpcClient } from '../lib/trpc'
@@ -43,21 +45,19 @@ async function priceUpgrade(
 	)
 	return {
 		...result,
-		stats_source: `Browser PoB2 · ${before.version.revision} · ${before.skill} (set ${before.weaponSet}) → ${after.skill} (set ${after.weaponSet})`
+		stats_source: `PoB2 · ${before.version.revision} · ${before.skill} (Set ${before.weaponSet}) → ${after.skill} (Set ${after.weaponSet})`
 	}
 }
 type Category = (typeof categories)[number]
 type Currency = (typeof currencies)[number]
 const currencyNames: Record<Currency, string> = { exalted: 'Exalted Orbs', divine: 'Divine Orbs', chaos: 'Chaos Orbs' }
-// Inline, because the page rule for buttons would override Tailwind utilities.
-const linkButton = { background: 'none', border: 0, padding: 0, color: 'var(--accent)', textAlign: 'left' } as const
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 4 })
 
 function Source({ result }: { result: { source: string; league: string; observed_at: string; stale: boolean } }) {
 	return (
-		<p className="muted">
-			{result.source} · {result.league} · Checked {new Date(result.observed_at).toLocaleString()}
-			{result.stale && ' · poe.ninja is unavailable, so this is the last stored copy'}
+		<p className="meta-strip">
+			{result.source} · {result.league} · {new Date(result.observed_at).toLocaleString()}
+			{result.stale && ' · cached'}
 		</p>
 	)
 }
@@ -66,8 +66,8 @@ function Unpriced({ items }: { items: { slot: string; name: string; reason: stri
 	if (!items.length) return null
 	return (
 		<details>
-			<summary>{items.length} items without a price</summary>
-			<ul>
+			<summary>{items.length} unpriced</summary>
+			<ul className="mt-2 grid gap-1 text-sm">
 				{items.map(item => (
 					<li key={item.slot}>
 						{item.slot} · {item.name}: <span className="muted">{item.reason}</span>
@@ -97,38 +97,53 @@ function Exchange({ league }: { league: string }) {
 	return (
 		<section className="panel">
 			<h2>GGG exchange archive</h2>
-			<p className="muted">Hourly volume for {league}. GGG publishes completed hours only.</p>
-			<div className="actions">
+			<div className="actions items-end">
 				<label>
-					Hour (UTC)
+					Completed hour (UTC)
 					<input type="datetime-local" step="3600" value={hour} onChange={e => setHour(e.target.value)} />
 				</label>
-				<button type="button" disabled={!hour || read.isFetching} onClick={() => read.refetch()}>
-					Read hour
+				<button
+					type="button"
+					className="outline-button"
+					disabled={!hour || read.isFetching}
+					onClick={() => read.refetch()}
+				>
+					{read.isFetching ? 'Loading…' : 'Load hour'}
 				</button>
 			</div>
-			{read.error && <p role="alert">{read.error.message}</p>}
+			{read.error && (
+				<p role="alert" className="error">
+					{read.error.message}
+				</p>
+			)}
 			{read.data && (
 				<>
-					<a href={read.data.source}>GGG · {new Date(read.data.hour * 1000).toUTCString()}</a>
+					<div className="table-head">
+						<a href={read.data.source}>GGG · {new Date(read.data.hour * 1000).toUTCString()}</a>
+						<span className="meta-strip">{pairs?.length} pairs</span>
+					</div>
 					<label>
-						Filter currency IDs
-						<input type="search" value={query} onChange={e => setQuery(e.target.value)} />
+						Filter currency
+						<input
+							type="search"
+							value={query}
+							placeholder="divine, exalted…"
+							onChange={e => setQuery(e.target.value)}
+						/>
 					</label>
-					<p>{pairs?.length} traded pairs</p>
 					<div className="max-h-80 overflow-auto">
-						<table>
+						<table className="data-table">
 							<thead>
 								<tr>
-									<th>First currency · volume</th>
-									<th>Second currency · volume</th>
+									<th>Currency A · volume</th>
+									<th>Currency B · volume</th>
 								</tr>
 							</thead>
 							<tbody>
 								{pairs?.map(m => (
 									<tr key={m.market_pair.join('|')}>
 										{m.market_pair.map(id => (
-											<td key={id} title={id}>
+											<td key={id} title={id} className="num">
 												{id.split('/').at(-1)} · {format(m.volume_traded[id])}
 											</td>
 										))}
@@ -144,7 +159,7 @@ function Exchange({ league }: { league: string }) {
 }
 
 export default function Trade() {
-	const { build, baseline } = useBuild()
+	const { build, setBuild, baseline, setBaseline } = useBuild()
 	const [league, setLeague] = useState<string>()
 	const [currency, setCurrency] = useState<Currency>('exalted')
 	const [category, setCategory] = useState<Category>('Currency')
@@ -153,7 +168,6 @@ export default function Trade() {
 	const [cost, setCost] = useState('')
 	const leagues = trpc.companion.leagues.useQuery()
 	const prices = trpc.companion.prices.useQuery({ league, category, currency })
-	const history = prices.data?.prices.find(price => price.id === item)
 	const activeLeague = league ?? leagues.data?.leagues[0]?.id
 	const value = useCalculation(
 		({ build, league, currency }: Prices & { build: NormalizedBuild }) =>
@@ -165,14 +179,11 @@ export default function Trade() {
 	const upgrade = useCalculation(priceUpgrade, currencyNames, activeLeague, currency + cost)
 	const unit = currencyNames[currency]
 	const shown = prices.data?.prices.filter(price => price.name.toLowerCase().includes(query.toLowerCase())) ?? []
+	const history = shown.find(price => price.id === item) ?? shown[0]
 
 	return (
 		<main className="page">
 			<h1>Market</h1>
-			<p className="muted">
-				Exchange prices and unique estimates come from poe.ninja. Seller listings are unavailable, because no
-				supported API grants PoE2 listing search.
-			</p>
 			<div className="actions">
 				<label>
 					League
@@ -193,7 +204,7 @@ export default function Trade() {
 					</select>
 				</label>
 				<label>
-					Values in
+					Currency
 					<select
 						value={currency}
 						onChange={event => {
@@ -236,9 +247,14 @@ export default function Trade() {
 								))}
 							</select>
 						</label>
-						<label>
+						<label className="flex-1">
 							Search
-							<input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+							<input
+								type="search"
+								value={query}
+								placeholder="Filter items…"
+								onChange={event => setQuery(event.target.value)}
+							/>
 						</label>
 					</div>
 					{prices.error && (
@@ -250,42 +266,51 @@ export default function Trade() {
 						<>
 							<Source result={prices.data} />
 							<div className="max-h-96 overflow-auto">
-								<table>
+								<table className="data-table">
 									<thead>
 										<tr>
 											<th>Item</th>
-											<th>{unit}</th>
-											<th>7 days</th>
+											<th className="num">{unit}</th>
+											<th className="num">7d</th>
 										</tr>
 									</thead>
 									<tbody>
-										{shown.map(price => (
-											<tr key={price.id}>
-												<td>
-													<button
-														type="button"
-														style={linkButton}
-														aria-pressed={item === price.id}
-														onClick={() => setItem(price.id)}
-													>
-														{price.name} {price.variant}{' '}
-														{price.corrupted ? ' · Corrupted' : ''}
-													</button>
-												</td>
-												<td>{format(price.value)}</td>
-												<td>
-													{price.change_7d_percent === null
-														? '—'
-														: `${price.change_7d_percent > 0 ? '+' : ''}${format(price.change_7d_percent)}%`}
-												</td>
-											</tr>
-										))}
+										{shown.map(price => {
+											const active = history?.id === price.id
+											const changeTone =
+												price.change_7d_percent === null || price.change_7d_percent === 0
+													? 'muted'
+													: price.change_7d_percent > 0
+														? 'delta-pos'
+														: 'delta-neg'
+											return (
+												<tr key={price.id} className={active ? 'row-active' : undefined}>
+													<td>
+														<button
+															type="button"
+															className="table-link"
+															aria-pressed={active}
+															onClick={() => setItem(price.id)}
+														>
+															{price.name} {price.variant}
+															{price.corrupted ? ' · Corrupted' : ''}
+														</button>
+													</td>
+													<td className="num">{format(price.value)}</td>
+													<td className={`num ${changeTone}`}>
+														{price.change_7d_percent === null
+															? '—'
+															: `${price.change_7d_percent > 0 ? '+' : ''}${format(price.change_7d_percent)}%`}
+													</td>
+												</tr>
+											)
+										})}
 									</tbody>
 								</table>
 							</div>
 						</>
 					) : (
-						!prices.error && <p>Loading prices…</p>
+						!prices.error && <p className="muted">Loading prices…</p>
 					)}
 				</section>
 
@@ -293,31 +318,44 @@ export default function Trade() {
 					<h2>Price history</h2>
 					{history ? (
 						<>
-							<h3>
-								{history.name} {history.variant} {history.corrupted ? '· Corrupted' : ''}
-							</h3>
-							<p>
-								{history.base}{' '}
-								{history.listing_count !== null ? ` · ${history.listing_count} listings` : ''}
-							</p>
-							<p>
-								{format(history.value)} {unit}
-							</p>
-							<p className="muted">Seven-day price trend. A dash indicates missing data.</p>
-							<ol className="flex flex-wrap gap-2">
-								{history.trend_7d.map((value, index) => (
-									<li
-										// biome-ignore lint/suspicious/noArrayIndexKey: Each position represents a fixed day in the series.
-										key={history.trend_7d.length - index}
-										className="rounded border border-white/10 p-2"
-									>
-										Day {index + 1} · {value === null ? '—' : `${format(value)}%`}
-									</li>
-								))}
+							<div className="table-head">
+								<div>
+									<h3>
+										{history.name} {history.variant} {history.corrupted ? '· Corrupted' : ''}
+									</h3>
+									{(history.base || history.listing_count !== null) && (
+										<p className="meta-strip">
+											{history.base}
+											{history.base && history.listing_count !== null ? ' · ' : ''}
+											{history.listing_count !== null ? `${history.listing_count} listings` : ''}
+										</p>
+									)}
+								</div>
+								<strong className="num text-[var(--gold-hi)] text-lg">
+									{format(history.value)} {unit}
+								</strong>
+							</div>
+							<ol className="trend-grid" aria-label="7-day trend">
+								{history.trend_7d.map((point, index) => {
+									const tone =
+										point === null || point === 0 ? 'muted' : point > 0 ? 'delta-pos' : 'delta-neg'
+									return (
+										<li
+											// biome-ignore lint/suspicious/noArrayIndexKey: Each position represents a fixed day in the series.
+											key={history.trend_7d.length - index}
+											className="trend-cell"
+										>
+											<span className="muted text-xs">D{index + 1}</span>
+											<strong className={`num ${tone}`}>
+												{point === null ? '—' : `${point > 0 ? '+' : ''}${format(point)}%`}
+											</strong>
+										</li>
+									)
+								})}
 							</ol>
 						</>
 					) : (
-						<p>Select a row to see the seven-day price trend.</p>
+						<p className="muted">No items</p>
 					)}
 				</section>
 			</div>
@@ -326,27 +364,18 @@ export default function Trade() {
 				<section className="panel" aria-live="polite">
 					<h2>Build value</h2>
 					{build ? (
-						<>
-							<p className="muted">
-								Estimates exchange goods and matching unique variants. The subtotal excludes unpriced
-								items.
-							</p>
-							<div className="actions">
-								<button
-									type="button"
-									disabled={value.isPending}
-									onClick={() =>
-										activeLeague && value.mutate({ league: activeLeague, currency, build })
-									}
-								>
-									Estimate value
-								</button>
-							</div>
-						</>
+						<div className="actions">
+							<button
+								type="button"
+								className="primary-button"
+								disabled={value.isPending}
+								onClick={() => activeLeague && value.mutate({ league: activeLeague, currency, build })}
+							>
+								{value.isPending ? 'Estimating…' : 'Estimate value'}
+							</button>
+						</div>
 					) : (
-						<p className="muted">
-							Import a build in the <Link to="/build">build editor</Link> to estimate its value.
-						</p>
+						<BuildImport compact onImport={setBuild} />
 					)}
 					{value.error && (
 						<p role="alert" className="error">
@@ -355,18 +384,20 @@ export default function Trade() {
 					)}
 					{value.data && (
 						<>
-							<p>
-								Subtotal {format(value.data.total)} {currencyNames[value.data.currency]}
-							</p>
-							<Source result={value.data} />
+							<div className="table-head">
+								<strong>
+									{format(value.data.total)} {currencyNames[value.data.currency]}
+								</strong>
+								<Source result={value.data} />
+							</div>
 							{value.data.components.length > 0 && (
 								<div className="overflow-x-auto">
-									<table>
+									<table className="data-table">
 										<thead>
 											<tr>
 												<th>Slot</th>
-												<th>Part</th>
-												<th>{currencyNames[value.data.currency]}</th>
+												<th>Item</th>
+												<th className="num">{currencyNames[value.data.currency]}</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -377,7 +408,7 @@ export default function Trade() {
 														{component.quantity > 1 && `${component.quantity} × `}
 														{component.name}
 													</td>
-													<td>{format(component.value)}</td>
+													<td className="num">{format(component.value)}</td>
 												</tr>
 											))}
 										</tbody>
@@ -393,7 +424,7 @@ export default function Trade() {
 					<h2>Upgrade value</h2>
 					{build && baseline ? (
 						<form
-							className="actions"
+							className="actions items-end"
 							onSubmit={event => {
 								event.preventDefault()
 								if (activeLeague)
@@ -407,28 +438,40 @@ export default function Trade() {
 							}}
 						>
 							<label>
-								Cost in {unit} (optional)
+								Cost ({unit})
 								<input
 									type="number"
 									min="0"
 									step="any"
 									value={cost}
+									placeholder="Auto-estimate"
 									onChange={event => setCost(event.target.value)}
 								/>
 							</label>
-							<button type="submit" disabled={upgrade.isPending}>
-								{upgrade.isPending ? 'Comparing…' : 'Compare with baseline'}
+							<button type="submit" className="primary-button" disabled={upgrade.isPending}>
+								{upgrade.isPending ? 'Comparing…' : 'Compare upgrade'}
 							</button>
 							{upgrade.isPending && (
-								<button type="button" onClick={upgrade.reset}>
+								<button type="button" className="outline-button" onClick={upgrade.reset}>
 									Cancel
 								</button>
 							)}
 						</form>
+					) : build ? (
+						<div className="actions">
+							<button type="button" className="outline-button" onClick={() => setBaseline(build)}>
+								<Pin size={15} aria-hidden="true" /> Pin active as baseline
+							</button>
+							<Link to="/compare" className="quiet-button">
+								<ArrowLeftRight size={15} aria-hidden="true" /> Open Compare
+							</Link>
+						</div>
 					) : (
-						<p className="muted">
-							Keep a baseline on the <Link to="/compare">Compare</Link> page, then edit the active build.
-						</p>
+						<div className="actions">
+							<Link to="/compare" className="outline-button">
+								<ArrowLeftRight size={15} aria-hidden="true" /> Set builds in Compare
+							</Link>
+						</div>
 					)}
 					{upgrade.error && (
 						<p role="alert" className="error">
@@ -437,43 +480,59 @@ export default function Trade() {
 					)}
 					{upgrade.data && (
 						<>
-							<p>
-								Cost {format(upgrade.data.cost.value)} {currencyNames[upgrade.data.currency]}
-								{upgrade.data.cost.estimated && ' (estimated from priced parts)'}
-							</p>
-							{upgrade.data.cost.value <= 0 && (
-								<p className="muted">Enter the cost to rank gains per currency.</p>
-							)}
-							<Source result={upgrade.data} />
+							<div className="table-head">
+								<strong>
+									{format(upgrade.data.cost.value)} {currencyNames[upgrade.data.currency]}
+									{upgrade.data.cost.estimated && (
+										<span className="muted font-normal"> (estimated)</span>
+									)}
+								</strong>
+								<Source result={upgrade.data} />
+							</div>
 							{upgrade.data.changed_items.length > 0 && (
-								<ul>
+								<div className="chip-row">
 									{upgrade.data.changed_items.map(change => (
-										<li key={change.slot}>
+										<span key={change.slot} className="badge">
 											{change.slot}: {change.from ?? 'empty'} → {change.to ?? 'empty'}
-										</li>
+										</span>
 									))}
-								</ul>
+								</div>
 							)}
 							{upgrade.data.stats.length ? (
 								<div className="overflow-x-auto">
-									<table>
+									<table className="data-table">
 										<thead>
 											<tr>
 												<th>Stat</th>
-												<th>Change</th>
-												<th>Per {currencyNames[upgrade.data.currency].replace(/s$/, '')}</th>
+												<th className="num">Change</th>
+												<th className="num">
+													Per {currencyNames[upgrade.data.currency].replace(/s$/, '')}
+												</th>
 											</tr>
 										</thead>
 										<tbody>
 											{upgrade.data.stats.map(stat => (
 												<tr key={stat.stat}>
 													<td>{stat.stat}</td>
-													<td>
+													<td className="num">
 														{format(stat.baseline)} → {format(stat.candidate)}
-														{stat.change_percent !== null &&
-															` (${format(stat.change_percent)}%)`}
+														{stat.change_percent !== null && (
+															<span
+																className={
+																	stat.change_percent > 0
+																		? 'delta-pos'
+																		: stat.change_percent < 0
+																			? 'delta-neg'
+																			: 'muted'
+																}
+															>
+																{' '}
+																({stat.change_percent > 0 ? '+' : ''}
+																{format(stat.change_percent)}%)
+															</span>
+														)}
 													</td>
-													<td>
+													<td className="num">
 														{stat.per_currency === null ? '—' : format(stat.per_currency)}
 													</td>
 												</tr>
@@ -482,9 +541,9 @@ export default function Trade() {
 									</table>
 								</div>
 							) : (
-								<p className="muted">No change in comparable stats.</p>
+								<p className="muted">No stat changes</p>
 							)}
-							<p className="muted">{upgrade.data.stats_source}</p>
+							<p className="meta-strip">{upgrade.data.stats_source}</p>
 							<Unpriced items={upgrade.data.unpriced} />
 						</>
 					)}

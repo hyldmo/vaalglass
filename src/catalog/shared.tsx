@@ -15,12 +15,9 @@ export const kindLabels = {
 } as const
 export type Kind = keyof typeof kindLabels
 
-export function Chip({ to, children }: { to: string; children: React.ReactNode }) {
+export function Chip({ to, active, children }: { to: string; active?: boolean; children: React.ReactNode }) {
 	return (
-		<Link
-			to={to}
-			className="inline-block rounded-full border border-[var(--outline)] px-2.5 py-0.5 text-[0.8rem] no-underline"
-		>
+		<Link to={to} aria-current={active ? 'true' : undefined} className={active ? 'chip chip-active' : 'chip'}>
 			{children}
 		</Link>
 	)
@@ -31,12 +28,32 @@ export const catalogLink = (id: string) => `/catalog?id=${encodeURIComponent(id)
 export function CatalogNotice() {
 	const { revision, setRevision } = useBuild()
 	const { data, error } = trpc.catalog.freshness.useQuery({ revision })
+	const sampleOnly = Boolean(data?.sources.every(source => source.rights === 'original'))
+	const partial = data
+		? Object.entries(data.coverage)
+				.filter(([, coverage]) => coverage !== 'complete')
+				.map(([kind]) => kindLabels[kind as Kind]?.toLowerCase() ?? kind)
+		: []
+
 	return (
-		<>
-			<details>
-				<summary>Catalog revision · {revision ?? 'active'}</summary>
+		<div className="catalog-bar">
+			<div className="chip-row">
+				{data && (
+					<span className="meta-strip">
+						Catalog {data.revision} · PoE2 {data.game} · Tree {data.tree}
+					</span>
+				)}
+				{sampleOnly && <span className="badge">Sample data</span>}
+				{partial.length > 0 && (
+					<span className="badge" title={`Partial: ${partial.join(', ')}`}>
+						{partial.length > 3 ? 'Partial coverage' : `Partial: ${partial.join(', ')}`}
+					</span>
+				)}
+			</div>
+			<details className="revision-switch">
+				<summary>Revision: {revision ?? 'active'}</summary>
 				<form
-					className="actions"
+					className="actions mt-2"
 					onSubmit={e => {
 						e.preventDefault()
 						setRevision(String(new FormData(e.currentTarget).get('release')).trim() || undefined)
@@ -44,41 +61,18 @@ export function CatalogNotice() {
 				>
 					<label>
 						Revision ID
-						<input
-							name="release"
-							maxLength={64}
-							defaultValue={revision}
-							placeholder="Leave blank for active release"
-						/>
+						<input name="release" maxLength={64} defaultValue={revision} placeholder="active" />
 					</label>
-					<button type="submit">Use in this tab</button>
+					<button type="submit" className="self-end outline-button">
+						Apply
+					</button>
 				</form>
 			</details>
-			{error && <p role="alert">{error.message}</p>}
-			{data && <Coverage data={data} />}
-		</>
-	)
-}
-function Coverage({
-	data
-}: {
-	data: {
-		revision: string
-		game: string
-		tree: string
-		coverage: Record<string, string>
-		sources: { rights: string }[]
-	}
-}) {
-	const partial = Object.entries(data.coverage)
-		.filter(([, coverage]) => coverage !== 'complete')
-		.map(([kind]) => kindLabels[kind as Kind]?.toLowerCase() ?? kind)
-	return (
-		<p className="muted">
-			Catalog {data.revision} for game {data.game}, tree {data.tree}.{' '}
-			{data.sources.every(source => source.rights === 'original') &&
-				'It uses sample records written for Vaalglass, not game data. '}
-			{partial.length > 0 && `Coverage is partial for ${partial.join(', ')}.`}
-		</p>
+			{error && (
+				<p role="alert" className="error">
+					{error.message}
+				</p>
+			)}
+		</div>
 	)
 }

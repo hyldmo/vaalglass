@@ -22,7 +22,7 @@ export default function Jewels() {
 		return (
 			<main className="page">
 				<h1>Timeless jewels</h1>
-				<p>The jewel explorer is awaiting release approval. Unseen seeds cannot be predicted.</p>
+				<p className="muted">Not enabled in production yet.</p>
 			</main>
 		)
 	return <JewelExplorer />
@@ -30,7 +30,7 @@ export default function Jewels() {
 function JewelExplorer() {
 	const { revision } = useBuild()
 	const [jewel, setJewel] = useState('')
-	const [socket, setSocket] = useState('')
+	const [socket, setSocket] = useState<string | null>(null)
 	const [tribute, setTribute] = useState('')
 	const [seed, setSeed] = useState('')
 	const [node, setNode] = useState('')
@@ -40,22 +40,29 @@ function JewelExplorer() {
 	const [search, setSearch] = useState<Search | null>(null)
 	const worker = useRef<Worker | null>(null)
 	const request = useRef(0)
+
 	const query = trpc.rules.jewel.useQuery(
 		{ revision, jewel: jewel || undefined, socket: socket || undefined },
 		{ placeholderData: previous => previous }
 	)
 	const data = query.data
 	const current = data?.jewel
+	const activeSocket = socket ?? data?.sockets[0]?.id ?? ''
+
+	useEffect(() => {
+		if (socket === null && data?.sockets[0]?.id) setSocket(data.sockets[0].id)
+	}, [socket, data?.sockets])
+
 	const seedNumber = seed.trim() === '' ? undefined : Number(seed)
 	const seedError =
 		seedNumber === undefined
 			? ''
 			: !Number.isSafeInteger(seedNumber) || seedNumber < 0
-				? 'The seed must be a whole number.'
+				? 'Seed must be a whole number.'
 				: current?.seedMin != null &&
 						current.seedMax != null &&
 						(seedNumber < current.seedMin || seedNumber > current.seedMax)
-					? `${current.name} seeds run from ${current.seedMin} to ${current.seedMax}.`
+					? `${current.seedMin}–${current.seedMax}`
 					: ''
 	const observations = useMemo(() => [...(data?.observations ?? []), ...local], [data?.observations, local])
 
@@ -79,7 +86,7 @@ function JewelExplorer() {
 				jewel: current?.name,
 				tribute: tribute || undefined,
 				seed: seedError ? undefined : seedNumber,
-				socket: socket || undefined,
+				socket: activeSocket || undefined,
 				node: node || undefined
 			}
 		})
@@ -91,7 +98,7 @@ function JewelExplorer() {
 		tribute,
 		seedNumber,
 		seedError,
-		socket,
+		activeSocket,
 		node
 	])
 
@@ -108,7 +115,7 @@ function JewelExplorer() {
 				game: data?.snapshot.game,
 				tree: data?.snapshot.tree,
 				jewel: current?.name,
-				source: 'Your notes'
+				source: 'Local'
 			})
 			setLocal(previous => [
 				...previous,
@@ -118,26 +125,21 @@ function JewelExplorer() {
 					node: resolve(item.node, data?.nodes ?? [])
 				}))
 			])
-			setNotice(
-				`Added ${added.length} observation${added.length === 1 ? '' : 's'}${rejected ? `, skipped ${rejected} incomplete` : ''}. They stay in this tab only.`
-			)
+			setNotice(`Added ${added.length}${rejected ? ` · skipped ${rejected}` : ''}`)
 			setPaste('')
 		} catch {
-			setNotice('Paste a JSON array of observations.')
+			setNotice('Invalid JSON array.')
 		}
 	}
 
 	return (
 		<main className="page">
-			<header>
-				<h1>Timeless jewels</h1>
-				<p className="muted">
-					Pick a socket, tribute and seed to see the passives in the jewel's radius and every recorded
-					outcome. Vaalglass shows recorded observations only. It does not predict outcomes for seeds nobody
-					has recorded.
+			<h1>Timeless jewels</h1>
+			{query.error && (
+				<p role="alert" className="error">
+					{query.error.message}
 				</p>
-			</header>
-			{query.error && <p className="error">{query.error.message}</p>}
+			)}
 			{data && data.unknown.length > 0 && (
 				<ul className="muted list-disc pl-5 text-sm">
 					{data.unknown.map(line => (
@@ -151,7 +153,7 @@ function JewelExplorer() {
 					<label>
 						Jewel
 						<select value={current?.id ?? ''} onChange={event => setJewel(event.target.value)}>
-							{!data?.jewels.length && <option value="">No jewels in catalog</option>}
+							{!data?.jewels.length && <option value="">No jewels</option>}
 							{data?.jewels.map(item => (
 								<option key={item.id} value={item.id}>
 									{item.name} · {item.id}
@@ -162,13 +164,13 @@ function JewelExplorer() {
 					<label>
 						Socket
 						<select
-							value={socket}
+							value={activeSocket}
 							onChange={event => {
 								setSocket(event.target.value)
 								setNode('')
 							}}
 						>
-							<option value="">Choose a socket</option>
+							<option value="">All sockets</option>
 							{data?.sockets.map(item => (
 								<option key={item.id} value={item.id}>
 									{item.name} · {item.id}
@@ -191,7 +193,7 @@ function JewelExplorer() {
 							Tribute
 							<input
 								value={tribute}
-								placeholder="As shown on the jewel"
+								placeholder="Tribute name"
 								onChange={event => setTribute(event.target.value)}
 							/>
 						</label>
@@ -201,20 +203,26 @@ function JewelExplorer() {
 						<input
 							inputMode="numeric"
 							value={seed}
-							placeholder="Number shown on the jewel"
+							placeholder={
+								current?.seedMin != null && current.seedMax != null
+									? `${current.seedMin}–${current.seedMax}`
+									: 'Seed number'
+							}
 							aria-invalid={Boolean(seedError)}
 							aria-describedby="seed-error"
 							onChange={event => setSeed(event.target.value)}
 						/>
-						<span id="seed-error" className="error text-sm">
-							{seedError}
-						</span>
+						{seedError && (
+							<span id="seed-error" className="error text-sm">
+								{seedError}
+							</span>
+						)}
 					</label>
 					{current && (
 						<div className="muted grid gap-1 text-sm">
 							{current.text && <p className="whitespace-pre-line">{current.text}</p>}
 							<p>
-								Radius: {current.radius ?? 'unknown'} · Source: {current.source}
+								Radius {current.radius ?? '—'} · {current.source}
 							</p>
 						</div>
 					)}
@@ -223,26 +231,30 @@ function JewelExplorer() {
 
 				<section className="panel" aria-labelledby="radius-title" aria-live="polite">
 					<h2 id="radius-title">Passives in radius</h2>
-					{!socket ? (
-						<p className="muted">Choose a socket.</p>
+					{!activeSocket ? (
+						<p className="muted">All sockets</p>
 					) : !data?.nodes.length ? (
-						<p className="muted">No passives found. The radius may be unknown for this jewel.</p>
+						<p className="muted">No passives in radius</p>
 					) : (
 						<ul className="grid max-h-[32rem] gap-2 overflow-y-auto pr-1">
 							{data.nodes.map(item => {
 								const recorded = outcomes.get(item.id) ?? []
 								return (
-									<li key={item.id} className="rounded-lg border border-(--outline) p-2">
+									<li key={item.id} className="border border-(--outline) bg-(--field) p-2.5">
 										<button
 											type="button"
-											className="w-full text-left"
+											className="flex w-full items-baseline justify-between gap-2 text-left"
+											style={{ background: 'none', border: 0, padding: 0 }}
 											aria-pressed={node === item.id}
 											onClick={() => setNode(node === item.id ? '' : item.id)}
 										>
-											{item.name} <span className="muted text-sm">· {item.type}</span>
+											<span>
+												{item.name} <span className="muted text-sm">· {item.type}</span>
+											</span>
+											{!recorded.length && <span className="muted text-xs">Unrecorded</span>}
 										</button>
-										{recorded.length ? (
-											<ul className="mt-1 text-sm">
+										{recorded.length > 0 && (
+											<ul className="mt-1.5 text-sm">
 												{recorded.map(match => (
 													<li
 														key={`${match.seed}-${match.tribute}-${match.source}-${match.outcome}`}
@@ -250,12 +262,10 @@ function JewelExplorer() {
 														{match.conflict && (
 															<strong className="error">Conflict · </strong>
 														)}
-														Seed {match.seed}, {match.tribute}: {match.outcome}
+														{match.seed} ({match.tribute}): {match.outcome}
 													</li>
 												))}
 											</ul>
-										) : (
-											<p className="muted text-sm">No recorded outcome for this selection.</p>
 										)}
 									</li>
 								)
@@ -266,17 +276,21 @@ function JewelExplorer() {
 			</div>
 
 			<section className="panel" aria-labelledby="records-title">
-				<h2 id="records-title">Recorded observations</h2>
-				<p className="muted text-sm">
-					{search ? `${search.total} match${search.total === 1 ? '' : 'es'}` : 'Searching…'} of{' '}
-					{observations.length} recorded for {current?.name ?? 'this jewel'}.
-				</p>
+				<div className="table-head">
+					<h2 id="records-title">Recorded observations</h2>
+					<div className="chip-row">
+						<span className="badge">Recorded only</span>
+						<span className="meta-strip">
+							{search ? `${search.total} / ${observations.length}` : 'Searching…'}
+						</span>
+					</div>
+				</div>
 				{search && search.conflicts.length > 0 && (
 					<div className="error grid gap-1">
 						<strong>Conflicting records</strong>
 						{search.conflicts.map(conflict => (
 							<p key={`${conflict.seed}-${conflict.tribute}-${conflict.socket}-${conflict.node}`}>
-								Seed {conflict.seed}, {conflict.tribute}, {socketName(conflict.socket)},{' '}
+								{conflict.seed} · {conflict.tribute} · {socketName(conflict.socket)} ·{' '}
 								{nodeName(conflict.node)}: {conflict.outcomes.join(' / ')} (
 								{conflict.sources.join(', ')})
 							</p>
@@ -285,10 +299,10 @@ function JewelExplorer() {
 				)}
 				{search && search.matches.length > 0 && (
 					<div className="overflow-x-auto">
-						<table>
+						<table className="data-table">
 							<thead>
 								<tr>
-									<th>Seed</th>
+									<th className="num">Seed</th>
 									<th>Tribute</th>
 									<th>Socket</th>
 									<th>Passive</th>
@@ -301,7 +315,7 @@ function JewelExplorer() {
 									<tr
 										key={`${match.seed}-${match.tribute}-${match.socket}-${match.node}-${match.source}-${match.outcome}`}
 									>
-										<td>{match.seed}</td>
+										<td className="num">{match.seed}</td>
 										<td>{match.tribute}</td>
 										<td>{socketName(match.socket)}</td>
 										<td>{nodeName(match.node)}</td>
@@ -310,7 +324,7 @@ function JewelExplorer() {
 											{match.outcome}
 										</td>
 										<td className="muted">
-											{match.source} · game {match.game} · tree {match.tree}
+											{match.source} · {match.game} · {match.tree}
 										</td>
 									</tr>
 								))}
@@ -319,10 +333,10 @@ function JewelExplorer() {
 					</div>
 				)}
 				<details>
-					<summary>Add your own observations</summary>
+					<summary>Import local observations</summary>
 					<div className="mt-3 grid gap-2">
 						<label>
-							JSON array with seed, tribute, socket, node and outcome
+							Observations JSON
 							<textarea
 								rows={5}
 								value={paste}
@@ -331,16 +345,21 @@ function JewelExplorer() {
 							/>
 						</label>
 						<div className="actions">
-							<button type="button" disabled={!paste.trim()} onClick={importObservations}>
-								Add observations
+							<button
+								type="button"
+								className="outline-button"
+								disabled={!paste.trim()}
+								onClick={importObservations}
+							>
+								Add
 							</button>
 							{local.length > 0 && (
-								<button type="button" onClick={() => setLocal([])}>
-									Clear your observations
+								<button type="button" className="quiet-button" onClick={() => setLocal([])}>
+									Clear local ({local.length})
 								</button>
 							)}
 						</div>
-						{notice && <p className="muted text-sm">{notice}</p>}
+						{notice && <p className="meta-strip">{notice}</p>}
 					</div>
 				</details>
 			</section>

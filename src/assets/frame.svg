@@ -1,20 +1,14 @@
-<svg
-	xmlns="http://www.w3.org/2000/svg"
-	xmlns:xlink="http://www.w3.org/1999/xlink"
-	width="108"
-	height="108"
-	viewBox="0 0 108 108"
-	fill="none"
-	stroke="#b8924f"
-	stroke-width="1.5"
-	aria-hidden="true"
->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" fill="none" aria-hidden="true">
 	<defs>
-		<path id="key" d="M1.75 24V1.75H24M15.75 27V15.75H27V22H21V20" />
+		<g id="corner">
+			<path d="M0 38V18H6V6H18V0H38M10 28V10H28V21H18V16H23M0 10V0H10" stroke="#cd9e57" stroke-width="2" />
+			<path d="M5 2L8 5L5 8L2 5Z" fill="#69201a" stroke="#dac181" />
+		</g>
 	</defs>
-	<rect x="8.75" y="8.75" width="90.5" height="90.5" />
-	<use href="#key" xlink:href="#key" />
-	<use href="#key" xlink:href="#key" transform="matrix(-1 0 0 1 108 0)" />
-	<use href="#key" xlink:href="#key" transform="matrix(1 0 0 -1 0 108)" />
-	<use href="#key" xlink:href="#key" transform="matrix(-1 0 0 -1 108 108)" />
+	<rect x="0.5" y="0.5" width="99" height="99" stroke="#9f733a" />
+	<rect x="5.5" y="5.5" width="89" height="89" stroke="#503820" />
+	<use href="#corner" />
+	<use href="#corner" transform="matrix(-1 0 0 1 100 0)" />
+	<use href="#corner" transform="matrix(1 0 0 -1 0 100)" />
+	<use href="#corner" transform="matrix(-1 0 0 -1 100 100)" />
 </svg>

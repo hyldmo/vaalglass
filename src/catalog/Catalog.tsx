@@ -7,21 +7,21 @@ import { Findings } from '../rules/shared'
 import { CatalogNotice, Chip, type Kind, kindLabels } from './shared'
 
 const groupLabels: Record<string, string> = {
-	effects: 'Effects it applies',
+	effects: 'Applies',
 	supports: 'Compatible supports',
-	spells: 'Spells it can support',
+	spells: 'Supported skills',
 	conflicts: 'Same-family supports',
 	uniques: 'Uniques',
 	base: 'Base item',
 	grants: 'Granted skills',
-	implicits: 'Implicit modifiers',
-	prefixes: 'Prefixes it can roll',
-	suffixes: 'Suffixes it can roll',
+	implicits: 'Implicits',
+	prefixes: 'Prefixes',
+	suffixes: 'Suffixes',
 	tiers: 'Tiers',
-	bases: 'Bases it can roll on',
+	bases: 'Valid bases',
 	neighbors: 'Connected nodes',
 	gems: 'Gems',
-	sources: 'Records with these stats'
+	sources: 'Stat sources'
 }
 // These fields are shown as linked records instead.
 const linkedFields = new Set(['neighbors', 'effects', 'grants', 'base', 'implicits', 'mods'])
@@ -48,7 +48,7 @@ function FieldValue({ value }: { value: unknown }) {
 	if (rows.length && rows.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
 		const columns = [...new Set(rows.flatMap(row => Object.keys(row)))]
 		return (
-			<table>
+			<table className="data-table">
 				<thead>
 					<tr>
 						{columns.map(column => (
@@ -106,7 +106,11 @@ export default function Catalog() {
 		{ query, revision, offset, kinds: kind ? [kind] : undefined, limit: 100 },
 		{ placeholderData: keepPreviousData }
 	)
-	const detail = trpc.catalog.get.useQuery({ revision, id: id ?? '' }, { enabled: Boolean(id), retry: false })
+	const activeId = id ?? results.data?.results[0]?.id ?? null
+	const detail = trpc.catalog.get.useQuery(
+		{ revision, id: activeId ?? '' },
+		{ enabled: Boolean(activeId), retry: false }
+	)
 	const href = (changes: Record<string, string | null>) => {
 		const next = new URLSearchParams(params)
 		for (const [key, value] of Object.entries(changes)) {
@@ -159,43 +163,49 @@ export default function Catalog() {
 			</form>
 			<div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
 				<section className="panel" aria-labelledby="catalog-results">
-					<h2 id="catalog-results">Results</h2>
+					<div className="table-head">
+						<h2 id="catalog-results">Results</h2>
+						{results.data && (
+							<span className="meta-strip" aria-live="polite">
+								{results.data.total.toLocaleString()}
+								{results.data.total > results.data.results.length &&
+									` (${offset + 1}–${offset + results.data.results.length})`}
+							</span>
+						)}
+					</div>
 					{results.error && (
 						<p className="error" role="alert">
 							{results.error.message}
 						</p>
 					)}
-					{results.data && (
-						<p className="muted" aria-live="polite">
-							{results.data.total === 1 ? '1 record' : `${results.data.total} records`}
-							{results.data.total > results.data.results.length &&
-								`, showing ${offset + 1}–${offset + results.data.results.length}`}
-						</p>
+					{(offset > 0 || (results.data && offset + 100 < results.data.total)) && (
+						<div className="actions">
+							{offset > 0 && (
+								<Link to={href({ offset: String(Math.max(0, offset - 100)) })}>← Previous</Link>
+							)}
+							{results.data && offset + 100 < results.data.total && (
+								<Link to={href({ offset: String(offset + 100) })}>Next →</Link>
+							)}
+						</div>
 					)}
-					<div className="actions">
-						{offset > 0 && <Link to={href({ offset: String(Math.max(0, offset - 100)) })}>← Previous</Link>}
-						{results.data && offset + 100 < results.data.total && (
-							<Link to={href({ offset: String(offset + 100) })}>Next →</Link>
-						)}
-					</div>
-					<ul className="grid gap-1">
+					<ul className="result-list">
 						{results.data?.results.map(result => (
-							<li key={result.id} className="flex items-baseline justify-between gap-3">
-								<Link to={href({ id: result.id })} aria-current={result.id === id ? 'true' : undefined}>
-									{result.name}
+							<li key={result.id}>
+								<Link
+									to={href({ id: result.id })}
+									aria-current={result.id === activeId ? 'true' : undefined}
+									className={result.id === activeId ? 'result-row result-row-active' : 'result-row'}
+								>
+									<span>{result.name}</span>
+									<span className="muted shrink-0 text-[0.8rem]">{kindLabels[result.kind]}</span>
 								</Link>
-								<span className="muted shrink-0 text-[0.8rem]">{kindLabels[result.kind]}</span>
 							</li>
 						))}
+						{results.data && results.data.results.length === 0 && <li className="muted">No matches</li>}
 					</ul>
 				</section>
 				<section className="panel" aria-live="polite" aria-labelledby="catalog-detail">
-					{!id && (
-						<>
-							<h2 id="catalog-detail">Record</h2>
-							<p className="muted">Select a record to see its values and linked records.</p>
-						</>
-					)}
+					{!activeId && <p className="muted">No records</p>}
 					{detail.error && (
 						<p className="error" role="alert">
 							{detail.error.message}
@@ -203,40 +213,36 @@ export default function Catalog() {
 					)}
 					{entry && (
 						<>
-							<div>
-								<p className="muted text-[0.8rem]">{kindLabels[entry.kind]}</p>
+							<div className="table-head">
 								<h2 id="catalog-detail">{entry.name}</h2>
-								{entry.kind === 'base' && (
-									<CheckMods
-										key={entry.id}
-										base={entry.id}
-										revision={detail.data?.catalog.revision}
-									/>
-								)}
+								<span className="badge">{kindLabels[entry.kind]}</span>
 							</div>
+							{entry.kind === 'base' && (
+								<CheckMods key={entry.id} base={entry.id} revision={detail.data?.catalog.revision} />
+							)}
 							{entry.text && <p className="whitespace-pre-line">{entry.text}</p>}
 							{entry.tags.length > 0 && (
-								<p className="flex flex-wrap gap-1.5">
+								<div className="chip-row">
 									{entry.tags.map(tag => (
 										<Chip key={tag} to={`/catalog?q=${encodeURIComponent(tag)}`}>
 											{tag}
 										</Chip>
 									))}
-								</p>
+								</div>
 							)}
 							{entry.stats.length > 0 && (
 								<div className="grid gap-1.5">
 									<h3>Stat IDs</h3>
-									<p className="flex flex-wrap gap-1.5">
+									<div className="chip-row">
 										{entry.stats.map(stat => (
 											<Chip key={stat} to={`/mechanics?stat=${encodeURIComponent(stat)}`}>
 												{stat}
 											</Chip>
 										))}
-									</p>
+									</div>
 								</div>
 							)}
-							<table>
+							<table className="data-table">
 								<tbody>
 									{Object.entries(entry.fields)
 										.filter(([key]) => !linkedFields.has(key))
@@ -253,7 +259,7 @@ export default function Catalog() {
 									<tr>
 										<th scope="row">source</th>
 										<td>
-											{entry.source} · ID {entry.id}
+											{entry.source} · {entry.id}
 										</td>
 									</tr>
 								</tbody>
@@ -291,7 +297,7 @@ function CheckMods({ base, revision }: { base: string; revision?: string }) {
 		<details>
 			<summary>Check item modifiers</summary>
 			<form
-				className="actions"
+				className="actions mt-3 items-end"
 				onSubmit={event => {
 					event.preventDefault()
 					const data = new FormData(event.currentTarget)
@@ -304,17 +310,23 @@ function CheckMods({ base, revision }: { base: string; revision?: string }) {
 					})
 				}}
 			>
-				<label>
-					Modifier IDs or names, one per line
-					<textarea name="mods" required />
+				<label className="flex-1">
+					Modifiers
+					<textarea name="mods" rows={3} placeholder="One modifier ID or name per line" required />
 				</label>
 				<label>
 					Item level
-					<input name="level" type="number" min="1" max="100" />
+					<input name="level" type="number" min="1" max="100" placeholder="82" />
 				</label>
-				<button type="submit">Check</button>
+				<button type="submit" className="outline-button">
+					Check
+				</button>
 			</form>
-			{result.error && <p role="alert">{result.error.message}</p>}
+			{result.error && (
+				<p role="alert" className="error">
+					{result.error.message}
+				</p>
+			)}
 			{result.data && <Findings {...result.data} />}
 		</details>
 	)

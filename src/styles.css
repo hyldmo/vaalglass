@@ -84,7 +84,6 @@ button:disabled {
 .brand img {
 	width: 64px;
 	height: auto;
-	mix-blend-mode: lighten;
 }
 .page-title {
 	font: 500 0.98rem var(--display);

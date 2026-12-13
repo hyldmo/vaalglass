@@ -1,6 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from 'react-router'
-import logo from './assets/logo.png'
 import { BuildProvider } from './lib/build'
 import { queryClient, trpc, trpcClient } from './lib/trpc'
 import { Navigation } from './navigation'
@@ -14,7 +13,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 				<meta charSet="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
 				<meta name="theme-color" content="#050403" />
-				<link rel="icon" href={logo} />
+				<link rel="icon" href="/logo.png" />
 				<Meta />
 				<Links />
 			</head>

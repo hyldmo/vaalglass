@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import logo from './assets/logo.png'
 import { useBuild } from './lib/build'
 
 const sections = [
@@ -93,7 +92,7 @@ export function Navigation({ children }: { children?: ReactNode }) {
 					</DrawerContent>
 				</Drawer>
 				<Link className="brand" to="/" aria-label="Vaalglass home">
-					<img src={logo} alt="" width={64} height={56} />
+					<img src="/logo.png" alt="" width={64} height={64} />
 					<span>Vaalglass</span>
 				</Link>
 				{current && <p className="page-title">{current[1]}</p>}

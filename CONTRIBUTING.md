@@ -35,13 +35,13 @@ The tests run the Worker with a temporary D1 database and mock Steam locally. Af
 
 ## Deploy to Cloudflare Workers
 
-Production runs at https://vaalglass-mcp.hyldmo.workers.dev. Each push to `main` runs [the deploy workflow](.github/workflows/deploy.yml), which applies D1 migrations and then deploys. The workflow needs a `CLOUDFLARE_API_TOKEN` repository secret with the Workers Scripts Edit, D1 Edit, and Account Settings Read permissions on the account in `workers/wrangler.jsonc`.
+Production runs at https://vaalglass.hyldmo.workers.dev. Each push to `main` runs [the deploy workflow](.github/workflows/deploy.yml), which applies D1 migrations and then deploys. The workflow needs a `CLOUDFLARE_API_TOKEN` repository secret with the Workers Scripts Edit, D1 Edit, and Account Settings Read permissions on the account in `workers/wrangler.jsonc`.
 
 To set up a new Cloudflare account by hand:
 
 1. Sign in with `yarn workspace @vaalglass/workers wrangler login`. Set `account_id` in `workers/wrangler.jsonc` to your account. Create the database once with `yarn workspace @vaalglass/workers wrangler d1 create vaalglass`, then set the returned `database_id` on the `DB` binding. Apply migrations with `yarn db:migrate:remote`. [D1 configuration](https://developers.cloudflare.com/workers/wrangler/configuration/#d1-databases)
 2. Run `yarn deploy` from the repository root to build the SPA and publish the Worker and its assets.
-3. Set the `BETTER_AUTH_URL` secret to the site's canonical HTTPS origin, such as `https://vaalglass-mcp.example.workers.dev`. It is a secret so that local `wrangler dev` keeps its loopback fallback. Set `BETTER_AUTH_SECRET` to a freshly generated secret to enable username sign-in. Set `STEAM_API_KEY` to a production Steam Web API key to enable Steam sign-in. An optional `GITHUB_TOKEN` raises GitHub's rate limit for NeverSink release metadata and is sent only to the GitHub API. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+3. Set the `BETTER_AUTH_URL` secret to the site's canonical HTTPS origin, such as `https://vaalglass.example.workers.dev`. It is a secret so that local `wrangler dev` keeps its loopback fallback. Set `BETTER_AUTH_SECRET` to a freshly generated secret to enable username sign-in. Set `STEAM_API_KEY` to a production Steam Web API key to enable Steam sign-in. An optional `GITHUB_TOKEN` raises GitHub's rate limit for NeverSink release metadata and is sent only to the GitHub API. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ```sh
 yarn workspace @vaalglass/workers wrangler secret put BETTER_AUTH_URL

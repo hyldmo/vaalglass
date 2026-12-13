@@ -4,14 +4,17 @@ import { defineConfig } from 'vite'
 
 const isTest = process.env.VITEST === 'true'
 
+const apiOrigin = `http://localhost:${process.env.API_PORT || 8788}`;
+
 export default defineConfig({
-	plugins: [!isTest && reactRouter(), tailwind()],
-	server: {
-		port: 1337,
-		proxy: {
-			'/api': 'http://localhost:8788',
-			'/filter': 'http://localhost:8788',
-			'/mcp': 'http://localhost:8788'
-		}
-	}
-})
+  plugins: [reactRouter(), tailwind()],
+  server: {
+    port: Number(process.env.PORT || 1337),
+    strictPort: Boolean(process.env.PORT),
+    proxy: {
+      "/api": apiOrigin,
+      "/filter": apiOrigin,
+      "/mcp": apiOrigin,
+    },
+  },
+});

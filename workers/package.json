@@ -8,6 +8,9 @@
     "generate:wrangler": "wrangler types --env-file .dev.vars.template",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "dev": "wrangler dev --port ${API_PORT:-8788}",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-transform-types --test",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

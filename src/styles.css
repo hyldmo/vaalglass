@@ -816,9 +816,38 @@ fieldset {
 	min-height: 46px;
 }
 .account-panel {
+	position: fixed;
+	inset: 0;
 	display: grid;
 	gap: 16px;
-	max-width: 430px;
+	width: min(430px, calc(100vw - 32px));
+	height: fit-content;
+	margin: auto;
+	color: var(--ink);
+}
+/* ui-sdk opens the backdrop as a popover, which shrinks to its content unless sized. */
+.dialog-backdrop {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: rgb(5 3 2 / 0.72);
+}
+.dialog-close {
+	position: absolute;
+	top: 14px;
+	right: 14px;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	color: var(--muted);
+}
+.dialog-close:hover {
+	color: var(--ink);
 }
 .saved {
 	display: grid;

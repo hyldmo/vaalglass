@@ -194,6 +194,9 @@ for (const file of files) {
 }
 await checkExporter()
 const retrievedAt = new Date().toISOString()
+// Rights reviewed 2026-12-14: GGG publishes the tree export for tool developers. The other sources extract
+// GGG-owned game data with no licence of their own, the common basis for fan tools. Hosting and display
+// require the non-affiliation notice and no commercial use. Bulk redistribution stays off.
 function source(id: string, name: string, url: string, revision: string, files: string[]) {
 	return {
 		id,
@@ -202,8 +205,8 @@ function source(id: string, name: string, url: string, revision: string, files: 
 		revision,
 		retrievedAt,
 		files,
-		rights: 'unreviewed',
-		permittedUses: [],
+		rights: id === 'ggg' ? 'ggg-official-export' : 'ggg-owned-fan-tool-use',
+		permittedUses: ['hosted-processing', 'public-display'],
 		attribution: `Grinding Gear Games and ${name}`,
 		upstreamChecksums: Object.fromEntries(Object.entries(checksums).filter(([key]) => key.startsWith(url)))
 	}

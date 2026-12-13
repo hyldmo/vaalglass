@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import type { inferRouterOutputs } from '@trpc/server'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import type { AppRouter } from '../../workers/src/router'
 import { activeWeaponSets } from '../../workers/src/rules/validate'
 import { describeBuild } from '../combat/shared'
 import { useBuild } from '../lib/build'
@@ -25,6 +27,37 @@ const colors = {
 	nearby: '#6ee7b7'
 }
 
+type GraphNode = inferRouterOutputs<AppRouter>['rules']['graph']['nodes'][number]
+/** Square view box: left, top, side, in tree coordinates. */
+type Box = [number, number, number]
+type Marks = { connected: Set<string>; path: Set<string>; loose: Set<string>; nearby: Set<string> }
+
+function layout(list: GraphNode[]) {
+	const byId = new Map(list.map(node => [node.id, node]))
+	const xs = list.map(node => node.x)
+	const ys = list.map(node => node.y)
+	const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+	const side = Math.max(maxX - minX, maxY - minY, 1) * 1.1
+	// Ascendancy trees sit outside the main tree, so links to their class start would cross the whole map.
+	const edges = list.flatMap(node =>
+		node.neighbors.flatMap(id => {
+			const other = byId.get(id)
+			return id > node.id && other && !other.ascendancy === !node.ascendancy ? [[node, other] as const] : []
+		})
+	)
+	const lengths = edges.map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)).sort((a, b) => a - b)
+	return {
+		list,
+		byId,
+		// Size nodes by their spacing, so a full tree stays readable when zoomed in.
+		unit: (lengths[lengths.length >> 1] || side / 30) / 10,
+		full: [(minX + maxX - side) / 2, (minY + maxY - side) / 2, side] as Box,
+		edges,
+		classes: [...new Set(list.flatMap(node => (node.start && !node.ascendancy ? node.classes : [])))],
+		named: list.filter(node => node.kind !== 'node' || node.type === 'socket')
+	}
+}
+
 export default function Tree() {
 	const { build, revision } = useBuild()
 	const graph = trpc.rules.graph.useQuery({ revision })
@@ -36,25 +69,7 @@ export default function Tree() {
 	const [search, setSearch] = useState('')
 
 	const nodes = graph.data?.nodes
-	const view = useMemo(() => {
-		const list = nodes ?? []
-		const byId = new Map(list.map(node => [node.id, node]))
-		const xs = list.map(node => node.x)
-		const ys = list.map(node => node.y)
-		const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-		const size = Math.max(maxX - minX, maxY - minY, 1)
-		const pad = size * 0.05
-		return {
-			byId,
-			unit: size / 300,
-			box: `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`,
-			edges: list.flatMap(node =>
-				node.neighbors.filter(id => id > node.id).map(id => [node, byId.get(id)!] as const)
-			),
-			classes: [...new Set(list.flatMap(node => (node.start && !node.ascendancy ? node.classes : [])))],
-			named: list.filter(node => node.kind !== 'node' || node.type === 'socket')
-		}
-	}, [nodes])
+	const view = useMemo(() => layout(nodes ?? []), [nodes])
 
 	const className = build?.className ?? (chosenClass || view.classes[0] || '')
 	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
@@ -77,26 +92,24 @@ export default function Tree() {
 	}, [build, className, target, mutate, weapon, graph.data?.snapshot.revision])
 
 	const result = analysis.data
-	const connected = new Set(result?.connected)
-	const path = new Set(result?.path)
-	const loose = new Set(result?.disconnected)
-	const nearby = new Set(result?.nearby.map(node => node.id))
-	const fill = (id: string) =>
-		path.has(id)
-			? colors.path
-			: loose.has(id)
-				? colors.loose
-				: connected.has(id) || build?.nodes.includes(id)
-					? colors.allocated
-					: nearby.has(id)
-						? colors.nearby
-						: colors.node
+	const marks = useMemo(
+		() => ({
+			connected: new Set(result?.connected),
+			path: new Set(result?.path),
+			loose: new Set(result?.disconnected),
+			nearby: new Set(result?.nearby.map(node => node.id))
+		}),
+		[result]
+	)
 	const name = (id: string) => view.byId.get(id)?.name ?? id
 
-	function selectTarget(id: string) {
-		setTarget(id)
-		setSearch(id ? name(id) : '')
-	}
+	const selectTarget = useCallback(
+		(id: string) => {
+			setTarget(id)
+			setSearch(id ? (view.byId.get(id)?.name ?? id) : '')
+		},
+		[view]
+	)
 
 	function pick(value: string) {
 		setSearch(value)
@@ -165,57 +178,13 @@ export default function Tree() {
 						</label>
 					</div>
 					{nodes && nodes.length > 0 && (
-						<svg
-							viewBox={view.box}
-							className="aspect-square w-full border border-(--outline) bg-[#0c0907]"
-							role="group"
-							aria-label="Passive tree map"
-						>
-							{view.edges.map(([a, b]) => (
-								<line
-									key={`${a.id}-${b.id}`}
-									x1={a.x}
-									y1={a.y}
-									x2={b.x}
-									y2={b.y}
-									stroke={
-										path.has(a.id) || path.has(b.id)
-											? colors.path
-											: connected.has(a.id) && connected.has(b.id)
-												? colors.allocated
-												: colors.edge
-									}
-									strokeWidth={view.unit * 0.6}
-								/>
-							))}
-							{nodes.map(node => {
-								const major = node.kind !== 'node' || node.type === 'socket'
-								return (
-									<circle
-										key={node.id}
-										cx={node.x}
-										cy={node.y}
-										r={view.unit * (node.kind === 'keystone' ? 3 : major ? 2.2 : 1.3)}
-										fill={fill(node.id)}
-										stroke={node.id === target ? '#fff' : 'none'}
-										strokeWidth={view.unit * 0.8}
-										role="button"
-										tabIndex={major ? 0 : -1}
-										aria-label={`${node.name}, ${node.type}`}
-										className="cursor-pointer"
-										onClick={() => selectTarget(node.id)}
-										onKeyDown={event => {
-											if (event.key === 'Enter' || event.key === ' ') {
-												event.preventDefault()
-												selectTarget(node.id)
-											}
-										}}
-									>
-										<title>{[node.name, ...node.stats].join('\n')}</title>
-									</circle>
-								)
-							})}
-						</svg>
+						<PassiveMap
+							view={view}
+							marks={marks}
+							allocated={build?.nodes}
+							target={target}
+							onSelect={selectTarget}
+						/>
 					)}
 					<ul className="muted flex flex-wrap gap-x-4 gap-y-1 text-sm">
 						{(
@@ -319,3 +288,182 @@ export default function Tree() {
 		</main>
 	)
 }
+
+function show(svg: SVGSVGElement | null, camera: { current: Box }, box: Box) {
+	camera.current = box
+	svg?.setAttribute('viewBox', `${box[0]} ${box[1]} ${box[2]} ${box[2]}`)
+}
+
+/** Scale a box around a point and keep its side between min and max. */
+function zoom([x, y, side]: Box, factor: number, [px, py]: [number, number], min: number, max: number): Box {
+	const next = Math.min(max, Math.max(min, side * factor))
+	const k = next / side
+	return [px - (px - x) * k, py - (py - y) * k, next]
+}
+
+/** Closest zoom shows a few dozen nodes. Farthest shows the whole tree with a margin. */
+const limits = (view: ReturnType<typeof layout>) => [view.unit * 60, view.full[2] * 1.5] as const
+
+function point(svg: SVGSVGElement, [x, y, side]: Box, event: { clientX: number; clientY: number }): [number, number] {
+	const rect = svg.getBoundingClientRect()
+	return [
+		x + ((event.clientX - rect.left) / rect.width) * side,
+		y + ((event.clientY - rect.top) / rect.height) * side
+	]
+}
+
+const PassiveMap = memo(function PassiveMap({
+	view,
+	marks,
+	allocated,
+	target,
+	onSelect
+}: {
+	view: ReturnType<typeof layout>
+	marks: Marks
+	allocated?: string[]
+	target: string
+	onSelect: (id: string) => void
+}) {
+	const svg = useRef<SVGSVGElement>(null)
+	const camera = useRef<Box>(view.full)
+	const drag = useRef({ x: 0, y: 0, box: view.full, moved: false })
+
+	useLayoutEffect(() => show(svg.current, camera, view.full), [view])
+
+	// Frame the highlighted nodes whenever the analysis changes.
+	useEffect(() => {
+		const points = [...marks.path, ...marks.connected, ...marks.loose, ...marks.nearby].flatMap(
+			id => view.byId.get(id) ?? []
+		)
+		if (!points.length) return
+		const xs = points.map(node => node.x)
+		const ys = points.map(node => node.y)
+		const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+		const side = Math.min(view.full[2], Math.max(maxX - minX, maxY - minY, view.unit * 200) * 1.2)
+		show(svg.current, camera, [(minX + maxX - side) / 2, (minY + maxY - side) / 2, side])
+	}, [marks, view])
+
+	// React registers wheel listeners as passive, so preventDefault needs a native listener.
+	useEffect(() => {
+		const element = svg.current
+		if (!element) return
+		const onWheel = (event: WheelEvent) => {
+			event.preventDefault()
+			const at = point(element, camera.current, event)
+			show(element, camera, zoom(camera.current, Math.exp(event.deltaY * 0.002), at, ...limits(view)))
+		}
+		element.addEventListener('wheel', onWheel, { passive: false })
+		return () => element.removeEventListener('wheel', onWheel)
+	}, [view])
+
+	const step = (factor: number) => {
+		const [x, y, side] = camera.current
+		show(svg.current, camera, zoom(camera.current, factor, [x + side / 2, y + side / 2], ...limits(view)))
+	}
+	const fill = (id: string) =>
+		marks.path.has(id)
+			? colors.path
+			: marks.loose.has(id)
+				? colors.loose
+				: marks.connected.has(id) || allocated?.includes(id)
+					? colors.allocated
+					: marks.nearby.has(id)
+						? colors.nearby
+						: colors.node
+
+	return (
+		<div className="grid gap-2">
+			<div className="flex justify-end gap-3">
+				<button type="button" className="quiet-button" aria-label="Zoom in" onClick={() => step(0.6)}>
+					+
+				</button>
+				<button type="button" className="quiet-button" aria-label="Zoom out" onClick={() => step(1 / 0.6)}>
+					−
+				</button>
+				<button type="button" className="quiet-button" onClick={() => show(svg.current, camera, view.full)}>
+					Whole tree
+				</button>
+			</div>
+			<svg
+				ref={svg}
+				className="aspect-square w-full cursor-grab select-none border border-(--outline) bg-[#0c0907] active:cursor-grabbing"
+				role="group"
+				aria-label="Passive tree map"
+				onPointerDown={event => {
+					drag.current = { x: event.clientX, y: event.clientY, box: camera.current, moved: false }
+				}}
+				onPointerMove={event => {
+					const start = drag.current
+					const element = svg.current
+					if (event.buttons !== 1 || !element) return
+					const [dx, dy] = [event.clientX - start.x, event.clientY - start.y]
+					if (!start.moved && Math.hypot(dx, dy) < 4) return
+					start.moved = true
+					const scale = start.box[2] / element.getBoundingClientRect().width
+					show(element, camera, [start.box[0] - dx * scale, start.box[1] - dy * scale, start.box[2]])
+				}}
+				onClickCapture={event => {
+					if (drag.current.moved) event.stopPropagation()
+				}}
+			>
+				{view.edges.map(([a, b]) => {
+					// A path edge joins two path nodes, or a path node to the allocated node it starts from.
+					const onPath =
+						(marks.path.has(a.id) || marks.path.has(b.id)) &&
+						[a.id, b.id].every(
+							id => marks.path.has(id) || marks.connected.has(id) || allocated?.includes(id)
+						)
+					return (
+						<line
+							key={`${a.id}-${b.id}`}
+							x1={a.x}
+							y1={a.y}
+							x2={b.x}
+							y2={b.y}
+							stroke={
+								onPath
+									? colors.path
+									: marks.connected.has(a.id) && marks.connected.has(b.id)
+										? colors.allocated
+										: colors.edge
+							}
+							strokeWidth={onPath ? 2 : 1}
+							vectorEffect="non-scaling-stroke"
+						/>
+					)
+				})}
+				{view.list.map(node => {
+					const major = node.kind !== 'node' || node.type === 'socket'
+					const color = fill(node.id)
+					return (
+						<circle
+							key={node.id}
+							cx={node.x}
+							cy={node.y}
+							r={view.unit * (node.kind === 'keystone' ? 3 : major ? 2.2 : 1.3)}
+							fill={color}
+							stroke={node.id === target ? '#fff' : color}
+							strokeWidth={node.id === target ? 3 : 2}
+							vectorEffect="non-scaling-stroke"
+							role="button"
+							// A full tree has over a thousand named nodes. The target field selects them by keyboard.
+							tabIndex={-1}
+							aria-label={`${node.name}, ${node.type}`}
+							className="cursor-pointer"
+							onClick={() => onSelect(node.id)}
+							onKeyDown={event => {
+								if (event.key === 'Enter' || event.key === ' ') {
+									event.preventDefault()
+									onSelect(node.id)
+								}
+							}}
+						>
+							<title>{[node.name, ...node.stats].join('\n')}</title>
+						</circle>
+					)
+				})}
+			</svg>
+		</div>
+	)
+})

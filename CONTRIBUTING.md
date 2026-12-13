@@ -1,6 +1,6 @@
 # Contributing to Vaalglass
 
-The Yarn 4 workspaces contain a React Router, Vite, and Tailwind app, a Hono Worker with tRPC and Better Auth, and a Drizzle schema for Cloudflare D1. The Worker serves the app through Workers Static Assets. D1 stores accounts, sessions, and saved filters. NeverSink metadata and raw filters use Cloudflare's Cache API with a six-hour TTL per location.
+The Yarn 4 workspaces contain a React Router, Vite, and Tailwind app, a Hono Worker with tRPC and Better Auth, and a Drizzle schema for Cloudflare D1. The Worker serves the app through Workers Static Assets. D1 stores accounts, sessions, saved filters and saved builds. NeverSink metadata and raw filters use Cloudflare's Cache API with a six-hour TTL per location.
 
 ## Local development
 
@@ -81,7 +81,7 @@ curl --fail-with-body --silent --show-error \
 
 ## Build tools
 
-The browser and public MCP endpoint share the build parser, rules and calculation contracts. The menu routes are registered in [src/routes.ts](src/routes.ts). The active build and comparison baseline live above the router outlet and disappear on reload. Keep private content in POST bodies. Never put a build, raw game file or token in a query key, shared cache, issue draft or log. The original filter library remains user-scoped.
+The browser and public MCP endpoint share the PoB parser, rules and calculation contracts. The menu routes are registered in [src/routes.ts](src/routes.ts). IndexedDB stores linked folder handles and local drafts, including the active build, comparison baseline and catalog revision. Explicit account saves use the owner-scoped `savedBuilds` router. Keep private content in POST bodies. Never put a build, raw game file or token in a query key, shared cache, issue draft or log.
 
 Start with `health_check`, `check_tree_freshness`, `check_for_updates` and `pob_status`. Read `poe2://game-data/items`, `poe2://game-data/skills` and `poe2://game-data/passives`. Use `tools/list` to see the current input schemas. The prompts `analyze_build` and `optimize_for_goal` work with submitted content. `pob_load_build`, `pob_get_build`, `pob_get_passive_tree` and `pob_get_calcs` have no desktop side effects. `report_error` produces a draft for review and never sends it.
 
@@ -89,7 +89,7 @@ Leave GGG access, live listings and desktop control disconnected until the [exte
 
 ## Engine and catalog releases
 
-The site and public APIs use one Worker. The default configuration needs only D1 and includes original catalog fixtures. The [Linux LuaJIT reference](engine/README.md) is local and CI only. The browser loads a private or approved WebAssembly calculator on demand. Fresh remote calls remain disabled pending desktop parity, rights review and Worker isolation and resource verification.
+The site and public APIs use one Worker. The default configuration needs only D1 and includes original catalog fixtures. The `production` environment in `workers/wrangler.jsonc` adds the `CATALOG` R2 bucket, and `yarn deploy` uses it. The [Linux LuaJIT reference](engine/README.md) is local and CI only. The browser loads a private or approved WebAssembly calculator on demand. Fresh remote calls remain disabled pending desktop parity, rights review and Worker isolation and resource verification.
 
 Follow [the Wasm build guide](wasm/README.md#build-the-private-files) for local testing. Keep the private files in `.context/wasm/`. With the matching catalog, run `node --experimental-transform-types workers/scripts/browser-release.ts .context/wasm .context/catalog.json` to generate the local manifest. The Vite preview only serves it to same-origin loopback requests. Remove the local manifest to exercise offline behavior. Never copy these files into public assets or upload private test bundles.
 

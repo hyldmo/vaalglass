@@ -890,6 +890,12 @@ fieldset {
 .studio footer a:hover {
 	color: var(--ink);
 }
+.legal {
+	padding: 0 16px 24px;
+	color: var(--dim);
+	font-size: 13px;
+	text-align: center;
+}
 .message {
 	display: flex;
 	align-items: center;

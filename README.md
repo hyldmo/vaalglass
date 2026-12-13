@@ -1,20 +1,28 @@
 # Vaalglass
 
-Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in your browser. Open the menu beside the Vaalglass gem to switch tools. Only saving filters requires a Vaalglass account.
+Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in your browser. Open the menu beside the Vaalglass gem to switch tools. You only need an account to save filters and builds to your private library.
 
 ## Build a loot filter
 
-1. Choose a NeverSink filter by strictness and style, or upload a `.filter` file or paste filter text.
+1. Choose NeverSink by strictness and style, open a local `.filter` file, or paste filter text.
 2. Pick a built-in theme or provide your own using JSON or an HTTPS URL. Turn on **Console-compatible sounds** to replace PC-only audio with built-in game sounds.
-3. Build the filter, preview the result, and review any syntax errors or warnings. Download the full `.filter` file when you're ready.
+3. Build the filter, preview the result, and review any syntax errors or warnings. Save the filter to your linked PoE2 folder or download it, then refresh the item filter in the game.
 
 Sign in with Steam or a username and password to save, download, and delete filters in your private library. Username accounts have no email-based password recovery.
 
+## Link local folders
+
+In a browser with folder access, such as desktop Chrome or Edge, choose `Documents/My Games/Path of Exile 2` once. The studio opens and saves `.filter` files there. **Build editor** uses the same folder for `buildplanner/*.build`. Link your Path of Building 2 `Builds` folder separately for `.xml` files.
+
+The browser remembers the folders and may ask for permission again. Saving writes a file only when you choose to save. You can disconnect a folder without deleting its files. File upload and download still work in other browsers.
+
 ## Work with a build
 
-1. Open **Build editor**. Paste your PoB2 share code or XML, or choose a file. Treat a share code as private if your build includes personal notes.
+1. Open **Build editor**. Paste your PoB2 share code or XML, or open a PoB2 `.xml` or PoE2 planner `.build` file. Treat a share code as private if your build includes personal notes.
 2. Keep a baseline before editing. Check **Skills & supports** and **Passive tree** for conflicts. Use **Compare** to see what changed and **Combat** to review assumptions.
-3. Export before refreshing or closing the tab. Vaalglass keeps the active build in memory. Use PoB export to preserve build details and review any omissions before using the in-game planner format.
+3. Your active build and baseline save automatically in this browser. **Clear draft** removes both from this device. To keep a build across devices, sign in, name the active build and choose **Save to account**. Under **My builds**, choose a name to open that build or **Replace** to update it with your current edits.
+
+PoB XML keeps the most detail. The in-game planner format leaves out character level, gem levels and item modifiers. Imported plans start at level 1. Check the import warnings and any export omissions before replacing a file.
 
 For older builds, select **Catalog revision** on the Catalog or Mechanics page. This selection applies to lookups, checks and native export in the current tab. Fresh calculations require a matching calculator and tree revision.
 

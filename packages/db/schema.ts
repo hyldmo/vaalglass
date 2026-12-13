@@ -1,4 +1,4 @@
-import { customType, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { customType, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 const authDate = customType<{ data: string }>({ dataType: () => 'date' })
 
@@ -92,6 +92,32 @@ export const savedFilters = sqliteTable(
 		createdAt: integer('created_at').notNull()
 	},
 	table => [index('saved_filters_owner_date_idx').on(table.userId, table.createdAt)]
+)
+
+export const savedBuilds = sqliteTable(
+	'saved_builds',
+	{
+		id: text().primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		name: text().notNull(),
+		updatedAt: integer('updated_at').notNull()
+	},
+	table => [index('saved_builds_owner_date_idx').on(table.userId, table.updatedAt)]
+)
+
+/** A build's share code, split into parts that each fit in a D1 value. */
+export const savedBuildParts = sqliteTable(
+	'saved_build_parts',
+	{
+		buildId: text('build_id')
+			.notNull()
+			.references(() => savedBuilds.id, { onDelete: 'cascade' }),
+		part: integer().notNull(),
+		code: text().notNull()
+	},
+	table => [primaryKey({ columns: [table.buildId, table.part] })]
 )
 
 export const catalogIndex = sqliteTable(

@@ -3,16 +3,18 @@ import { ArrowDown, ArrowLeftRight, ArrowUp, Check, Copy, Download, Pin, Upload,
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
 import type { BuildEdit, ConfigValue, NormalizedBuild, SkillGroup } from '../../workers/src/build'
-import { buildEdit, editBuild, exportText } from '../../workers/src/build/model'
+import { buildEdit, buildFilename, editBuild, exportText } from '../../workers/src/build/model'
 import { exportNative } from '../../workers/src/build/native'
 import { SLOTS } from '../../workers/src/build/slots'
 import { describeBuild, summarizeBuildChanges } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { download } from '../lib/download'
+import { FolderFiles } from '../lib/FolderFiles'
 import { trpc, trpcClient } from '../lib/trpc'
 import { Findings, Snapshot } from '../rules/shared'
 import './build.css'
-import { BuildImport } from './Import'
+import { BuildImport, importBuild } from './Import'
+import { Library } from './Library'
 
 export function meta() {
 	return [
@@ -33,8 +35,8 @@ const SET_LABELS: Record<Kind, string> = {
 const splitIds = (text: string) => text.match(/\d+/g) ?? []
 
 export default function Build() {
-	const { revision, build, setBuild, baseline, setBaseline } = useBuild()
-	const [savedXml, setSavedXml] = useState(build?.xml)
+	const { revision, build, setBuild, baseline, setBaseline, dirty, markSaved } = useBuild()
+	const [fileName, setFileName] = useState('')
 	const [showImport, setShowImport] = useState(false)
 	const [copiedCode, setCopiedCode] = useState(false)
 
@@ -64,14 +66,38 @@ export default function Build() {
 				: exportText(build.xml, format)
 	})
 
-	const dirty = Boolean(build && build.xml !== savedXml)
 	const baselineDiff = build && baseline && build.xml !== baseline.xml ? summarizeBuildChanges(baseline, build) : []
 
-	function onImportActive(imported: NormalizedBuild) {
+	function onImportActive(imported: NormalizedBuild, filename = '') {
 		setBuild(imported)
-		setSavedXml(imported.xml)
+		setFileName(filename)
+		openFile.reset()
+		edit.reset()
 		exportBuild.reset()
 		setShowImport(false)
+	}
+
+	const openFile = useMutation({
+		networkMode: 'always',
+		gcTime: 0,
+		mutationFn: async (file: File) => importBuild(await file.text(), revision)
+	})
+
+	function openLocal(file: File) {
+		if (dirty && !window.confirm(`Replace your unexported edits with ${file.name}?`)) return
+		openFile.mutate(file, {
+			onSuccess: parsed => onImportActive(parsed, file.name.replace(/\.(xml|build)$/i, ''))
+		})
+	}
+
+	async function plannerContent(current: NormalizedBuild) {
+		const result = await exportBuild.mutateAsync({ build: current, format: 'native', revision })
+		if (
+			result.omissions.length &&
+			!window.confirm(`Save .build with these omissions?\n\n${result.omissions.join('\n')}`)
+		)
+			throw new DOMException('Save cancelled.', 'AbortError')
+		return result.content
 	}
 
 	function onImportBaseline(imported: NormalizedBuild) {
@@ -85,7 +111,7 @@ export default function Build() {
 			{ xml: build.xml, edits },
 			{
 				onSuccess: next => {
-					setBuild(next)
+					setBuild(next, true)
 					exportBuild.reset()
 				}
 			}
@@ -98,21 +124,59 @@ export default function Build() {
 			{ build, format, revision },
 			{
 				onSuccess: result => {
-					setSavedXml(build.xml)
+					if (format !== 'native') markSaved(build.xml)
 					if (format !== 'code') download(result.content, result.filename)
 				}
 			}
 		)
 	}
 
-	const error = edit.error ?? exportBuild.error
+	const error = openFile.error ?? edit.error ?? exportBuild.error
+	const stem = build && (fileName.trim().replace(/\.(xml|build)$/i, '') || buildFilename(build))
 
 	return (
 		<main className="page">
 			<h1>Build editor</h1>
+			<Library onOpen={onImportActive} onSaved={markSaved} />
+
+			{typeof window !== 'undefined' && 'showDirectoryPicker' in window && (
+				<fieldset className="panel" disabled={openFile.isPending || edit.isPending || exportBuild.isPending}>
+					<div className="table-head">
+						<h2>Local files</h2>
+						{build && (
+							<label className="actions">
+								Save as
+								<input
+									value={fileName}
+									placeholder={buildFilename(build)}
+									onChange={event => setFileName(event.target.value)}
+								/>
+							</label>
+						)}
+					</div>
+					<FolderFiles
+						kind="native"
+						onOpen={openLocal}
+						save={build ? { filename: `${stem}.build`, content: () => plannerContent(build) } : undefined}
+					/>
+					<FolderFiles
+						kind="xml"
+						onOpen={openLocal}
+						save={
+							build
+								? {
+										filename: `${stem}.xml`,
+										content: async () => build.xml,
+										onSaved: () => markSaved(build.xml)
+									}
+								: undefined
+						}
+					/>
+				</fieldset>
+			)}
 
 			{(!build || showImport) && (
-				<section className="panel" aria-labelledby="import-heading">
+				<fieldset className="panel" disabled={openFile.isPending} aria-labelledby="import-heading">
 					<h2 id="import-heading">{build ? 'Import build' : 'Import'}</h2>
 					<BuildImport
 						primaryLabel={build ? 'Replace active' : 'Import build'}
@@ -120,7 +184,7 @@ export default function Build() {
 						onImport={onImportActive}
 						onCancel={build ? () => setShowImport(false) : undefined}
 					/>
-				</section>
+				</fieldset>
 			)}
 
 			{error && (
@@ -147,7 +211,7 @@ export default function Build() {
 			)}
 
 			{build && (
-				<fieldset disabled={edit.isPending} className="build-editor">
+				<fieldset disabled={edit.isPending || openFile.isPending} className="build-editor">
 					<Overview
 						build={build}
 						baseline={baseline}

@@ -19,5 +19,21 @@
 			"migrations_dir": "../packages/db/drizzle",
 			"migrations_pattern": "../packages/db/drizzle/*/migration.sql"
 		}
-	]
+	],
+	// Local dev and tests use the bundled fixtures. Production reads reviewed releases from R2.
+	"env": {
+		"production": {
+			"name": "vaalglass",
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "vaalglass",
+					"database_id": "841cd540-3411-492c-b723-83987719a8df",
+					"migrations_dir": "../packages/db/drizzle",
+					"migrations_pattern": "../packages/db/drizzle/*/migration.sql"
+				}
+			],
+			"r2_buckets": [{ "binding": "CATALOG", "bucket_name": "vaalglass-catalog" }]
+		}
+	}
 }

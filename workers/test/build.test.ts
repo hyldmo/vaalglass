@@ -6,6 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { test } from 'vitest'
 import { editBuild, exportBuild, parseBuild, register, router, toNative } from '../src/build'
+import { exportNative, parseNative } from '../src/build/native'
 
 // An original three-weapon-set fixture with a custom section, alternate sets and outdated saved stats.
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -207,6 +208,102 @@ test('native export uses game IDs and lists every omission', async () => {
 		{ id: 'fire1', weapon_set: 1 },
 		{ id: 'cold1', weapon_set: 2 }
 	])
+})
+
+// An original Build Planner file. IDs follow the documented shapes but are not game data.
+const planner = {
+	name: 'Ember Witch',
+	author: 'Vaalglass',
+	description: 'Original fixture.',
+	ascendancy: 'Witch1',
+	passives: [
+		'kindled_mind',
+		{ id: 'spell_damage_small1', weapon_set: 1, level_interval: [1, 30] },
+		{ id: 'quiet_reservoir', weapon_set: 2 },
+		'unlisted_passive7'
+	],
+	skills: [
+		'Metadata/Items/Gems/SkillGemBoneWard',
+		{
+			id: 'Metadata/Items/Gems/SkillGemCinderField',
+			additional_text: '<red>{Main skill}',
+			support_skills: ['Metadata/Items/Gems/SupportGemAshenHeritage', { id: 'FastForward', level_interval: 12 }]
+		}
+	],
+	inventory_slots: [
+		{ inventory_id: 'Helm1', additional_text: '<silver>{Feathered Tiara}' },
+		{ inventory_id: 'Ring1', unique_name: 'Cinder Loop', level_interval: [10, 100] },
+		{ inventory_id: 'Flask1', additional_text: 'Any life flask' }
+	]
+}
+const plannerIds = {
+	tree: '1.0',
+	passiveIds: { 101: 'spell_damage_small1', 103: 'kindled_mind', 105: 'quiet_reservoir' },
+	gemIds: [],
+	gemNames: {
+		'Metadata/Items/Gems/SkillGemBoneWard': 'Bone Ward',
+		'Metadata/Items/Gems/SkillGemCinderField': 'Cinder Field',
+		'Metadata/Items/Gems/SupportGemAshenHeritage': 'Ashen Heritage'
+	},
+	ascendancies: { Witch1: 'Infernalist' }
+}
+
+test('Build Planner files import as editable builds and export without silent loss', () => {
+	const build = parseNative(`﻿${JSON.stringify(planner)}`, plannerIds)
+	assert.equal(build.className, 'Witch')
+	assert.equal(build.ascendancy, 'Infernalist')
+	assert.equal(build.treeSets[0].ascendancyId, 'Witch1')
+	assert.deepEqual(build.nodes, ['103', '101', '105'])
+	assert.deepEqual(build.treeSets[0].weaponSets, { 1: ['101'], 2: ['105'] })
+	assert.deepEqual(build.skills, [
+		{ name: 'Bone Ward', supports: [], enabled: true },
+		{ name: 'Cinder Field', supports: ['Ashen Heritage', 'Fast Forward'], enabled: true }
+	])
+	assert.deepEqual(
+		build.items.map(item => [item.slot, item.rarity, item.name]),
+		[
+			['Helmet', 'NORMAL', 'Feathered Tiara'],
+			['Ring 1', 'UNIQUE', 'Cinder Loop']
+		]
+	)
+	for (const warning of ['1 passive has no node', 'Flask1', '1 gem name', 'character level'])
+		assert.ok(
+			build.warnings.some(entry => entry.includes(warning)),
+			warning
+		)
+
+	const unchanged = exportNative(editBuild(build.xml, [{ op: 'level', level: 70 }]), {}, plannerIds)
+	assert.equal(unchanged.filename, 'Infernalist-70.build')
+	assert.deepEqual(JSON.parse(unchanged.content), planner)
+	assert.deepEqual(JSON.parse(exportNative(build, {}, null).content), planner)
+
+	const edited = editBuild(build.xml, [
+		{ op: 'nodes', id: '1', nodes: ['103'], weaponSets: {} },
+		{ op: 'item', set: '1', slot: 'Ring 1', text: null }
+	])
+	const exported = JSON.parse(exportNative(edited, {}, plannerIds).content)
+	assert.deepEqual(exported.passives, ['kindled_mind', 'unlisted_passive7'])
+	assert.deepEqual(exported.inventory_slots, [planner.inventory_slots[0], planner.inventory_slots[2]])
+
+	// Without a catalog nothing is editable in the tree, yet the file still exports unchanged.
+	const offline = parseNative(JSON.stringify(planner), null)
+	assert.deepEqual(offline.nodes, [])
+	assert.deepEqual(JSON.parse(exportNative(offline, {}, null).content), planner)
+})
+
+test('rejects malformed Build Planner files', () => {
+	const rejects = (content: string, message: RegExp) => assert.throws(() => parseNative(content, plannerIds), message)
+	rejects('{"name":', /must contain JSON/)
+	rejects('[]', /not valid/)
+	rejects(
+		JSON.stringify({ ...planner, passives: [{ id: 'kindled_mind', weapon_set: 3 }] }),
+		/passives\.0\.weapon_set/
+	)
+	rejects(
+		JSON.stringify({ ...planner, inventory_slots: [{ inventory_id: 'Helm1', unique_name: 'A\nRarity: RARE' }] }),
+		/inventory_slots\.0\.unique_name/
+	)
+	rejects(JSON.stringify({ ...planner, skills: [{ id: 'Metadata/Items/Gems/Bad\u0001' }] }), /cannot store/)
 })
 
 test('rejects unsafe, malformed and oversized builds', async () => {

@@ -1,5 +1,4 @@
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
@@ -21,17 +20,17 @@ import {
 	CodeXml,
 	Copy,
 	Download,
-	LogIn,
 	Save,
 	SlidersHorizontal,
 	Trash2,
-	Upload,
-	X
+	Upload
 } from 'lucide-react'
 import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react'
 import keywords from '../workers/src/data/poe2-keywords.json'
 import starterThemes from '../workers/src/data/starter-themes.json'
-import { authClient } from './lib/auth'
+import { useAccount } from './lib/account'
+import { download } from './lib/download'
+import { FolderFiles } from './lib/FolderFiles'
 import { trpc } from './lib/trpc'
 import { Navigation } from './navigation'
 
@@ -52,13 +51,13 @@ function titleCase(text: string) {
 		.replace(/\b\w/g, letter => letter.toUpperCase())
 }
 
-function downloadFilter(text: string, filename: string) {
-	const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
-	const link = document.createElement('a')
-	link.href = url
-	link.download = `${filename.replace(/[^\w .-]/g, '_') || 'vaalglass'}.filter`
-	link.click()
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
+function filterFilename(name: string) {
+	return `${
+		name
+			.trim()
+			.replace(/\.filter$/i, '')
+			.replace(/[^\w .-]/g, '_') || 'vaalglass'
+	}.filter`
 }
 
 const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => `rgb(${r} ${g} ${b} / ${a / 255})`
@@ -116,7 +115,7 @@ function Line({ text }: { text: string }) {
 }
 
 export default function Studio() {
-	const [source, setSource] = useState<'neversink' | 'local'>('neversink')
+	const [source, setSource] = useState('neversink')
 	const [strictness, setStrictness] = useState('4-VERY-STRICT')
 	const [style, setStyle] = useState('NORMAL')
 	const [theme, setTheme] = useState('gilded_classic')
@@ -127,11 +126,7 @@ export default function Studio() {
 	const [name, setName] = useState('')
 	const [notice, setNotice] = useState('')
 	const [error, setError] = useState('')
-	const [authPending, setAuthPending] = useState(false)
-	const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up' | null>(null)
-
-	const account = trpc.account.session.useQuery(undefined, { retry: false })
-	const user = account.data?.user
+	const { user, button, form, error: authError } = useAccount()
 	const preview = trpc.filter.preview.useMutation()
 	const utils = trpc.useUtils()
 	const library = trpc.saved.list.useQuery(undefined, {
@@ -144,92 +139,50 @@ export default function Studio() {
 		onSuccess: () => utils.saved.list.invalidate()
 	})
 
-	const result = preview.data
-	const currentTheme = starterThemes.themes.find(entry => entry.id === theme)
 	const filterSource = source === 'neversink' ? `neversink:${strictness}:${style}` : local
+	const themeSource = theme === 'custom' ? customTheme : theme
+	const result =
+		preview.variables?.filter_source === filterSource &&
+		preview.variables.theme === themeSource &&
+		preview.variables.console_safe === consoleSafe
+			? preview.data
+			: undefined
+	const currentTheme = starterThemes.themes.find(entry => entry.id === theme)
+
+	async function openFilter(file: File) {
+		setError('')
+		try {
+			setLocal(await file.text())
+			setFileName(file.name)
+			setSource('local')
+			preview.reset()
+		} catch {
+			setError('Could not read the selected filter file.')
+		}
+	}
 
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault()
 		setError('')
 		setNotice('')
+		const baseName = source === 'neversink' ? titleCase(strictness.slice(2)) : fileName
 		preview.mutate(
 			{
 				filter_source: filterSource,
-				theme: theme === 'custom' ? customTheme : theme,
+				theme: themeSource,
 				console_safe: consoleSafe
 			},
 			{
-				onSuccess: output =>
-					setName(
-						`${source === 'neversink' ? titleCase(strictness.slice(2)) : fileName.replace(/\.filter$/i, '') || 'Custom'} - ${output.theme_name}`
-					)
+				onSuccess: output => setName(`${baseName.replace(/\.filter$/i, '') || 'Custom'} - ${output.theme_name}`)
 			}
 		)
-	}
-
-	async function signInWithPassword(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault()
-		const form = new FormData(event.currentTarget)
-		const credentials = {
-			username: String(form.get('username') ?? '').trim(),
-			password: String(form.get('password') ?? '')
-		}
-		setError('')
-		setAuthPending(true)
-		try {
-			const { error } =
-				authMode === 'sign-up'
-					? await authClient.$fetch('/sign-up/username', {
-							method: 'POST',
-							body: credentials
-						})
-					: await authClient.signIn.username(credentials)
-			if (error) throw new Error(error.message || 'Could not complete sign-in.')
-			await utils.account.session.invalidate()
-			setAuthMode(null)
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : 'Could not complete sign-in.')
-		} finally {
-			setAuthPending(false)
-		}
-	}
-
-	async function signInWithSteam() {
-		setError('')
-		setAuthPending(true)
-		try {
-			const { error } = await authClient.steam.login({
-				callbackURL: '/',
-				errorCallbackURL: '/'
-			})
-			if (error) throw new Error(error.message ?? 'Steam sign-in failed.')
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : 'Steam sign-in failed.')
-		} finally {
-			setAuthPending(false)
-		}
-	}
-
-	async function signOut() {
-		setError('')
-		setAuthPending(true)
-		try {
-			const { error } = await authClient.signOut()
-			if (error) throw new Error(error.message ?? 'Could not sign out.')
-			await utils.account.session.invalidate()
-			await Promise.all([utils.saved.list.reset(), utils.saved.get.reset()])
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : 'Could not sign out.')
-		} finally {
-			setAuthPending(false)
-		}
 	}
 
 	async function downloadSaved(id: string) {
 		setError('')
 		try {
 			const saved = await utils.saved.get.fetch({ id })
-			downloadFilter(saved.text, saved.name)
+			download(saved.text, filterFilename(saved.name))
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : 'Could not download the saved filter.')
 		}
@@ -246,14 +199,13 @@ export default function Studio() {
 		}
 	}
 
-	const callbackError = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('error')
 	const activeError =
 		error ||
 		preview.error?.message ||
 		save.error?.message ||
 		remove.error?.message ||
 		library.error?.message ||
-		(callbackError ? 'Steam could not complete sign-in. Please try again.' : '')
+		authError
 
 	return (
 		<>
@@ -262,85 +214,7 @@ export default function Studio() {
 					<button className="quiet-button" type="button" onClick={copyEndpoint}>
 						<Copy size={15} aria-hidden="true" /> MCP URL
 					</button>
-					{user ? (
-						<button className="outline-button" disabled={authPending} type="button" onClick={signOut}>
-							Sign out
-						</button>
-					) : account.data?.passwordSignInAvailable ? (
-						<Dialog
-							open={authMode !== null}
-							onOpenChange={open => {
-								setError('')
-								setAuthMode(open ? 'sign-in' : null)
-							}}
-						>
-							<DialogTrigger className="outline-button" disabled={authPending}>
-								<LogIn size={15} aria-hidden="true" /> Sign in
-							</DialogTrigger>
-							<DialogBackdrop className="dialog-backdrop" />
-							<DialogContent className="panel frame account-panel">
-								<form className="settings" key={authMode} onSubmit={signInWithPassword}>
-									<DialogTitle>
-										{authMode === 'sign-up' ? 'Create an account' : 'Sign in'}
-									</DialogTitle>
-									{error && (
-										<p className="message error" role="alert">
-											<CircleAlert size={17} aria-hidden="true" />
-											{error}
-										</p>
-									)}
-									<label className="field">
-										Username
-										<input
-											name="username"
-											autoComplete="username"
-											autoCapitalize="none"
-											spellCheck={false}
-											required
-										/>
-									</label>
-									<label className="field">
-										Password
-										<input
-											name="password"
-											type="password"
-											autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
-											required
-										/>
-									</label>
-									<button className="primary-button" type="submit" disabled={authPending}>
-										{authMode === 'sign-up' ? 'Create account' : 'Sign in'}
-									</button>
-								</form>
-								<div className="header-actions">
-									{account.data?.steamSignInAvailable && (
-										<button
-											className="outline-button"
-											type="button"
-											disabled={authPending}
-											onClick={signInWithSteam}
-										>
-											Sign in with Steam
-										</button>
-									)}
-									<button
-										className="quiet-button"
-										type="button"
-										disabled={authPending}
-										onClick={() => {
-											setError('')
-											setAuthMode(authMode === 'sign-up' ? 'sign-in' : 'sign-up')
-										}}
-									>
-										{authMode === 'sign-up' ? 'Back to sign in' : 'Create an account'}
-									</button>
-								</div>
-								<DialogClose className="dialog-close" aria-label="Close">
-									<X size={18} aria-hidden="true" />
-								</DialogClose>
-							</DialogContent>
-						</Dialog>
-					) : null}
+					{button}
 				</div>
 			</Navigation>
 
@@ -357,6 +231,7 @@ export default function Studio() {
 					)}
 				</div>
 
+				{form}
 				<div className="studio-grid">
 					<form className="panel settings" onSubmit={submit}>
 						<h2>
@@ -368,13 +243,11 @@ export default function Studio() {
 							<SegmentedControl
 								className="segmented"
 								value={source}
-								onValueChange={value => value && setSource(value === 'local' ? 'local' : 'neversink')}
+								onValueChange={value => value && setSource(value)}
 							>
 								<SegmentedControlIndicator />
 								<SegmentedControlItem value="neversink">NeverSink</SegmentedControlItem>
-								<SegmentedControlItem value="local">
-									<Upload size={16} aria-hidden="true" /> Upload or paste
-								</SegmentedControlItem>
+								<SegmentedControlItem value="local">File or text</SegmentedControlItem>
 							</SegmentedControl>
 						</Field>
 
@@ -418,15 +291,10 @@ export default function Studio() {
 										className="sr-only"
 										type="file"
 										accept=".filter,.txt,text/plain"
-										onChange={async event => {
+										onChange={event => {
 											const file = event.target.files?.[0]
-											if (!file) return
-											try {
-												setLocal(await file.text())
-												setFileName(file.name)
-											} catch {
-												setError('Could not read the selected filter file.')
-											}
+											event.currentTarget.value = ''
+											if (file) openFilter(file)
 										}}
 									/>
 								</label>
@@ -442,6 +310,19 @@ export default function Studio() {
 								</label>
 							</>
 						)}
+
+						<FolderFiles
+							kind="filter"
+							onOpen={openFilter}
+							save={
+								result
+									? {
+											filename: filterFilename(name),
+											content: async () => result.patched_text
+										}
+									: undefined
+							}
+						/>
 
 						<Choice
 							label="Theme"
@@ -507,7 +388,7 @@ export default function Studio() {
 								<button
 									className="outline-button"
 									type="button"
-									onClick={() => downloadFilter(result.patched_text, name)}
+									onClick={() => download(result.patched_text, filterFilename(name))}
 								>
 									<Download size={18} aria-hidden="true" /> Download
 								</button>
@@ -558,30 +439,27 @@ export default function Studio() {
 										</ul>
 									</details>
 								)}
-								{user && (
-									<form
-										className="save-form"
-										onSubmit={event => {
-											event.preventDefault()
-											save.mutate(
-												{ name, text: result.patched_text },
-												{ onSuccess: () => setNotice('Filter saved.') }
-											)
-										}}
-									>
-										<label className="field">
-											Save to your filters
-											<input
-												required
-												value={name}
-												onChange={event => setName(event.target.value)}
-											/>
-										</label>
-										<button className="outline-button" type="submit" disabled={save.isPending}>
-											<Save size={16} aria-hidden="true" /> Save
+								<div className="save-form">
+									<label className="field">
+										Filter name
+										<input required value={name} onChange={event => setName(event.target.value)} />
+									</label>
+									{user && (
+										<button
+											className="outline-button"
+											type="button"
+											disabled={save.isPending || !name.trim()}
+											onClick={() =>
+												save.mutate(
+													{ name, text: result.patched_text },
+													{ onSuccess: () => setNotice('Filter saved.') }
+												)
+											}
+										>
+											<Save size={16} aria-hidden="true" /> Save to library
 										</button>
-									</form>
-								)}
+									)}
+								</div>
 							</>
 						) : (
 							<>

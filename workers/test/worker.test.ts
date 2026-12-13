@@ -364,6 +364,41 @@ test('registers with a username and password and keeps its filters private from 
 	assert.equal((await api('saved.remove', 'POST', { id }, steam)).response.status, 404)
 })
 
+test('saves complete builds to the signed-in account, updates them in place and keeps them private', async () => {
+	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+	const builds = (cookie: string) => api('savedBuilds.list', 'GET', undefined, cookie)
+	assert.equal((await api('savedBuilds.list', 'GET')).response.status, 401)
+	const owner = await signInThroughSteam('76561198000000001')
+	const other = await signInThroughSteam('76561198000000002')
+
+	const created = await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)
+	assert.equal(created.response.status, 200, JSON.stringify(created.json))
+	const { id } = created.json.result.data
+	assert.deepEqual((await builds(owner)).json.result.data, [{ id, name: 'Duelist' }])
+	assert.deepEqual((await builds(other)).json.result.data, [])
+	assert.equal((await api('savedBuilds.get', 'GET', { id }, other)).response.status, 404)
+	assert.equal((await api('savedBuilds.save', 'POST', { id, name: 'Taken', xml }, other)).response.status, 404)
+	assert.equal((await api('savedBuilds.remove', 'POST', { id }, other)).response.status, 404)
+	assert.deepEqual((await api('savedBuilds.get', 'GET', { id }, owner)).json.result.data, { name: 'Duelist', xml })
+
+	// Random notes keep the compressed build above D1's 2 MB value limit.
+	const large = `﻿${xml.replace('<Notes>', `<Notes>${randomBytes(2_400_000).toString('base64')}`)}`
+	const updated = await api('savedBuilds.save', 'POST', { id, name: 'Duelist v2', xml: large }, owner)
+	assert.deepEqual(updated.json.result.data, { id }, JSON.stringify(updated.json))
+	for (const invalid of ['not a build', xml.replaceAll('PathOfBuilding2', 'PathOfBuilding')]) {
+		const rejected = await api('savedBuilds.save', 'POST', { id, name: 'Broken', xml: invalid }, owner)
+		assert.equal(rejected.response.status, 400)
+	}
+	assert.deepEqual((await builds(owner)).json.result.data, [{ id, name: 'Duelist v2' }])
+	const reloaded = await api('savedBuilds.get', 'GET', { id }, owner)
+	assert.ok(reloaded.json.result.data.xml === large, 'The saved build changed')
+	assert.equal(reloaded.json.result.data.name, 'Duelist v2')
+
+	assert.equal((await api('savedBuilds.remove', 'POST', { id }, owner)).response.status, 200)
+	assert.deepEqual((await builds(owner)).json.result.data, [])
+	assert.equal((await api('savedBuilds.get', 'GET', { id }, owner)).response.status, 404)
+})
+
 async function mockSteam(request: Request) {
 	const endpoint = new URL(request.url)
 	if (request.method === 'POST' && endpoint.href === 'https://steamcommunity.com/openid/login') {

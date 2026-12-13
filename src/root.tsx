@@ -38,6 +38,9 @@ export default function App() {
 				<BuildProvider>
 					{pathname !== '/' && <Navigation />}
 					<Outlet />
+					<p className="legal">
+						This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+					</p>
 				</BuildProvider>
 			</QueryClientProvider>
 		</trpc.Provider>

@@ -28,7 +28,7 @@ async function readLimited(stream: ReadableStream<Uint8Array>, limit: number) {
 }
 
 /** Returns build XML from pasted XML or a URL-safe base64 zlib share code. */
-export async function decodeContent(content: string) {
+export async function decodeContent(content: string, { preserveBOM = false } = {}) {
 	if (content.length > MAX_CONTENT_CHARS) throw new BuildError('The build is too large.')
 	const text = content.replace(/^﻿/, '').trim()
 	if (!text) throw new BuildError('Paste a build code or XML.')
@@ -46,7 +46,7 @@ export async function decodeContent(content: string) {
 	}
 	try {
 		const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))
-		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBOM }).decode(
 			await readLimited(stream, MAX_XML_BYTES)
 		)
 	} catch (error) {

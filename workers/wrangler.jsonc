@@ -1,6 +1,6 @@
 {
 	"$schema": "../node_modules/wrangler/config-schema.json",
-	"name": "vaalglass-mcp",
+	"name": "vaalglass",
 	"account_id": "c8c7ccb7eeb85a9f45d757ad57cae67b",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",

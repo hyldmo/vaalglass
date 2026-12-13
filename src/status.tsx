@@ -1,3 +1,5 @@
+import { Check, Copy, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { trpc } from './lib/trpc'
 
@@ -6,16 +8,17 @@ export function meta() {
 }
 
 export default function Status() {
-	const { data, error, refetch } = trpc.status.health.useQuery()
+	const { data, error, refetch, isFetching } = trpc.status.health.useQuery()
 	const draft = trpc.status.draft.useMutation()
+	const [copied, setCopied] = useState(false)
 	return (
 		<main className="page">
 			<h1>Service status</h1>
 			<div className="actions">
-				<button type="button" onClick={() => refetch()}>
-					Check again
+				<button type="button" className="outline-button" disabled={isFetching} onClick={() => refetch()}>
+					<RefreshCw size={15} aria-hidden="true" /> {isFetching ? 'Checking…' : 'Refresh'}
 				</button>
-				<Link to="/changelog">Versions and fixes →</Link>
+				<Link to="/changelog">Versions & fixes →</Link>
 			</div>
 			{error && (
 				<p role="alert" className="error">
@@ -27,27 +30,33 @@ export default function Status() {
 					<div className="grid">
 						<section className="panel">
 							<h2>Availability</h2>
-							<p>Filter studio · {data.filters}</p>
-							<p>Remote PoB · {data.engine}</p>
-							<p>
-								<Link to="/combat">Browser calculator</Link> · {data.browser}
+							<dl className="kv-dl">
+								<dt className="muted">Filter studio</dt>
+								<dd>{data.filters}</dd>
+								<dt className="muted">Remote PoB</dt>
+								<dd>{data.engine}</dd>
+								<dt className="muted">
+									<Link to="/combat">Browser calculator</Link>
+								</dt>
+								<dd>{data.browser}</dd>
+							</dl>
+							<p className="meta-strip">
+								{data.accounts} · {data.listings}
 							</p>
-							<p>{data.accounts}</p>
-							<p>{data.listings}</p>
 						</section>
 						<section className="panel">
-							<h2>Catalog · {data.catalog}</h2>
-							{data.catalog === 'fixtures' && (
-								<p className="muted">Example records only. Game coverage is incomplete.</p>
-							)}
+							<div className="table-head">
+								<h2>Catalog</h2>
+								<span className="badge">{data.catalog}</span>
+							</div>
 							{data.snapshot && (
 								<p>
-									{data.snapshot.revision} · Game {data.snapshot.game} · Tree {data.snapshot.tree}
+									{data.snapshot.revision} · PoE2 {data.snapshot.game} · Tree {data.snapshot.tree}
 								</p>
 							)}
-							<div className="actions">
+							<div className="chip-row">
 								{Object.entries(data.counts).map(([kind, count]) => (
-									<span key={kind}>
+									<span key={kind} className="badge num">
 										{kind} · {count}
 									</span>
 								))}
@@ -55,29 +64,33 @@ export default function Status() {
 						</section>
 					</div>
 					<section className="panel">
-						<h2>Upstream check</h2>
-						<p>{new Date(data.observed.checked).toLocaleString()}</p>
+						<div className="table-head">
+							<h2>Upstream</h2>
+							<span className="meta-strip">{new Date(data.observed.checked).toLocaleString()}</span>
+						</div>
 						<p>
-							Live game {data.observed.live} · Export {data.observed.game} · Tree {data.observed.tree} ·
-							PoB {data.observed.pob}
+							Live {data.observed.live} · Export {data.observed.game} · Tree {data.observed.tree} · PoB{' '}
+							{data.observed.pob}
 						</p>
-						<p>
-							{data.updates.engine ? 'A different PoB release is available. ' : ''}
-							{data.updates.tree ? 'The published tree differs from upstream. ' : ''}
-							{data.updates.exportPending ? 'The game data export is pending. ' : ''}
-						</p>
+						{(data.updates.engine || data.updates.tree || data.updates.exportPending) && (
+							<div className="chip-row">
+								{data.updates.engine && <span className="badge badge-gold">New PoB release</span>}
+								{data.updates.tree && <span className="badge badge-gold">Tree update available</span>}
+								{data.updates.exportPending && <span className="badge">Export pending</span>}
+							</div>
+						)}
 					</section>
 				</>
 			) : (
-				!error && <p>Checking services…</p>
+				!error && <p className="muted">Checking services…</p>
 			)}
 			<section className="panel">
-				<h2>Prepare an issue</h2>
-				<p className="muted">Only the category and versions go into this draft. Review it before sharing.</p>
+				<h2>Report an issue</h2>
 				<form
-					className="actions"
+					className="actions items-end"
 					onSubmit={event => {
 						event.preventDefault()
+						setCopied(false)
 						const { area, symptom } = event.currentTarget
 						draft.mutate({ area: area.value, symptom: symptom.value })
 					}}
@@ -98,9 +111,15 @@ export default function Status() {
 							))}
 						</select>
 					</label>
-					<button type="submit">Create draft</button>
+					<button type="submit" className="outline-button" disabled={draft.isPending}>
+						Generate draft
+					</button>
 				</form>
-				{draft.error && <p role="alert">{draft.error.message}</p>}
+				{draft.error && (
+					<p role="alert" className="error">
+						{draft.error.message}
+					</p>
+				)}
 				{draft.data && (
 					<>
 						<textarea
@@ -109,9 +128,34 @@ export default function Status() {
 							rows={7}
 							defaultValue={draft.data.body}
 						/>
-						<a href="https://github.com/hyldmo/vaalglass/issues/new" target="_blank" rel="noreferrer">
-							Open GitHub to paste your reviewed report ↗
-						</a>
+						<div className="actions">
+							<button
+								type="button"
+								className="outline-button"
+								onClick={async () => {
+									await navigator.clipboard.writeText(draft.data?.body ?? '')
+									setCopied(true)
+								}}
+							>
+								{copied ? (
+									<>
+										<Check size={15} aria-hidden="true" /> Copied
+									</>
+								) : (
+									<>
+										<Copy size={15} aria-hidden="true" /> Copy draft
+									</>
+								)}
+							</button>
+							<a
+								href="https://github.com/hyldmo/vaalglass/issues/new"
+								target="_blank"
+								rel="noreferrer"
+								className="primary-button"
+							>
+								Open GitHub issue ↗
+							</a>
+						</div>
 					</>
 				)}
 			</section>

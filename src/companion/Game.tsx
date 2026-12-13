@@ -1,3 +1,4 @@
+import { Check, Copy, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gameState, type LogState, readGameConfig, readLogFile } from '../../workers/src/companion/game'
 
@@ -19,9 +20,6 @@ interface Log {
 	note?: string
 }
 
-// Inline, because the page rule for .grid would override a Tailwind grid here.
-const pairs = { display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px' } as const
-
 async function open(source: Source) {
 	if ('file' in source) return source.file
 	const { handle } = source
@@ -36,9 +34,9 @@ async function open(source: Source) {
 
 function explain(error: unknown) {
 	const name = error instanceof DOMException ? error.name : ''
-	if (name === 'NotAllowedError') return 'Read access was withdrawn. Choose the file again to continue.'
-	if (name === 'NotFoundError') return 'The file was moved or deleted. Choose it again.'
-	if (name === 'NotReadableError') return 'The file changed after you chose it. Choose it again to refresh.'
+	if (name === 'NotAllowedError') return 'Read access was withdrawn. Choose the file again.'
+	if (name === 'NotFoundError') return 'File was moved or deleted. Choose it again.'
+	if (name === 'NotReadableError') return 'File changed on disk. Choose it again to refresh.'
 	return error instanceof Error ? error.message : String(error)
 }
 
@@ -66,8 +64,8 @@ function FileButton({
 	}
 	return (
 		<>
-			<button type="button" onClick={choose}>
-				{label}
+			<button type="button" className="outline-button" onClick={choose}>
+				<Upload size={15} aria-hidden="true" /> {label}
 			</button>
 			<input
 				ref={input}
@@ -87,6 +85,7 @@ function FileButton({
 export function meta() {
 	return [{ title: 'Game files · Vaalglass' }]
 }
+
 export default function Game() {
 	const [log, setLog] = useState<Log | null>(null)
 	const [logError, setLogError] = useState('')
@@ -104,11 +103,10 @@ export default function Game() {
 				...current,
 				name: file.name,
 				read: new Date(),
-				note: current.rotated
-					? 'The log was replaced or truncated. Rebuilt the snapshot from the new file.'
-					: undefined
+				note: current.rotated ? 'Log rotated · rebuilt from start.' : undefined
 			})
 			setLogError('')
+			setCopied(false)
 		} catch (error) {
 			setLogError(explain(error))
 		}
@@ -117,9 +115,10 @@ export default function Game() {
 	async function readConfig(source: Source) {
 		try {
 			const file = await open(source)
-			if (file.size > 1024 * 1024) throw new Error('This file is too large to be a game config.')
+			if (file.size > 1024 * 1024) throw new Error('File too large for a game config.')
 			setConfig({ source, summary: readGameConfig(await file.text()) })
 			setConfigError('')
+			setCopied(false)
 		} catch (error) {
 			setConfigError(explain(error))
 		}
@@ -128,85 +127,113 @@ export default function Game() {
 	return (
 		<main className="page">
 			<h1>Game files</h1>
-			<p className="muted">
-				Files stay in this browser. Vaalglass reads them here and sends nothing to the server. Chat, addresses
-				and raw settings are never shown or copied.
-			</p>
+			<div className="table-head">
+				<span className="badge">
+					<ShieldCheck size={14} aria-hidden="true" /> Local only · never uploaded
+				</span>
+				{(snapshot || config) && (
+					<button
+						type="button"
+						className="outline-button"
+						onClick={async () => {
+							await navigator.clipboard.writeText(
+								JSON.stringify({ game: snapshot, config: config?.summary ?? null }, null, 2)
+							)
+							setCopied(true)
+						}}
+					>
+						{copied ? (
+							<>
+								<Check size={15} aria-hidden="true" /> Snapshot copied
+							</>
+						) : (
+							<>
+								<Copy size={15} aria-hidden="true" /> Copy JSON snapshot
+							</>
+						)}
+					</button>
+				)}
+			</div>
 
 			<div className="grid">
 				<section className="panel" aria-live="polite">
-					<h2>Client log</h2>
-					<p className="muted">
-						Choose Client.txt from the logs folder of your Path of Exile 2 installation. Select Refresh
-						after you play.
-					</p>
+					<div className="table-head">
+						<h2>Client log</h2>
+						{log && (
+							<button type="button" className="quiet-button" onClick={() => readLog(log.source, log)}>
+								<RefreshCw size={14} aria-hidden="true" /> Refresh
+							</button>
+						)}
+					</div>
+					{!log && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
 					<div className="actions">
 						<FileButton
-							label="Choose Client.txt"
+							label={log ? 'Switch Client.txt' : 'Choose Client.txt'}
 							accept=".txt"
 							onChoose={source => readLog(source, null)}
 							onError={error => setLogError(explain(error))}
 						/>
-						{log && (
-							<button type="button" onClick={() => readLog(log.source, log)}>
-								Refresh
-							</button>
-						)}
 					</div>
 					{logError && (
 						<p role="alert" className="error">
 							{logError}
-							{log && ` Showing the snapshot from ${log.read.toLocaleTimeString()}.`}
+							{log && ` (${log.read.toLocaleTimeString()})`}
 						</p>
 					)}
-					{log?.note && <p className="muted">{log.note}</p>}
+					{log?.note && <p className="meta-strip">{log.note}</p>}
 					{snapshot && (
-						<dl style={pairs}>
+						<dl className="kv-dl">
 							<dt className="muted">Character</dt>
 							<dd>
 								{snapshot.character
-									? `${snapshot.character.name} · level ${snapshot.character.level} ${snapshot.character.class}`
-									: 'Not seen yet'}
+									? `${snapshot.character.name} · Lv ${snapshot.character.level} ${snapshot.character.class}`
+									: '—'}
 							</dd>
 							<dt className="muted">Area</dt>
 							<dd>
 								{snapshot.area
-									? `${snapshot.area.name}${snapshot.area.level ? ` · level ${snapshot.area.level}` : ''} · since ${snapshot.area.entered_at}`
-									: 'Not seen yet'}
+									? `${snapshot.area.name}${snapshot.area.level ? ` · Lv ${snapshot.area.level}` : ''} · ${snapshot.area.entered_at}`
+									: '—'}
 							</dd>
 							<dt className="muted">Deaths</dt>
-							<dd>{snapshot.deaths ?? 'Unknown until the character levels up'}</dd>
+							<dd title={snapshot.deaths === null ? 'Counts after first level-up in log' : undefined}>
+								{snapshot.deaths ?? '—'}
+							</dd>
 							<dt className="muted">AFK</dt>
-							<dd>{snapshot.afk === null ? 'Unknown' : snapshot.afk ? 'On' : 'Off'}</dd>
+							<dd>{snapshot.afk === null ? '—' : snapshot.afk ? 'On' : 'Off'}</dd>
 							<dt className="muted">Gateway</dt>
-							<dd>{snapshot.gateway ?? 'Unknown'}</dd>
+							<dd>{snapshot.gateway ?? '—'}</dd>
 							<dt className="muted">Last event</dt>
-							<dd>{snapshot.last_event_at ?? 'None'}</dd>
+							<dd>{snapshot.last_event_at ?? '—'}</dd>
 						</dl>
 					)}
 					{log && snapshot && (
-						<p className="muted">
-							{log.name} · read {log.read.toLocaleTimeString()} · {snapshot.events_recognized} events in{' '}
-							{snapshot.lines_read} lines. Deaths count complete lines in this file.
+						<p className="meta-strip">
+							{log.name} · {log.read.toLocaleTimeString()} · {snapshot.events_recognized} events ·{' '}
+							{snapshot.lines_read.toLocaleString()} lines
 						</p>
 					)}
 				</section>
 
 				<section className="panel" aria-live="polite">
-					<h2>Game config</h2>
-					<p className="muted">Choose poe2_production_Config.ini from Documents/My Games/Path of Exile 2.</p>
+					<div className="table-head">
+						<h2>Game config</h2>
+						{config && (
+							<button type="button" className="quiet-button" onClick={() => readConfig(config.source)}>
+								<RefreshCw size={14} aria-hidden="true" /> Refresh
+							</button>
+						)}
+					</div>
+					{!config && (
+						<code className="file-hint">Documents/My Games/Path of Exile 2/poe2_production_Config.ini</code>
+					)}
 					<div className="actions">
 						<FileButton
-							label="Choose config"
+							label={config ? 'Switch config' : 'Choose config'}
 							accept=".ini"
 							onChoose={readConfig}
 							onError={error => setConfigError(explain(error))}
 						/>
-						{config && (
-							<button type="button" onClick={() => readConfig(config.source)}>
-								Refresh
-							</button>
-						)}
 					</div>
 					{configError && (
 						<p role="alert" className="error">
@@ -216,16 +243,15 @@ export default function Game() {
 					{config && (
 						<>
 							<p>
-								Gateway {config.summary.gateway ?? 'unknown'} · Language{' '}
-								{config.summary.language ?? 'unknown'}
+								Gateway {config.summary.gateway ?? '—'} · Language {config.summary.language ?? '—'}
 							</p>
 							{(['display', 'input'] as const).map(group => (
 								<details key={group}>
 									<summary>
-										{group === 'display' ? 'Graphics' : 'Input'} ·{' '}
-										{Object.keys(config.summary[group]).length} settings
+										{group === 'display' ? 'Graphics' : 'Input'} (
+										{Object.keys(config.summary[group]).length})
 									</summary>
-									<dl style={pairs}>
+									<dl className="kv-dl mt-2">
 										{Object.entries(config.summary[group]).map(([key, value]) => (
 											<div key={key} className="contents">
 												<dt className="muted">{key}</dt>
@@ -235,35 +261,11 @@ export default function Game() {
 									</dl>
 								</details>
 							))}
-							<p className="muted">{config.summary.omitted} other settings were left out.</p>
+							<p className="meta-strip">{config.summary.omitted} private settings omitted</p>
 						</>
 					)}
 				</section>
 			</div>
-
-			{(snapshot || config) && (
-				<section className="panel">
-					<h2>Share a snapshot</h2>
-					<p className="muted">
-						Copies only the values shown above, for an MCP client or an issue report. Review it before you
-						share it.
-					</p>
-					<div className="actions">
-						<button
-							type="button"
-							onClick={async () => {
-								await navigator.clipboard.writeText(
-									JSON.stringify({ game: snapshot, config: config?.summary ?? null }, null, 2)
-								)
-								setCopied(true)
-							}}
-						>
-							Copy snapshot
-						</button>
-						{copied && <span role="status">Copied</span>}
-					</div>
-				</section>
-			)}
 		</main>
 	)
 }

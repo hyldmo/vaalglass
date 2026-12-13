@@ -3,10 +3,6 @@
 	font-size: inherit;
 	font-weight: inherit;
 }
-.build-editor .panel .panel {
-	padding: 14px;
-	background: #17151b;
-}
 .build-editor summary {
 	font-weight: 600;
 }

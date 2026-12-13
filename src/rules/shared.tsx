@@ -25,7 +25,7 @@ export function Findings({ findings, skipped }: { findings: Finding[]; skipped: 
 					))}
 				</ul>
 			) : (
-				<p className="muted">No problems found in the checks that ran.</p>
+				<p className="muted">No issues found</p>
 			)}
 			{skipped.length > 0 && (
 				<details>

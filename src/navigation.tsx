@@ -6,7 +6,7 @@ import {
 	ChartNoAxesCombined,
 	CircleDot,
 	FileClock,
-	Filter,
+	ListFilter,
 	Map as MapIcon,
 	Menu,
 	Network,
@@ -23,7 +23,7 @@ const sections = [
 	[
 		'Studio',
 		[
-			['/', 'Loot filters', Filter],
+			['/', 'Loot filters', ListFilter],
 			['/build', 'Build editor', NotebookText],
 			['/compare', 'Compare', ArrowLeftRight],
 			['/game', 'Game files', UserRound]
@@ -63,7 +63,7 @@ function Tools({ onNavigate }: { onNavigate?: () => void }) {
 					<h2>{name}</h2>
 					{links.map(([href, label, Icon]) => (
 						<NavLink key={href} to={href} onClick={onNavigate}>
-							<Icon size={18} aria-hidden="true" />
+							<Icon size={19} aria-hidden="true" />
 							{label}
 						</NavLink>
 					))}
@@ -92,7 +92,7 @@ export function Navigation({ children }: { children?: ReactNode }) {
 					</DrawerContent>
 				</Drawer>
 				<Link className="brand" to="/" aria-label="Vaalglass home">
-					<img src="/logo.png" alt="" width={64} height={64} />
+					<img src="/logo.png" alt="" width={74} height={74} />
 					<span>Vaalglass</span>
 				</Link>
 				{current && <p className="page-title">{current[1]}</p>}

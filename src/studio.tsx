@@ -17,10 +17,11 @@ import {
 	Check,
 	ChevronDown,
 	CircleAlert,
+	CircleCheck,
 	CodeXml,
 	Copy,
+	Download,
 	LogIn,
-	LogOut,
 	Save,
 	SlidersHorizontal,
 	Trash2,
@@ -67,14 +68,12 @@ function Choice({
 	value,
 	onChange,
 	items,
-	description,
 	children
 }: {
 	label: string
 	value: string
 	onChange: (value: string) => void
 	items: { value: string; label: string }[]
-	description?: string
 	children?: ReactNode
 }) {
 	return (
@@ -86,7 +85,6 @@ function Choice({
 					{children}
 					<ChevronDown size={16} aria-hidden="true" />
 				</SelectTrigger>
-				{description && <span className="helper">{description}</span>}
 			</div>
 			<SelectContent className="options" sideOffset={6}>
 				{items.map(item => (
@@ -121,7 +119,7 @@ export default function Studio() {
 	const [source, setSource] = useState<'neversink' | 'local'>('neversink')
 	const [strictness, setStrictness] = useState('4-VERY-STRICT')
 	const [style, setStyle] = useState('NORMAL')
-	const [theme, setTheme] = useState('obsidian_neon')
+	const [theme, setTheme] = useState('gilded_classic')
 	const [customTheme, setCustomTheme] = useState('')
 	const [consoleSafe, setConsoleSafe] = useState(false)
 	const [local, setLocal] = useState('')
@@ -266,7 +264,7 @@ export default function Studio() {
 					</button>
 					{user ? (
 						<button className="outline-button" disabled={authPending} type="button" onClick={signOut}>
-							<LogOut size={15} aria-hidden="true" /> Sign out
+							Sign out
 						</button>
 					) : account.data?.passwordSignInAvailable ? (
 						<Dialog
@@ -360,9 +358,9 @@ export default function Studio() {
 				</div>
 
 				<div className="studio-grid">
-					<form className="panel frame settings" onSubmit={submit}>
+					<form className="panel settings" onSubmit={submit}>
 						<h2>
-							<SlidersHorizontal size={19} aria-hidden="true" /> Filter setup
+							<SlidersHorizontal size={22} aria-hidden="true" /> Filter setup
 						</h2>
 
 						<Field className="field">
@@ -453,7 +451,6 @@ export default function Studio() {
 								...starterThemes.themes.map(({ id, name }) => ({ value: id, label: name })),
 								{ value: 'custom', label: 'Custom theme' }
 							]}
-							description={currentTheme?.tagline}
 						>
 							{currentTheme && (
 								<span className="swatches" aria-hidden="true">
@@ -492,7 +489,7 @@ export default function Studio() {
 							</Checkbox>
 							<span>
 								<strong>Console-compatible sounds</strong>
-								<small>Replace PC-only audio with built-in game sounds.</small>
+								<small>Use built-in game sounds only.</small>
 							</span>
 						</label>
 
@@ -501,14 +498,10 @@ export default function Studio() {
 						</button>
 					</form>
 
-					<section
-						className="panel frame output"
-						aria-busy={preview.isPending}
-						aria-labelledby="preview-title"
-					>
+					<section className="panel output" aria-busy={preview.isPending} aria-labelledby="preview-title">
 						<div className="output-header">
 							<h2 id="preview-title">
-								<CodeXml size={19} aria-hidden="true" /> Filter preview
+								<CodeXml size={22} aria-hidden="true" /> Filter preview
 							</h2>
 							{result && (
 								<button
@@ -516,7 +509,7 @@ export default function Studio() {
 									type="button"
 									onClick={() => downloadFilter(result.patched_text, name)}
 								>
-									<ArrowDownToLine size={16} aria-hidden="true" /> Download
+									<Download size={18} aria-hidden="true" /> Download
 								</button>
 							)}
 						</div>
@@ -525,7 +518,7 @@ export default function Studio() {
 								<div className="stats">
 									<span className={result.validation.valid ? 'valid' : 'invalid'}>
 										{result.validation.valid ? (
-											<Check size={16} aria-hidden="true" />
+											<CircleCheck size={18} aria-hidden="true" />
 										) : (
 											<CircleAlert size={16} aria-hidden="true" />
 										)}
@@ -598,13 +591,12 @@ export default function Studio() {
 								</div>
 								<div className="ground">
 									{currentTheme ? (
-										currentTheme.rules.map(rule => (
+										currentTheme.rules.slice(0, 3).map(rule => (
 											<span
 												key={rule.id}
 												className="drop"
 												style={
 													{
-														'--size': rule.font_size,
 														'--text': rgba(rule.text),
 														'--edge': rgba(rule.border),
 														'--fill': rgba(rule.background)
@@ -632,7 +624,7 @@ export default function Studio() {
 				</div>
 
 				{user && (
-					<section className="panel frame saved">
+					<section className="panel saved">
 						<h2>
 							<Save size={18} aria-hidden="true" /> Saved filters
 						</h2>

@@ -1,15 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useState } from 'react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Check, Copy, Download, Pin, Upload, X } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
 import type { BuildEdit, ConfigValue, NormalizedBuild, SkillGroup } from '../../workers/src/build'
-import { buildEdit, editBuild, exportText, parseBuild } from '../../workers/src/build/model'
+import { buildEdit, editBuild, exportText } from '../../workers/src/build/model'
 import { exportNative } from '../../workers/src/build/native'
 import { SLOTS } from '../../workers/src/build/slots'
+import { describeBuild, summarizeBuildChanges } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { download } from '../lib/download'
 import { trpc, trpcClient } from '../lib/trpc'
 import { Findings, Snapshot } from '../rules/shared'
 import './build.css'
+import { BuildImport } from './Import'
 
 export function meta() {
 	return [
@@ -28,25 +31,20 @@ const SET_LABELS: Record<Kind, string> = {
 }
 
 const splitIds = (text: string) => text.match(/\d+/g) ?? []
-const summary = (build: NormalizedBuild) =>
-	`${build.ascendancy || build.className || 'Unknown class'} · level ${build.level}${build.mainSkill ? ` · ${build.mainSkill.name}` : ''}`
 
 export default function Build() {
 	const { revision, build, setBuild, baseline, setBaseline } = useBuild()
-	const [content, setContent] = useState('')
 	const [savedXml, setSavedXml] = useState(build?.xml)
-	const importBuild = useMutation({
-		networkMode: 'always',
-		gcTime: 0,
-		mutationFn: ({ content }: { content: string }) => parseBuild(content)
-	})
+	const [showImport, setShowImport] = useState(false)
+	const [copiedCode, setCopiedCode] = useState(false)
+
 	const edit = useMutation({
 		networkMode: 'always',
 		gcTime: 0,
 		mutationFn: async ({ xml, edits }: { xml: string; edits: BuildEdit[] }) =>
 			editBuild(
 				xml,
-				edits.map(edit => buildEdit.parse(edit))
+				edits.map(entry => buildEdit.parse(entry))
 			)
 	})
 	const exportBuild = useMutation({
@@ -65,31 +63,20 @@ export default function Build() {
 				? exportNative(build, {}, await trpcClient.build.ids.query({ revision }).catch(() => null))
 				: exportText(build.xml, format)
 	})
+
 	const dirty = Boolean(build && build.xml !== savedXml)
+	const baselineDiff = build && baseline && build.xml !== baseline.xml ? summarizeBuildChanges(baseline, build) : []
 
-	useEffect(() => {
-		if (!dirty) return
-		const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-		addEventListener('beforeunload', warn)
-		return () => removeEventListener('beforeunload', warn)
-	}, [dirty])
-
-	function load(asBaseline: boolean) {
-		importBuild.mutate(
-			{ content },
-			{
-				onSuccess: imported => {
-					if (asBaseline) return setBaseline(imported)
-					setBuild(imported)
-					setSavedXml(imported.xml)
-					exportBuild.reset()
-				}
-			}
-		)
+	function onImportActive(imported: NormalizedBuild) {
+		setBuild(imported)
+		setSavedXml(imported.xml)
+		exportBuild.reset()
+		setShowImport(false)
 	}
 
-	async function pickFile(file: File | undefined) {
-		if (file) setContent(await file.text())
+	function onImportBaseline(imported: NormalizedBuild) {
+		setBaseline(imported)
+		setShowImport(false)
 	}
 
 	const apply = (...edits: BuildEdit[]) =>
@@ -106,6 +93,7 @@ export default function Build() {
 
 	function exportAs(format: 'code' | 'xml' | 'native') {
 		if (!build) return
+		setCopiedCode(false)
 		exportBuild.mutate(
 			{ build, format, revision },
 			{
@@ -117,50 +105,23 @@ export default function Build() {
 		)
 	}
 
-	const error = importBuild.error ?? edit.error ?? exportBuild.error
+	const error = edit.error ?? exportBuild.error
 
 	return (
 		<main className="page">
 			<h1>Build editor</h1>
-			<section className="panel">
-				<h2>Import</h2>
-				<label>
-					Path of Building 2 share code or XML
-					<textarea
-						rows={4}
-						value={content}
-						onChange={event => setContent(event.target.value)}
-						spellCheck={false}
+
+			{(!build || showImport) && (
+				<section className="panel" aria-labelledby="import-heading">
+					<h2 id="import-heading">{build ? 'Import build' : 'Import'}</h2>
+					<BuildImport
+						primaryLabel={build ? 'Replace active' : 'Import build'}
+						secondaryAction={{ label: 'Set as baseline', onImport: onImportBaseline }}
+						onImport={onImportActive}
+						onCancel={build ? () => setShowImport(false) : undefined}
 					/>
-				</label>
-				<div className="actions">
-					<label>
-						Or choose a file
-						<input
-							type="file"
-							accept=".xml,.txt,text/plain,text/xml"
-							onChange={event => pickFile(event.target.files?.[0])}
-						/>
-					</label>
-				</div>
-				<div className="actions">
-					<button
-						type="button"
-						disabled={!content.trim() || importBuild.isPending}
-						onClick={() => load(false)}
-					>
-						Import build
-					</button>
-					<button
-						type="button"
-						disabled={!content.trim() || importBuild.isPending}
-						onClick={() => load(true)}
-					>
-						Import as baseline
-					</button>
-				</div>
-				<p className="muted">The build stays in this tab. A reload clears it, so export before you leave.</p>
-			</section>
+				</section>
+			)}
 
 			{error && (
 				<p role="alert" className="error">
@@ -168,27 +129,35 @@ export default function Build() {
 				</p>
 			)}
 
-			<section className="panel">
-				<h2>Baseline for comparison</h2>
-				<p>{baseline ? summary(baseline) : 'No baseline selected.'}</p>
-				<div className="actions">
-					{build && (
-						<button type="button" onClick={() => setBaseline(build)}>
-							Use current build as baseline
-						</button>
-					)}
-					{baseline && (
-						<button type="button" onClick={() => setBaseline(null)}>
-							Clear baseline
-						</button>
-					)}
-					{build && baseline && <Link to="/compare">Compare with baseline →</Link>}
-				</div>
-			</section>
+			{baseline && !build && (
+				<section className="panel">
+					<div className="table-head">
+						<h2>Baseline</h2>
+						<div className="actions">
+							<Link to="/compare" className="outline-button">
+								<ArrowLeftRight size={15} aria-hidden="true" /> Compare
+							</Link>
+							<button type="button" className="quiet-button" onClick={() => setBaseline(null)}>
+								<X size={15} aria-hidden="true" /> Clear
+							</button>
+						</div>
+					</div>
+					<p>{describeBuild(baseline)}</p>
+				</section>
+			)}
 
 			{build && (
 				<fieldset disabled={edit.isPending} className="build-editor">
-					<Overview build={build} dirty={dirty} apply={apply} />
+					<Overview
+						build={build}
+						baseline={baseline}
+						baselineDiff={baselineDiff}
+						dirty={dirty}
+						apply={apply}
+						onPinBaseline={() => setBaseline(build)}
+						onClearBaseline={() => setBaseline(null)}
+						onToggleImport={() => setShowImport(open => !open)}
+					/>
 					<BuildChecks xml={build.xml} revision={revision} />
 					<TreeEditor build={build} apply={apply} />
 					<SkillsEditor build={build} apply={apply} />
@@ -197,14 +166,14 @@ export default function Build() {
 					<section className="panel">
 						<h2>Export</h2>
 						<div className="actions">
-							<button type="button" onClick={() => exportAs('code')}>
+							<button type="button" className="primary-button" onClick={() => exportAs('code')}>
 								Share code
 							</button>
-							<button type="button" onClick={() => exportAs('xml')}>
-								Download XML
+							<button type="button" className="outline-button" onClick={() => exportAs('xml')}>
+								<Download size={15} aria-hidden="true" /> PoB XML
 							</button>
-							<button type="button" onClick={() => exportAs('native')}>
-								Download Build Planner file
+							<button type="button" className="outline-button" onClick={() => exportAs('native')}>
+								<Download size={15} aria-hidden="true" /> Build Planner (.build)
 							</button>
 						</div>
 						{exportBuild.data?.format === 'code' && (
@@ -213,17 +182,29 @@ export default function Build() {
 								<div className="actions">
 									<button
 										type="button"
-										onClick={() => navigator.clipboard.writeText(exportBuild.data?.content ?? '')}
+										className="outline-button"
+										onClick={async () => {
+											await navigator.clipboard.writeText(exportBuild.data?.content ?? '')
+											setCopiedCode(true)
+										}}
 									>
-										Copy share code
+										{copiedCode ? (
+											<>
+												<Check size={15} aria-hidden="true" /> Copied
+											</>
+										) : (
+											<>
+												<Copy size={15} aria-hidden="true" /> Copy share code
+											</>
+										)}
 									</button>
 								</div>
 							</>
 						)}
-						{exportBuild.data?.format === 'native' && (
+						{exportBuild.data?.format === 'native' && exportBuild.data.omissions.length > 0 && (
 							<div>
-								<h3>Not included in the Build Planner file</h3>
-								<ul>
+								<h3>Omitted from .build</h3>
+								<ul className="muted list-disc pl-5 text-sm">
 									{exportBuild.data.omissions.map(omission => (
 										<li key={omission}>{omission}</li>
 									))}
@@ -259,31 +240,110 @@ function SetBar({ kind, build, apply }: EditorProps & { kind: Kind }) {
 				</select>
 			</label>
 			<label>
-				New title
-				<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} />
+				Set name
+				<input
+					value={title}
+					placeholder="Rename or copy as…"
+					onChange={event => setTitle(event.target.value)}
+					maxLength={100}
+				/>
 			</label>
-			<button type="button" disabled={!title.trim()} onClick={() => apply({ op: 'renameSet', kind, id, title })}>
+			<button
+				type="button"
+				className="outline-button"
+				disabled={!title.trim()}
+				onClick={() => {
+					apply({ op: 'renameSet', kind, id, title })
+					setTitle('')
+				}}
+			>
 				Rename
 			</button>
-			<button type="button" onClick={() => apply({ op: 'copySet', kind, id, title: title.trim() || undefined })}>
-				Copy as new set
+			<button
+				type="button"
+				className="outline-button"
+				onClick={() => {
+					apply({ op: 'copySet', kind, id, title: title.trim() || undefined })
+					setTitle('')
+				}}
+			>
+				Duplicate
 			</button>
-			<button type="button" disabled={sets.length < 2} onClick={() => apply({ op: 'removeSet', kind, id })}>
-				Remove set
-			</button>
+			{sets.length > 1 && (
+				<button type="button" className="quiet-button" onClick={() => apply({ op: 'removeSet', kind, id })}>
+					Remove
+				</button>
+			)}
 		</div>
 	)
 }
 
-function Overview({ build, dirty, apply }: EditorProps & { dirty: boolean }) {
+function Overview({
+	build,
+	baseline,
+	baselineDiff,
+	dirty,
+	apply,
+	onPinBaseline,
+	onClearBaseline,
+	onToggleImport
+}: EditorProps & {
+	baseline: NormalizedBuild | null
+	baselineDiff: string[]
+	dirty: boolean
+	onPinBaseline: () => void
+	onClearBaseline: () => void
+	onToggleImport: () => void
+}) {
 	const stats = Object.entries(build.stats)
 	return (
 		<section className="panel">
-			<h2>{summary(build)}</h2>
-			<p className="muted">
-				Tree version {build.treeVersion || 'unknown'} · {build.nodes.length} passives
-				{dirty ? ' · Unsaved edits' : ''}
-			</p>
+			<div className="table-head">
+				<div>
+					<h2>{describeBuild(build)}</h2>
+					<p className="meta-strip">
+						Tree {build.treeVersion || '—'} · {build.nodes.length}{' '}
+						{build.nodes.length === 1 ? 'passive' : 'passives'} · {build.items.length}{' '}
+						{build.items.length === 1 ? 'item' : 'items'}
+						{dirty && ' · Unexported edits'}
+					</p>
+				</div>
+				<div className="actions">
+					<button type="button" className="outline-button" onClick={onPinBaseline}>
+						<Pin size={15} aria-hidden="true" /> {baseline ? 'Update baseline' : 'Pin baseline'}
+					</button>
+					<button type="button" className="quiet-button" onClick={onToggleImport}>
+						<Upload size={15} aria-hidden="true" /> Import
+					</button>
+				</div>
+			</div>
+
+			{baseline && (
+				<div className="baseline-bar">
+					<span className="muted">
+						Baseline: <strong className="text-[var(--ink)]">{describeBuild(baseline)}</strong>
+					</span>
+					<div className="chip-row">
+						{baselineDiff.map(tag => (
+							<span key={tag} className="badge badge-gold">
+								{tag}
+							</span>
+						))}
+						<Link to="/compare" className="outline-button">
+							<ArrowLeftRight size={15} aria-hidden="true" /> Compare
+						</Link>
+						<button
+							type="button"
+							className="quiet-button"
+							aria-label="Clear baseline"
+							onClick={onClearBaseline}
+						>
+							<X size={15} aria-hidden="true" />
+						</button>
+					</div>
+				</div>
+			)}
+
 			<form
 				className="actions"
 				key={build.level}
@@ -293,33 +353,38 @@ function Overview({ build, dirty, apply }: EditorProps & { dirty: boolean }) {
 				}}
 			>
 				<label>
-					Character level
+					Level
 					<input name="level" type="number" min={1} max={100} defaultValue={build.level} required />
 				</label>
-				<button type="submit">Set level</button>
+				<button type="submit" className="self-end outline-button">
+					Update level
+				</button>
 			</form>
+
 			{build.warnings.map(warning => (
 				<p key={warning} className="error">
 					{warning}
 				</p>
 			))}
+
 			{stats.length > 0 && (
 				<details>
-					<summary>Saved stats ({stats.length})</summary>
-					<p className="muted">
-						Path of Building saved these values in the file. They are not a fresh calculation and do not
-						change when you edit.
-					</p>
-					<table>
-						<tbody>
-							{stats.map(([stat, value]) => (
-								<tr key={stat}>
-									<th scope="row">{stat}</th>
-									<td>{value.toLocaleString()}</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
+					<summary>Imported PoB stats ({stats.length})</summary>
+					<div className="mt-3 grid gap-3">
+						<div className="actions">
+							<Link to="/combat">Recalculate live in Combat →</Link>
+						</div>
+						<table className="data-table">
+							<tbody>
+								{stats.map(([stat, value]) => (
+									<tr key={stat}>
+										<th scope="row">{stat}</th>
+										<td className="num">{value.toLocaleString()}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
 				</details>
 			)}
 		</section>
@@ -345,7 +410,10 @@ function TreeEditor({ build, apply }: EditorProps) {
 	}
 	return (
 		<section className="panel">
-			<h2>Passive tree</h2>
+			<div className="table-head">
+				<h2>Passive tree</h2>
+				<Link to="/tree">Open map →</Link>
+			</div>
 			<SetBar kind="tree" build={build} apply={apply} />
 			{tree ? (
 				<form
@@ -360,7 +428,7 @@ function TreeEditor({ build, apply }: EditorProps) {
 					<div className="grid">
 						{(['1', '2', '3'] as const).map(set => (
 							<label key={set}>
-								Weapon set {set} node IDs
+								Weapon set {set} nodes
 								<input name={`set${set}`} defaultValue={(tree.weaponSets[set] ?? []).join(', ')} />
 							</label>
 						))}
@@ -368,16 +436,17 @@ function TreeEditor({ build, apply }: EditorProps) {
 					{tree.jewels.length > 0 && (
 						<p className="muted">
 							Jewels:{' '}
-							{tree.jewels.map(jewel => `${jewel.name || 'Unnamed'} (node ${jewel.nodeId})`).join(', ')}
+							{tree.jewels.map(jewel => `${jewel.name || 'Unnamed'} (${jewel.nodeId})`).join(', ')}
 						</p>
 					)}
 					<div className="actions">
-						<button type="submit">Save tree</button>
-						<Link to="/tree">Open the passive tree tools →</Link>
+						<button type="submit" className="outline-button">
+							Save tree
+						</button>
 					</div>
 				</form>
 			) : (
-				<p className="muted">This build has no passive tree.</p>
+				<p className="muted">No passive tree in this build.</p>
 			)}
 		</section>
 	)
@@ -422,7 +491,7 @@ function SkillsEditor({ build, apply }: EditorProps) {
 				/>
 			) : (
 				<div className="actions">
-					<button type="button" onClick={() => setAdding(true)}>
+					<button type="button" className="outline-button" onClick={() => setAdding(true)}>
 						Add skill group
 					</button>
 				</div>
@@ -453,13 +522,22 @@ function GroupForm(props: {
 	const updateGem = (index: number, patch: Partial<GroupInput['gems'][number]>) =>
 		update({ gems: draft.gems.map((gem, position) => (position === index ? { ...gem, ...patch } : gem)) })
 
+	function moveGem(from: number, delta: -1 | 1) {
+		const to = from + delta
+		if (to < 0 || to >= draft.gems.length) return
+		const next = [...draft.gems]
+		const [moved] = next.splice(from, 1)
+		next.splice(to, 0, moved)
+		update({ gems: next })
+	}
+
 	return (
 		<details className="panel" open={!group.gems.length}>
 			<summary>
 				{title}
-				{props.main ? ' · main skill' : ''}
+				{props.main ? ' · main' : ''}
 				{group.enabled ? '' : ' · disabled'}
-				{group.source ? ' · from an item' : ''}
+				{group.source ? ' · item skill' : ''}
 				{group.gems.some(gem => gem.support)
 					? ` · ${group.gems
 							.filter(gem => gem.support)
@@ -484,7 +562,7 @@ function GroupForm(props: {
 						/>
 					</label>
 					<label>
-						Socketed in
+						Slot
 						<input
 							value={draft.slot}
 							list="build-slots"
@@ -508,7 +586,7 @@ function GroupForm(props: {
 							checked={draft.includeInFullDPS ?? false}
 							onChange={event => update({ includeInFullDPS: event.target.checked })}
 						/>
-						Include in full DPS
+						Full DPS
 					</label>
 					{[1, 2, 3].map(set => (
 						<label className="inline" key={set}>
@@ -523,95 +601,132 @@ function GroupForm(props: {
 									})
 								}
 							/>
-							Weapon set {set}
+							Set {set}
 						</label>
 					))}
 				</div>
-				<p className="muted">List the active skill first and its supports after it, in socket order.</p>
-				<table>
-					<thead>
-						<tr>
-							<th>Gem</th>
-							<th>Level</th>
-							<th>Quality</th>
-							<th>Enabled</th>
-							<th>
-								<span className="sr-only">Actions</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{draft.gems.map((gem, index) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: Gem rows have no ID and keep their position while edited.
-							<tr key={index}>
-								<td>
-									<input
-										aria-label="Gem name"
-										value={gem.name}
-										required
-										maxLength={100}
-										onChange={event => updateGem(index, { name: event.target.value })}
-									/>
-								</td>
-								<td>
-									<input
-										aria-label="Gem level"
-										type="number"
-										min={1}
-										max={40}
-										value={gem.level}
-										onChange={event => updateGem(index, { level: Number(event.target.value) })}
-									/>
-								</td>
-								<td>
-									<input
-										aria-label="Gem quality"
-										type="number"
-										min={0}
-										max={40}
-										value={gem.quality}
-										onChange={event => updateGem(index, { quality: Number(event.target.value) })}
-									/>
-								</td>
-								<td>
-									<input
-										aria-label="Gem enabled"
-										type="checkbox"
-										checked={gem.enabled}
-										onChange={event => updateGem(index, { enabled: event.target.checked })}
-									/>
-								</td>
-								<td>
-									<button
-										type="button"
-										onClick={() =>
-											update({ gems: draft.gems.filter((_, position) => position !== index) })
-										}
-									>
-										Remove
-									</button>
-								</td>
+				<div className="overflow-x-auto">
+					<table>
+						<thead>
+							<tr>
+								<th>Socket</th>
+								<th>Gem</th>
+								<th>Lv</th>
+								<th>Qual</th>
+								<th>On</th>
+								<th>
+									<span className="sr-only">Order and remove</span>
+								</th>
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{draft.gems.map((gem, index) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: Gem rows have no ID and keep their position while edited.
+								<tr key={index}>
+									<td>
+										<span className={index === 0 ? 'badge badge-gold' : 'badge'}>
+											{index === 0 ? 'Active' : `Support ${index}`}
+										</span>
+									</td>
+									<td>
+										<input
+											aria-label="Gem name"
+											value={gem.name}
+											placeholder={index === 0 ? 'Active skill' : 'Support gem'}
+											required
+											maxLength={100}
+											onChange={event => updateGem(index, { name: event.target.value })}
+										/>
+									</td>
+									<td>
+										<input
+											aria-label="Gem level"
+											type="number"
+											min={1}
+											max={40}
+											value={gem.level}
+											onChange={event => updateGem(index, { level: Number(event.target.value) })}
+										/>
+									</td>
+									<td>
+										<input
+											aria-label="Gem quality"
+											type="number"
+											min={0}
+											max={40}
+											value={gem.quality}
+											onChange={event =>
+												updateGem(index, { quality: Number(event.target.value) })
+											}
+										/>
+									</td>
+									<td>
+										<input
+											aria-label="Gem enabled"
+											type="checkbox"
+											checked={gem.enabled}
+											onChange={event => updateGem(index, { enabled: event.target.checked })}
+										/>
+									</td>
+									<td>
+										<div className="actions">
+											<button
+												type="button"
+												className="quiet-button kv-remove"
+												aria-label="Move up"
+												disabled={index === 0}
+												onClick={() => moveGem(index, -1)}
+											>
+												<ArrowUp size={14} aria-hidden="true" />
+											</button>
+											<button
+												type="button"
+												className="quiet-button kv-remove"
+												aria-label="Move down"
+												disabled={index === draft.gems.length - 1}
+												onClick={() => moveGem(index, 1)}
+											>
+												<ArrowDown size={14} aria-hidden="true" />
+											</button>
+											<button
+												type="button"
+												className="quiet-button kv-remove"
+												aria-label="Remove gem"
+												onClick={() =>
+													update({
+														gems: draft.gems.filter((_, position) => position !== index)
+													})
+												}
+											>
+												<X size={14} aria-hidden="true" />
+											</button>
+										</div>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
 				<div className="actions">
 					<button
 						type="button"
+						className="outline-button"
 						disabled={draft.gems.length >= 20}
 						onClick={() =>
 							update({ gems: [...draft.gems, { name: '', level: 20, quality: 0, enabled: true }] })
 						}
 					>
-						Add gem
+						{draft.gems.length === 0 ? 'Add active skill' : 'Add support'}
 					</button>
-					<button type="submit">Save group</button>
+					<button type="submit" className="primary-button">
+						Save group
+					</button>
 					{props.onMain && !props.main && (
-						<button type="button" onClick={props.onMain}>
-							Make main skill
+						<button type="button" className="outline-button" onClick={props.onMain}>
+							Set main skill
 						</button>
 					)}
-					<button type="button" onClick={props.onRemove}>
+					<button type="button" className="quiet-button" onClick={props.onRemove}>
 						{props.removeLabel ?? 'Remove group'}
 					</button>
 				</div>
@@ -660,7 +775,7 @@ function ItemsEditor({ build, apply }: EditorProps) {
 				</details>
 			))}
 			<details className="panel">
-				<summary>Add an item</summary>
+				<summary>Add item</summary>
 				<ItemForm
 					key={`${setId}-${set?.items.length}`}
 					slots={SLOTS.filter(slot => !used.has(slot))}
@@ -704,20 +819,23 @@ function ItemForm(props: {
 				</label>
 			)}
 			<label>
-				Item text, as copied from the game or Path of Building
+				Item text
 				<textarea
 					name="text"
 					rows={8}
 					defaultValue={props.text}
+					placeholder={'Item Class: ...\nRarity: Rare\n...'}
 					required
 					maxLength={20_000}
 					spellCheck={false}
 				/>
 			</label>
 			<div className="actions">
-				<button type="submit">Save item</button>
+				<button type="submit" className="outline-button">
+					Save item
+				</button>
 				{props.onClear && (
-					<button type="button" onClick={props.onClear}>
+					<button type="button" className="quiet-button" onClick={props.onClear}>
 						Clear slot
 					</button>
 				)}
@@ -729,13 +847,14 @@ function ItemForm(props: {
 function ConfigEditor({ build, apply }: EditorProps) {
 	const set = build.configSets.find(entry => entry.id === build.active.config)
 	const setId = set?.id ?? '1'
+	const [type, setType] = useState<'number' | 'boolean' | 'string'>('number')
 	const save = (name: string, value: ConfigValue | null) => apply({ op: 'config', set: setId, name, value })
 	return (
 		<section className="panel">
 			<h2>Configuration</h2>
 			<SetBar kind="config" build={build} apply={apply} />
 			{set && Object.keys(set.inputs).length > 0 && (
-				<table>
+				<table className="data-table">
 					<tbody>
 						{Object.entries(set.inputs).map(([name, value]) => (
 							<tr key={`${name}-${String(value)}`}>
@@ -764,8 +883,13 @@ function ConfigEditor({ build, apply }: EditorProps) {
 									)}
 								</td>
 								<td>
-									<button type="button" onClick={() => save(name, null)}>
-										Remove
+									<button
+										type="button"
+										className="quiet-button kv-remove"
+										aria-label={`Remove ${name}`}
+										onClick={() => save(name, null)}
+									>
+										<X size={14} aria-hidden="true" />
 									</button>
 								</td>
 							</tr>
@@ -780,7 +904,6 @@ function ConfigEditor({ build, apply }: EditorProps) {
 					event.preventDefault()
 					const form = new FormData(event.currentTarget)
 					const raw = String(form.get('value'))
-					const type = form.get('type')
 					save(
 						String(form.get('name')).trim(),
 						type === 'boolean' ? raw === 'true' : type === 'number' ? Number(raw) : raw
@@ -788,22 +911,44 @@ function ConfigEditor({ build, apply }: EditorProps) {
 				}}
 			>
 				<label>
-					Option name
+					Option
 					<input name="name" required pattern="[A-Za-z][A-Za-z0-9_]{0,63}" placeholder="enemyLevel" />
 				</label>
 				<label>
 					Type
-					<select name="type">
+					<select
+						name="type"
+						value={type}
+						onChange={event => setType(event.target.value as 'number' | 'boolean' | 'string')}
+					>
 						<option value="number">Number</option>
-						<option value="boolean">Yes or no</option>
+						<option value="boolean">Boolean</option>
 						<option value="string">Text</option>
 					</select>
 				</label>
-				<label>
-					Value
-					<input name="value" required placeholder="83 or true" />
-				</label>
-				<button type="submit">Add option</button>
+				{type === 'boolean' ? (
+					<label>
+						Value
+						<select name="value" defaultValue="true">
+							<option value="true">True</option>
+							<option value="false">False</option>
+						</select>
+					</label>
+				) : (
+					<label>
+						Value
+						<input
+							name="value"
+							type={type === 'number' ? 'number' : 'text'}
+							step={type === 'number' ? 'any' : undefined}
+							required
+							placeholder={type === 'number' ? '83' : 'Pinnacle'}
+						/>
+					</label>
+				)}
+				<button type="submit" className="self-end outline-button">
+					Add
+				</button>
 			</form>
 		</section>
 	)
@@ -813,15 +958,25 @@ function BuildChecks({ xml, revision }: { xml: string; revision?: string }) {
 	const check = trpc.rules.build.useMutation()
 	return (
 		<section className="panel">
-			<h2>Build checks</h2>
-			<div className="actions">
-				<p className="muted">This optional check sends the build to Vaalglass for validation.</p>
-				<button type="button" onClick={() => check.mutate({ build: xml, revision })}>
-					Check skills, stats and passives
-				</button>
-				<Link to="/combat">Recalculate →</Link>
+			<div className="table-head">
+				<h2>Validation</h2>
+				<div className="actions">
+					<button
+						type="button"
+						className="outline-button"
+						disabled={check.isPending}
+						onClick={() => check.mutate({ build: xml, revision })}
+					>
+						{check.isPending ? 'Checking…' : 'Run server checks'}
+					</button>
+					<Link to="/combat">Recalculate →</Link>
+				</div>
 			</div>
-			{check.error && <p role="alert">{check.error.message}</p>}
+			{check.error && (
+				<p role="alert" className="error">
+					{check.error.message}
+				</p>
+			)}
 			{check.data && check.variables?.build === xml && check.variables.revision === revision && (
 				<>
 					<Snapshot snapshot={check.data.snapshot} />

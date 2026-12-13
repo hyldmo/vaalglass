@@ -1,17 +1,22 @@
+import { ArrowLeftRight, Pencil, Pin, Upload, X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import type { NormalizedBuild } from '../../workers/src/build'
 import { compareBuilds } from '../../workers/src/combat/service'
+import { BuildImport } from '../build/Import'
 import { useBuild } from '../lib/build'
 import { useCalculation } from './local'
-
 import {
 	CalculationOptions,
+	ConfigOverrides,
+	type ConfigRow,
 	DiffTable,
 	defaultOptions,
 	describeBuild,
 	engineInput,
 	Notes,
-	parseSettings,
+	rowsToSettings,
+	summarizeBuildChanges,
 	Version
 } from './shared'
 
@@ -22,19 +27,42 @@ export function meta() {
 	]
 }
 
+const count = (n: number, singular: string, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`
+
+function BuildMeta({ build }: { build: NormalizedBuild }) {
+	return (
+		<div className="slot-meta">
+			<strong className="slot-title">{describeBuild(build)}</strong>
+			<span className="muted">
+				{count(build.nodes.length, 'passive')} · {count(build.items.length, 'item')} ·{' '}
+				{count(build.skills.length, 'skill')}
+			</span>
+		</div>
+	)
+}
+
 export default function Compare() {
-	const { build, baseline, setBaseline } = useBuild()
+	const navigate = useNavigate()
+	const { build, setBuild, baseline, setBaseline } = useBuild()
 	const [options, setOptions] = useState(defaultOptions)
-	const [candidateConfiguration, setCandidateConfiguration] = useState('')
-	const [inputError, setInputError] = useState('')
-	const compare = useCalculation(compareBuilds, options, candidateConfiguration)
+	const [candidateConfig, setCandidateConfig] = useState<ConfigRow[]>([])
+	const [importing, setImporting] = useState<'baseline' | 'candidate' | null>(null)
+	const candidateKey = JSON.stringify(candidateConfig)
+	const compare = useCalculation(compareBuilds, options, candidateKey)
+
 	const base = baseline ?? build
-	const candidate = baseline && build && baseline !== build ? build : null
+	const distinct = Boolean(baseline && build && baseline.xml !== build.xml)
+	const candidate = distinct ? build : null
+	const liveDiff = baseline && build && distinct ? summarizeBuildChanges(baseline, build) : []
 	const result = compare.data
+	const configCount =
+		options.configuration.filter(row => row.name.trim()).length +
+		candidateConfig.filter(row => row.name.trim()).length
+
 	const changes = result
 		? [
 				...result.changes.configuration.map(
-					change => `${change.key} · ${change.baseline ?? 'default'} → ${change.candidate ?? 'default'}`
+					change => `${change.key}: ${change.baseline ?? 'default'} → ${change.candidate ?? 'default'}`
 				),
 				...result.changes.character.map(change => `${change.field}: ${change.baseline} → ${change.candidate}`),
 				...result.changes.items.map(
@@ -43,128 +71,242 @@ export default function Compare() {
 				...result.changes.skills.map(
 					skill => `Skill ${skill.group}: ${skill.baseline ?? 'none'} → ${skill.candidate ?? 'none'}`
 				),
-				...(result.changes.nodes_added.length
-					? [`${result.changes.nodes_added.length} passive nodes added`]
-					: []),
-				...(result.changes.nodes_removed.length
-					? [`${result.changes.nodes_removed.length} passive nodes removed`]
-					: [])
+				...(result.changes.nodes_added.length ? [`+${result.changes.nodes_added.length} passives`] : []),
+				...(result.changes.nodes_removed.length ? [`−${result.changes.nodes_removed.length} passives`] : [])
 			]
 		: []
 
 	function submit(event: FormEvent) {
 		event.preventDefault()
 		if (!base) return
-		setInputError('')
-		try {
-			const configuration = parseSettings(candidateConfiguration)
-			compare.mutate({
-				build: base.xml,
-				candidate: candidate?.xml,
-				...engineInput(options),
-				candidate_configuration: Object.keys(configuration).length ? configuration : undefined
-			})
-		} catch (error) {
-			setInputError(error instanceof Error ? error.message : String(error))
-		}
+		const candidateSettings = rowsToSettings(candidateConfig)
+		compare.mutate({
+			build: base.xml,
+			candidate: candidate?.xml,
+			...engineInput(options),
+			candidate_configuration: Object.keys(candidateSettings).length ? candidateSettings : undefined
+		})
+	}
+
+	function swapBuilds() {
+		if (!(baseline && build) || baseline.xml === build.xml) return
+		const prevBaseline = baseline
+		setBaseline(build)
+		setBuild(prevBaseline)
 	}
 
 	return (
 		<main className="page">
-			<header>
-				<h1>Compare</h1>
-				<p className="muted">
-					Set a baseline, edit the build, then compare. Without a separate baseline, compare configuration
-					changes on the active build.
-				</p>
-			</header>
+			<h1>Compare</h1>
 
-			<section className="panel" aria-labelledby="builds">
-				<h2 id="builds">Builds</h2>
-				{!(build || baseline) && (
-					<p className="muted">
-						Import a build in the <Link to="/build">build editor</Link> first.
-					</p>
-				)}
-				<dl className="grid">
-					<div>
-						<dt className="muted">Baseline</dt>
-						<dd>{baseline ? describeBuild(baseline) : 'Not set. The active build is used.'}</dd>
+			<section className="panel" aria-label="Builds">
+				<div className="compare-slots">
+					<div className="slot-card">
+						<div className="slot-head">
+							<h2>Baseline</h2>
+							{baseline ? (
+								<span className="badge">Pinned</span>
+							) : build ? (
+								<span className="badge">Active</span>
+							) : null}
+						</div>
+
+						{importing === 'baseline' || !(baseline || build) ? (
+							<BuildImport
+								compact
+								primaryLabel="Load baseline"
+								onImport={imported => {
+									setBaseline(imported)
+									setImporting(null)
+								}}
+								onCancel={base ? () => setImporting(null) : undefined}
+							/>
+						) : (
+							<>
+								{base && <BuildMeta build={base} />}
+								<div className="actions">
+									{!baseline && build && (
+										<button
+											type="button"
+											className="outline-button"
+											onClick={() => setBaseline(build)}
+										>
+											<Pin size={15} aria-hidden="true" /> Pin snapshot
+										</button>
+									)}
+									<button
+										type="button"
+										className="quiet-button"
+										onClick={() => setImporting('baseline')}
+									>
+										<Upload size={15} aria-hidden="true" /> Replace
+									</button>
+									{baseline && (
+										<button
+											type="button"
+											className="quiet-button"
+											aria-label="Clear baseline"
+											onClick={() => setBaseline(null)}
+										>
+											<X size={15} aria-hidden="true" /> Clear
+										</button>
+									)}
+								</div>
+							</>
+						)}
 					</div>
-					<div>
-						<dt className="muted">Candidate</dt>
-						<dd>{candidate ? describeBuild(candidate) : 'Same build. Only configuration changes.'}</dd>
+
+					<button
+						type="button"
+						className="swap-button outline-button"
+						disabled={!distinct}
+						aria-label="Swap baseline and candidate"
+						onClick={swapBuilds}
+					>
+						<ArrowLeftRight size={17} aria-hidden="true" />
+					</button>
+
+					<div className="slot-card">
+						<div className="slot-head">
+							<h2>Candidate</h2>
+							{distinct ? (
+								<span className="badge badge-gold">Active</span>
+							) : base ? (
+								<span className="badge">Same build</span>
+							) : null}
+						</div>
+
+						{importing === 'candidate' || !build ? (
+							<BuildImport
+								compact
+								primaryLabel="Load candidate"
+								onImport={imported => {
+									if (!baseline && build) setBaseline(build)
+									setBuild(imported)
+									setImporting(null)
+								}}
+								onCancel={build ? () => setImporting(null) : undefined}
+							/>
+						) : (
+							<>
+								<BuildMeta build={build} />
+								<div className="actions">
+									{!baseline ? (
+										<button
+											type="button"
+											className="outline-button"
+											onClick={() => {
+												setBaseline(build)
+												navigate('/build')
+											}}
+										>
+											<Pencil size={15} aria-hidden="true" /> Pin & edit
+										</button>
+									) : (
+										<Link to="/build" className="outline-button">
+											<Pencil size={15} aria-hidden="true" /> Edit build
+										</Link>
+									)}
+									<button
+										type="button"
+										className="quiet-button"
+										onClick={() => setImporting('candidate')}
+									>
+										<Upload size={15} aria-hidden="true" /> Replace
+									</button>
+								</div>
+							</>
+						)}
 					</div>
-				</dl>
-				<div className="actions">
-					<button type="button" disabled={!build} onClick={() => setBaseline(build)}>
-						Use active build as baseline
-					</button>
-					<button type="button" disabled={!baseline} onClick={() => setBaseline(null)}>
-						Clear baseline
-					</button>
 				</div>
+
+				{liveDiff.length > 0 && (
+					<ul className="chip-row" aria-label="Pending build differences">
+						{liveDiff.map(tag => (
+							<li key={tag} className="badge badge-gold">
+								{tag}
+							</li>
+						))}
+					</ul>
+				)}
 			</section>
 
 			{base && (
-				<form className="panel" onSubmit={submit} aria-labelledby="options">
-					<h2 id="options">Calculation</h2>
-					<CalculationOptions build={base} options={options} onChange={setOptions} />
-					<label>
-						Candidate configuration
-						<textarea
-							rows={3}
-							value={candidateConfiguration}
-							placeholder="Leave empty to use the same configuration"
-							onChange={event => setCandidateConfiguration(event.target.value)}
-						/>
-					</label>
+				<form className="panel" onSubmit={submit} aria-label="Calculation">
+					<CalculationOptions build={base} options={options} onChange={setOptions} showConfig={false} />
+					<details open={!distinct || configCount > 0 || undefined}>
+						<summary>Configuration overrides{configCount > 0 ? ` (${configCount})` : ''}</summary>
+						<div className="config-compare">
+							<ConfigOverrides
+								label="Baseline config"
+								rows={options.configuration}
+								build={base}
+								onChange={configuration => setOptions({ ...options, configuration })}
+							/>
+							<ConfigOverrides
+								label="Candidate config"
+								rows={candidateConfig}
+								build={candidate ?? base}
+								onChange={setCandidateConfig}
+							/>
+						</div>
+					</details>
 					<div className="actions">
-						<button type="submit" disabled={compare.isPending}>
+						<button type="submit" className="primary-button" disabled={compare.isPending}>
 							{compare.isPending ? 'Comparing…' : 'Compare'}
 						</button>
 						{compare.isPending && (
-							<button type="button" onClick={compare.reset}>
+							<button type="button" className="outline-button" onClick={compare.reset}>
 								Cancel
 							</button>
 						)}
 					</div>
-					{inputError && <p className="error">{inputError}</p>}
-					{compare.error && <p className="error">{compare.error.message}</p>}
+					{compare.error && (
+						<p role="alert" className="error">
+							{compare.error.message}
+						</p>
+					)}
 				</form>
 			)}
 
 			{result && (
 				<section className="panel" aria-labelledby="results">
-					<h2 id="results">Results</h2>
-					{changes.length ? (
-						<ul className="list-disc pl-5">
+					<div className="table-head">
+						<h2 id="results">Results</h2>
+						{result.calculated && <Version version={result.calculated.version} />}
+					</div>
+					{changes.length > 0 ? (
+						<div className="chip-row">
 							{changes.map(line => (
-								<li key={line}>{line}</li>
+								<span key={line} className="badge">
+									{line}
+								</span>
 							))}
-						</ul>
+						</div>
 					) : (
-						<p className="muted">The builds have the same class, passives, items and skills.</p>
+						<p className="muted">No differences</p>
 					)}
 					{result.calculated ? (
 						<>
-							<Version version={result.calculated.version} />
-							<p className="muted">
-								Baseline: {result.calculated.skill.baseline}, set{' '}
-								{result.calculated.weapon_set.baseline}. Candidate: {result.calculated.skill.candidate},
-								set {result.calculated.weapon_set.candidate}.
-							</p>
-							<DiffTable caption="Recalculated with PoB2" rows={result.calculated.rows} />
+							<DiffTable
+								baselineLabel={`${result.calculated.skill.baseline} · Set ${result.calculated.weapon_set.baseline}`}
+								candidateLabel={`${result.calculated.skill.candidate} · Set ${result.calculated.weapon_set.candidate}`}
+								rows={result.calculated.rows}
+							/>
 							<Notes title="Assumptions" items={result.calculated.assumptions} />
-							<Notes title="Not supported by the engine" items={result.calculated.unsupported} />
+							<Notes title="Engine limits" items={result.calculated.unsupported} />
 						</>
 					) : (
-						<p className="error">Recalculation unavailable: {result.engine_error}</p>
+						<p role="alert" className="error">
+							{result.engine_error}
+						</p>
 					)}
 					{result.saved.length > 0 && (
-						<details open={!result.calculated}>
-							<summary>Values saved in the builds, not recalculated</summary>
-							<DiffTable caption="Saved in builds" rows={result.saved} />
+						<details open={!result.calculated || undefined}>
+							<summary>Saved build stats</summary>
+							<div className="mt-3">
+								<DiffTable rows={result.saved} />
+							</div>
 						</details>
 					)}
 				</section>

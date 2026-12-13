@@ -25,7 +25,7 @@ function Sources({ items }: { items: Source[] }) {
 						<Link to={catalogLink(item.id)}>{item.name}</Link>
 						<span className="muted text-[0.8rem]">
 							{kindLabels[item.kind]}
-							{item.match && ` · ${item.match} match`}
+							{item.match && ` · ${item.match}`}
 						</span>
 					</span>
 					{item.note && <span className="muted text-[0.85rem]">{item.note}</span>}
@@ -41,7 +41,11 @@ export default function Mechanics() {
 	const topic = params.get('topic') ?? ''
 	const stat = params.get('stat') ?? ''
 	const mechanics = trpc.catalog.search.useQuery({ revision, kinds: ['effect'], limit: 200 })
-	const explanation = trpc.catalog.explain.useQuery({ revision, topic }, { enabled: Boolean(topic), retry: false })
+	const activeTopic = topic || mechanics.data?.results[0]?.name || ''
+	const explanation = trpc.catalog.explain.useQuery(
+		{ revision, topic: activeTopic },
+		{ enabled: Boolean(activeTopic), retry: false }
+	)
 	const lookup = trpc.catalog.statSources.useQuery({ revision, stat }, { enabled: Boolean(stat), retry: false })
 	const href = (key: 'topic' | 'stat', value: string) => {
 		const next = new URLSearchParams(params)
@@ -64,20 +68,26 @@ export default function Mechanics() {
 		<main className="page">
 			<header>
 				<h1>Mechanics</h1>
-				<p className="muted">
-					Read how a mechanic works, then find every gem, passive, item and modifier that grants a stat.
-				</p>
 				<CatalogNotice />
 			</header>
 			<div className="grid">
 				<section className="panel" aria-labelledby="explain-heading">
-					<h2 id="explain-heading">Explain a mechanic</h2>
+					<h2 id="explain-heading">Mechanics</h2>
 					<form className="actions items-end" onSubmit={submit('topic')}>
 						<label className="flex-1">
-							Mechanic
-							<input key={topic} name="topic" defaultValue={topic} list="mechanic-names" required />
+							Topic
+							<input
+								key={topic}
+								name="topic"
+								defaultValue={topic}
+								placeholder="Ignite, Freeze, Armour…"
+								list="mechanic-names"
+								required
+							/>
 						</label>
-						<button type="submit">Explain</button>
+						<button type="submit" className="outline-button">
+							Explain
+						</button>
 					</form>
 					<datalist id="mechanic-names">
 						{mechanics.data?.results.map(item => (
@@ -85,13 +95,17 @@ export default function Mechanics() {
 						))}
 					</datalist>
 					{mechanics.data && (
-						<p className="flex flex-wrap gap-1.5">
+						<div className="chip-row">
 							{mechanics.data.results.map(item => (
-								<Chip key={item.id} to={href('topic', item.name)}>
+								<Chip
+									key={item.id}
+									to={href('topic', item.name)}
+									active={item.name.toLowerCase() === activeTopic.toLowerCase()}
+								>
 									{item.name}
 								</Chip>
 							))}
-						</p>
+						</div>
 					)}
 					<div aria-live="polite" className="grid gap-3.5">
 						{explanation.error && (
@@ -101,12 +115,10 @@ export default function Mechanics() {
 						)}
 						{result?.match && (
 							<article className="grid gap-3">
-								<div className="flex flex-wrap items-baseline justify-between gap-2">
-									<h3 className="text-[1.1rem]">{result.match.name}</h3>
-									<span className="muted text-[0.8rem]">
-										{result.verified
-											? 'Verified against the game'
-											: 'Not verified against the game yet'}
+								<div className="table-head">
+									<h3>{result.match.name}</h3>
+									<span className={result.verified ? 'badge badge-pos' : 'badge'}>
+										{result.verified ? 'Verified' : 'Unverified'}
 									</span>
 								</div>
 								<p>{result.explanation}</p>
@@ -119,43 +131,43 @@ export default function Mechanics() {
 								{result.formula && (
 									<p>
 										<Link to={`/combat#${encodeURIComponent(result.formula)}`}>
-											See the {result.match.name.toLowerCase()} formula
+											Open {result.match.name.toLowerCase()} formula →
 										</Link>
 									</p>
 								)}
 							</article>
 						)}
 						{result && !result.match && (
-							<p className="muted">No mechanic matched. These records mention “{result.query}”.</p>
+							<p className="muted">No exact mechanic · records matching “{result.query}”</p>
 						)}
 						{result && result.stats.length > 0 && (
 							<div className="grid gap-1.5">
 								<h4 className="font-semibold">{result.match ? 'Stat IDs' : 'Related stat IDs'}</h4>
-								<p className="flex flex-wrap gap-1.5">
+								<div className="chip-row">
 									{result.stats.map(item => (
-										<Chip key={item} to={href('stat', item)}>
+										<Chip key={item} to={href('stat', item)} active={item === stat}>
 											{item}
 										</Chip>
 									))}
-								</p>
+								</div>
 							</div>
 						)}
 						{result && result.gems.length > 0 && (
 							<div className="grid gap-1.5">
-								<h4 className="font-semibold">Gems that apply it</h4>
+								<h4 className="font-semibold">Gems</h4>
 								<Sources items={result.gems} />
 							</div>
 						)}
 						{result && result.sources.length > 0 && (
 							<div className="grid gap-1.5">
-								<h4 className="font-semibold">Records with these stats</h4>
+								<h4 className="font-semibold">Stat sources</h4>
 								<Sources items={result.sources} />
 							</div>
 						)}
 					</div>
 				</section>
 				<section className="panel" aria-labelledby="stat-heading">
-					<h2 id="stat-heading">Find stat sources</h2>
+					<h2 id="stat-heading">Stat sources</h2>
 					<form className="actions items-end" onSubmit={submit('stat')}>
 						<label className="flex-1">
 							Stat ID or text
@@ -167,7 +179,9 @@ export default function Mechanics() {
 								required
 							/>
 						</label>
-						<button type="submit">Find</button>
+						<button type="submit" className="outline-button">
+							Find
+						</button>
 					</form>
 					<div aria-live="polite" className="grid gap-3.5">
 						{lookup.error && (
@@ -177,22 +191,22 @@ export default function Mechanics() {
 						)}
 						{lookup.data && (
 							<>
-								<p className="muted">
+								<p className="meta-strip">
 									{lookup.data.sources.length === 0
-										? `Nothing in catalog ${lookup.data.catalog.revision} grants “${lookup.data.stat}”.`
-										: `${lookup.data.exact} exact and ${lookup.data.sources.length - lookup.data.exact} text matches.`}
+										? `No sources for “${lookup.data.stat}”`
+										: `${lookup.data.exact} exact · ${lookup.data.sources.length - lookup.data.exact} text matches`}
 								</p>
 								<Sources items={lookup.data.sources} />
 								{lookup.data.related.length > 0 && (
 									<div className="grid gap-1.5">
 										<h3>Related stat IDs</h3>
-										<p className="flex flex-wrap gap-1.5">
+										<div className="chip-row">
 											{lookup.data.related.map(item => (
 												<Chip key={item} to={href('stat', item)}>
 													{item}
 												</Chip>
 											))}
-										</p>
+										</div>
 									</div>
 								)}
 							</>

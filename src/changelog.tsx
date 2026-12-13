@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { trpc } from './lib/trpc'
+
 export function meta() {
 	return [{ title: 'Versions and fixes · Vaalglass' }]
 }
@@ -10,8 +11,14 @@ export default function Changelog() {
 	return (
 		<main className="page">
 			<h1>Versions and fixes</h1>
-			<Link to="/status">← Service status</Link>
-			{error && <p role="alert">{error.message}</p>}
+			<div>
+				<Link to="/status">← Service status</Link>
+			</div>
+			{error && (
+				<p role="alert" className="error">
+					{error.message}
+				</p>
+			)}
 			{data ? (
 				<>
 					<section className="panel">
@@ -22,42 +29,46 @@ export default function Changelog() {
 								Vaalglass {data.release.patchRevision}
 							</p>
 						) : (
-							<p>No compatible release pair has been published here.</p>
+							<p className="muted">No published release pair.</p>
 						)}
-						<a
-							href={`https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/${data.engineCommit}`}
-						>
-							Pinned PoB2 source · {data.engineCommit.slice(0, 10)} ↗
-						</a>
-						<h2>Vaalglass corrections</h2>
-
+						<div>
+							<a
+								href={`https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/${data.engineCommit}`}
+								target="_blank"
+								rel="noreferrer"
+							>
+								Pinned PoB2 · {data.engineCommit.slice(0, 10)} ↗
+							</a>
+						</div>
+						<h3>Vaalglass fixes</h3>
 						{data.limitations.map(note => (
-							<p key={note}>{note}</p>
+							<p key={note} className="muted">
+								{note}
+							</p>
 						))}
 						{fixes.length ? (
-							<ul>
+							<ul className="list-disc pl-5">
 								{fixes.map(fix => (
 									<li key={fix}>{fix}</li>
 								))}
 							</ul>
 						) : (
-							<p>No published corrections.</p>
+							<p className="muted">None</p>
 						)}
 					</section>
 					<section className="panel">
-						<h2>Latest observed sources</h2>
-						<p>Checked {new Date(data.observed.checked).toLocaleString()}</p>
+						<div className="table-head">
+							<h2>Observed upstream</h2>
+							<span className="meta-strip">{new Date(data.observed.checked).toLocaleString()}</span>
+						</div>
 						<p>
-							Game {data.observed.live} · Passive tree {data.observed.tree} · PoB2 {data.observed.pob}
+							PoE2 {data.observed.live} · Tree {data.observed.tree} · PoB2 {data.observed.pob}
 						</p>
-						<p>Exporter commit · {data.observed.exporter}</p>
-						<p className="muted">
-							New upstream releases stay separate until build comparisons and compatibility checks pass.
-						</p>
+						<p className="meta-strip">Exporter {data.observed.exporter}</p>
 					</section>
 				</>
 			) : (
-				!error && <p>Loading versions…</p>
+				!error && <p className="muted">Loading versions…</p>
 			)}
 		</main>
 	)

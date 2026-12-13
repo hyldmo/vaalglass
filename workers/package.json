@@ -1,0 +1,29 @@
+{
+  "name": "@vaalglass/workers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8788",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-transform-types --test",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@hono/trpc-server": "0.4.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@trpc/server": "11.9.0",
+    "@vaalglass/db": "workspace:*",
+    "better-auth": "^1.7.29",
+    "better-auth-steam": "0.3.0",
+    "hono": "^4.11.7",
+    "re2js": "^2.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "miniflare": "5.20261201.0-beta",
+    "typescript": "6.0.3",
+    "wrangler": "^4.171.0"
+  }
+}

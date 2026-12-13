@@ -27,7 +27,7 @@ type FetchArguments = z.infer<typeof fetchArguments>;
 
 export function neverSink(
   origin: string,
-  ctx: ExecutionContext,
+  ctx: Pick<ExecutionContext, "waitUntil">,
   token?: string,
 ) {
   async function cachedText(
@@ -36,15 +36,18 @@ export function neverSink(
     load: () => Promise<string>,
   ) {
     const url = new URL(`/_neversink/${key}`, origin).href;
+    const { default: cache } = caches as CacheStorage & {
+      readonly default: Cache;
+    };
     if (!refresh) {
-      const entry = await caches.default.match(url);
+      const entry = await cache.match(url);
       if (entry) return { text: await entry.text(), cached: true };
     }
     const text = await load();
     const entry = new Response(text, {
       headers: { "Cache-Control": `public, max-age=${ttl}` },
     });
-    ctx.waitUntil(caches.default.put(url, entry).catch(() => {}));
+    ctx.waitUntil(cache.put(url, entry).catch(() => {}));
     return { text, cached: false };
   }
 

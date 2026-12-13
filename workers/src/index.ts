@@ -1,3 +1,7 @@
+import { trpcServer } from "@hono/trpc-server";
+import { createDb } from "@vaalglass/db";
+import { type Context, Hono } from "hono";
+import { type Bindings, createAuth } from "./auth";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
@@ -6,6 +10,7 @@ import starterThemes from "./data/starter-themes.json";
 import themeSchema from "./data/theme-schema.json";
 import { diffFilters, inspectTaxonomy, validateFilter } from "./filter";
 import { fetchArguments, neverSink } from "./neversink";
+import { appRouter } from "./router";
 import {
   applyTheme,
   generateRule,
@@ -205,68 +210,123 @@ function prompt(text: string) {
   };
 }
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.pathname !== "/mcp" && url.pathname !== "/filter")
-      return new Response("Not found", { status: 404 });
-    const origin = request.headers.get("Origin");
-    if (
-      origin &&
-      (origin !== url.origin ||
-        (url.protocol === "http:" &&
-          !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
-    ) {
-      return new Response("Invalid Origin", { status: 403 });
-    }
-    if (request.method !== "POST") {
-      return new Response("Method not allowed", {
-        status: 405,
-        headers: { Allow: "POST" },
-      });
-    }
+const app = new Hono<{ Bindings: Bindings }>();
 
-    const upstream = neverSink(url.origin, ctx, env.GITHUB_TOKEN);
-    if (url.pathname === "/filter") {
-      if (
-        request.headers
-          .get("Content-Type")
-          ?.split(";")[0]
-          .trim()
-          .toLowerCase() !== "application/json"
-      ) {
-        return new Response("Expected application/json", { status: 415 });
-      }
-      try {
-        const input = themeArguments.parse(await request.json());
-        const { patched_text, theme_id } = await applyTheme(
-          await upstream.resolve(input.filter_source),
-          input,
-        );
-        return new Response(patched_text, {
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8",
-            "Content-Disposition": `attachment; filename="${theme_id}.filter"`,
-            "Cache-Control": "no-store",
-          },
-        });
-      } catch (error) {
-        return Response.json(
-          { error: error instanceof Error ? error.message : String(error) },
-          { status: 400 },
-        );
-      }
-    }
+app.use("*", async (c, next) => {
+  const request = c.req.raw;
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  if (
+    origin &&
+    (origin !== url.origin ||
+      (url.protocol === "http:" &&
+        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+  ) {
+    return new Response("Invalid Origin", { status: 403 });
+  }
+  await next();
+});
 
-    const mcp = registerMcp(upstream, new URL("/filter", url).href);
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      enableJsonResponse: true,
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
+
+app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  const auth = createAuth(c.env, new URL(c.req.url));
+  return auth
+    ? auth.handler(c.req.raw)
+    : c.json({ error: "Sign-in is unavailable." }, 503);
+});
+
+app.use(
+  "/api/trpc/*",
+  trpcServer({
+    endpoint: "/api/trpc",
+    router: appRouter,
+    createContext: ({ resHeaders }, c) => {
+      const url = new URL(c.req.url);
+      const auth = createAuth(c.env, url);
+      let user: Promise<{ id: string; name: string } | null> | undefined;
+      return {
+        upstream: neverSink(url.origin, c.executionCtx, c.env.GITHUB_TOKEN),
+        db: createDb(c.env.DB),
+        passwordSignInAvailable: Boolean(auth),
+        steamSignInAvailable: Boolean(auth && c.env.STEAM_API_KEY),
+        getUser: () =>
+          (user ??= (async () => {
+            if (!auth || !c.req.header("Cookie")) return null;
+            const { headers, response } = await auth.api.getSession({
+              headers: c.req.raw.headers,
+              returnHeaders: true,
+            });
+            for (const cookie of headers.getSetCookie())
+              resHeaders.append("Set-Cookie", cookie);
+            return response
+              ? { id: response.user.id, name: response.user.name }
+              : null;
+          })()),
+      };
+    },
+  }),
+);
+
+app.all("/mcp", handleMcpOrDownload);
+app.all("/filter", handleMcpOrDownload);
+
+async function handleMcpOrDownload(c: Context<{ Bindings: Bindings }>) {
+  const request = c.req.raw;
+  const url = new URL(request.url);
+  const { env, executionCtx: ctx } = c;
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
     });
-    await mcp.connect(transport);
-    try {
-      return await transport.handleRequest(request);
-    } finally {
-      await mcp.close();
+  }
+
+  const upstream = neverSink(url.origin, ctx, env.GITHUB_TOKEN);
+  if (url.pathname === "/filter") {
+    if (
+      request.headers
+        .get("Content-Type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase() !== "application/json"
+    ) {
+      return new Response("Expected application/json", { status: 415 });
     }
-  },
-} satisfies ExportedHandler<{ GITHUB_TOKEN?: string }>;
+    try {
+      const input = themeArguments.parse(await request.json());
+      const { patched_text, theme_id } = await applyTheme(
+        await upstream.resolve(input.filter_source),
+        input,
+      );
+      return new Response(patched_text, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${theme_id}.filter"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch (error) {
+      return Response.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        { status: 400 },
+      );
+    }
+  }
+
+  const mcp = registerMcp(upstream, new URL("/filter", url).href);
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    enableJsonResponse: true,
+  });
+  await mcp.connect(transport);
+  try {
+    return await transport.handleRequest(request);
+  } finally {
+    await mcp.close();
+  }
+}
+
+export default app;

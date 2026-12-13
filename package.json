@@ -1,24 +1,51 @@
 {
   "name": "vaalglass",
-  "version": "1.0.0",
   "private": true,
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
+  "packageManager": "yarn@4.12.0",
+  "workspaces": [
+    "packages/*",
+    "workers"
+  ],
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "check": "tsc --noEmit",
-    "test": "node --experimental-transform-types --test"
+    "dev": "yarn build && numux 'dev:*'",
+    "dev:web": "react-router dev",
+    "dev:api": "yarn workspace @vaalglass/workers dev",
+    "build": "react-router build",
+    "check": "react-router typegen && tsc --noEmit && yarn workspace @vaalglass/workers check",
+    "test": "yarn build && yarn workspace @vaalglass/workers test",
+    "deploy": "yarn build && yarn workspace @vaalglass/workers deploy",
+    "db:generate": "yarn workspace @vaalglass/db drizzle-kit generate",
+    "db:migrate": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "re2js": "^2.11.0",
-    "zod": "^4.6.7"
+    "@react-router/node": "7.15.0",
+    "@tanstack/react-query": "^5.90.20",
+    "@trpc/client": "11.9.0",
+    "@trpc/react-query": "11.9.0",
+    "@trpc/server": "11.9.0",
+    "better-auth": "^1.7.29",
+    "better-auth-steam": "0.3.0",
+    "isbot": "^5",
+    "lucide-react": "^0.563.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-router": "7.15.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261210.1",
-    "@types/node": "^24.0.0",
-    "typescript": "^6.0.3",
-    "wrangler": "^4.173.1"
+    "@biomejs/biome": "^2.5.0",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@react-router/dev": "7.15.0",
+    "@tailwindcss/vite": "^4.1.18",
+    "@types/node": "^24",
+    "@types/react": "^19.2.10",
+    "@types/react-dom": "^19.2.3",
+    "numux": "^2.10.3",
+    "tailwindcss": "^4.1.18",
+    "typescript": "6.0.3",
+    "vite": "^7.3.1"
   }
 }

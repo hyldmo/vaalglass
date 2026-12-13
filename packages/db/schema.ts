@@ -1,0 +1,107 @@
+import {
+  customType,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+const authDate = customType<{ data: string }>({ dataType: () => "date" });
+
+export const user = sqliteTable(
+  "user",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: integer().notNull(),
+    image: text(),
+    createdAt: authDate().notNull(),
+    updatedAt: authDate().notNull(),
+    steamId: text().unique(),
+    username: text(),
+  },
+  (table) => [uniqueIndex("user_username_uniq").on(table.username)],
+);
+
+export const session = sqliteTable(
+  "session",
+  {
+    id: text().primaryKey(),
+    expiresAt: authDate().notNull(),
+    token: text().notNull().unique(),
+    createdAt: authDate().notNull(),
+    updatedAt: authDate().notNull(),
+    ipAddress: text(),
+    userAgent: text(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("session_userId_idx").on(table.userId)],
+);
+
+export const account = sqliteTable(
+  "account",
+  {
+    id: text().primaryKey(),
+    accountId: text().notNull(),
+    providerId: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: authDate(),
+    refreshTokenExpiresAt: authDate(),
+    scope: text(),
+    password: text(),
+    createdAt: authDate().notNull(),
+    updatedAt: authDate().notNull(),
+  },
+  (table) => [
+    index("account_userId_idx").on(table.userId),
+    uniqueIndex("account_provider_subject_uniq").on(
+      table.providerId,
+      table.accountId,
+    ),
+  ],
+);
+
+export const verification = sqliteTable(
+  "verification",
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: authDate().notNull(),
+    createdAt: authDate().notNull(),
+    updatedAt: authDate().notNull(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const rateLimit = sqliteTable("rateLimit", {
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  lastRequest: integer().notNull(),
+});
+
+export const savedFilters = sqliteTable(
+  "saved_filters",
+  {
+    id: text().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    text: text().notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("saved_filters_owner_date_idx").on(table.userId, table.createdAt),
+  ],
+);

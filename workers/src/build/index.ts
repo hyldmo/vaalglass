@@ -7,7 +7,7 @@ import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
 import { decodeContent, MAX_CONTENT_CHARS } from './codec'
 import { buildEdit, editBuild, exportText, load, normalize, parseBuild } from './model'
-import { exportNative, type NativeOptions } from './native'
+import { exportNative, type NativeIds, type NativeOptions } from './native'
 import { BuildError } from './xml'
 
 export type {
@@ -22,7 +22,7 @@ export type {
 	TreeSet
 } from './model'
 export { buildEdit, editBuild, parseBuild } from './model'
-export type { NativeBuild, NativeOptions } from './native'
+export type { NativeBuild, NativeIds, NativeOptions } from './native'
 export { toNative } from './native'
 export { SLOTS } from './slots'
 export { BuildError } from './xml'
@@ -47,17 +47,24 @@ async function nativeIds(env: Bindings, revision?: string) {
 	const catalog = await loadCatalog(env, revision).catch(() => null)
 	if (!catalog) return null
 	const passiveIds: Record<string, string> = Object.create(null)
+	const gemNames: Record<string, string> = Object.create(null)
+	const ascendancies: Record<string, string> = Object.create(null)
 	const gemIds = new Map<string, string>()
-	for (const entry of catalog.entries) {
-		if (entry.kind === 'spell' || entry.kind === 'support') {
-			for (const ref of [entry.name, entry.fields.gameId, entry.fields.skillId]) {
-				if (typeof ref === 'string') gemIds.set(ref, entry.id)
+	for (const { id, kind, name, fields } of catalog.entries) {
+		if (kind === 'spell' || kind === 'support') {
+			for (const ref of [name, fields.gameId, fields.skillId]) {
+				if (typeof ref === 'string') gemIds.set(ref, id)
 			}
-		} else if (['notable', 'node', 'keystone'].includes(entry.kind) && typeof entry.fields.gameId === 'string')
-			passiveIds[entry.id] = entry.fields.gameId
+			for (const ref of [id, fields.gameId]) if (typeof ref === 'string') gemNames[ref] ??= name
+		} else if (['notable', 'node', 'keystone'].includes(kind) && typeof fields.gameId === 'string') {
+			passiveIds[id] = fields.gameId
+			// Ascendancy passive IDs start with the ascendancy's internal ID, as in AscendancyWarrior1Notable4.
+			const internal = /^Ascendancy([A-Z][a-z]+\d+[a-z]?)(?=[A-Z])/.exec(fields.gameId)?.[1]
+			if (internal && typeof fields.ascendancy === 'string') ascendancies[internal] ??= fields.ascendancy
+		}
 	}
 
-	return { tree: catalog.snapshot.tree, passiveIds, gemIds: [...gemIds] }
+	return { tree: catalog.snapshot.tree, passiveIds, gemIds: [...gemIds], gemNames, ascendancies } satisfies NativeIds
 }
 
 const content = z.string().min(1).max(MAX_CONTENT_CHARS)

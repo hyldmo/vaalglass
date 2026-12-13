@@ -213,7 +213,7 @@ function readGroups(set: XmlElement): SkillGroup[] {
 			const gems = elements(group, 'Gem').map(gem => {
 				const id = gem.attrs.gemId || gem.attrs.skillId
 				// Gems typed by hand have no IDs. Treat the first one as the active skill and the rest as supports.
-				const support = id ? /support/i.test(id) : hasActive
+				const support = group.attrs.plannerSkill === 'true' || !id ? hasActive : /support/i.test(id)
 				if (!support) hasActive = true
 				return {
 					name: gem.attrs.nameSpec || gem.attrs.skillId || '',

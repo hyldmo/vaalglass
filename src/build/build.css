@@ -1,0 +1,33 @@
+.build-editor {
+	gap: 18px;
+	font-size: inherit;
+	font-weight: inherit;
+}
+.build-editor .panel .panel {
+	padding: 14px;
+	background: #17151b;
+}
+.build-editor summary {
+	font-weight: 600;
+}
+.build-form {
+	display: grid;
+	gap: 12px;
+	margin-top: 12px;
+}
+.build-editor .inline {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.build-editor .sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.build-editor table input:not([type="checkbox"]) {
+	width: 100%;
+}

@@ -23,9 +23,9 @@ export const fetchArguments = z.object({
 })
 type FetchArguments = z.infer<typeof fetchArguments>
 
-export function neverSink(origin: string, ctx: Pick<ExecutionContext, 'waitUntil'>, token?: string) {
+export function neverSink(origin: string, ctx: Pick<ExecutionContext, 'waitUntil'>, token?: string, revision = '1') {
 	async function cachedText(key: string, refresh: boolean, load: () => Promise<string>) {
-		const url = new URL(`/_neversink/${key}`, origin).href
+		const url = new URL(`/_neversink/${encodeURIComponent(revision)}/${key}`, origin).href
 		const { default: cache } = caches as CacheStorage & {
 			readonly default: Cache
 		}

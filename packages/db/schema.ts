@@ -93,3 +93,18 @@ export const savedFilters = sqliteTable(
 	},
 	table => [index('saved_filters_owner_date_idx').on(table.userId, table.createdAt)]
 )
+
+export const catalogIndex = sqliteTable(
+	'catalog_index',
+	{
+		revision: text().notNull(),
+		kind: text().notNull(),
+		id: text().notNull(),
+		name: text().notNull(),
+		entry: text().notNull()
+	},
+	table => [
+		uniqueIndex('catalog_revision_kind_id').on(table.revision, table.kind, table.id),
+		index('catalog_revision_name').on(table.revision, table.name)
+	]
+)

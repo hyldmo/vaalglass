@@ -1,0 +1,33 @@
+[
+	{ "ids": ["base_spell_damage_+%"], "English": [{ "string": "{0}% increased Spell Damage" }] },
+	{ "ids": ["fire_damage_+%"], "English": [{ "string": "{0}% increased Fire Damage" }] },
+	{ "ids": ["cold_damage_+%"], "English": [{ "string": "{0}% increased Cold Damage" }] },
+	{ "ids": ["lightning_damage_+%"], "English": [{ "string": "{0}% increased Lightning Damage" }] },
+	{ "ids": ["base_maximum_life"], "English": [{ "string": "+{0} to maximum Life" }] },
+	{ "ids": ["maximum_life_+%"], "English": [{ "string": "{0}% increased maximum Life" }] },
+	{ "ids": ["base_maximum_energy_shield"], "English": [{ "string": "+{0} to maximum Energy Shield" }] },
+	{ "ids": ["maximum_energy_shield_+%"], "English": [{ "string": "{0}% increased maximum Energy Shield" }] },
+	{ "ids": ["base_maximum_mana"], "English": [{ "string": "+{0} to maximum Mana" }] },
+	{ "ids": ["base_armour"], "English": [{ "string": "+{0} to Armour" }] },
+	{ "ids": ["base_evasion_rating"], "English": [{ "string": "+{0} to Evasion Rating" }] },
+	{ "ids": ["base_fire_damage_resistance_%"], "English": [{ "string": "+{0}% to Fire Resistance" }] },
+	{ "ids": ["base_cold_damage_resistance_%"], "English": [{ "string": "+{0}% to Cold Resistance" }] },
+	{
+		"ids": ["attack_minimum_added_fire_damage", "attack_maximum_added_fire_damage"],
+		"English": [{ "string": "Adds {0} to {1} Fire Damage to Attacks" }]
+	},
+	{ "ids": ["critical_strike_chance_+%"], "English": [{ "string": "{0}% increased Critical Hit Chance" }] },
+	{ "ids": ["cast_speed_+%"], "English": [{ "string": "{0}% increased Cast Speed" }] },
+	{ "ids": ["attack_speed_+%"], "English": [{ "string": "{0}% increased Attack Speed" }] },
+	{ "ids": ["movement_speed_+%"], "English": [{ "string": "{0}% increased Movement Speed" }] },
+	{ "ids": ["chance_to_ignite_%"], "English": [{ "string": "{0}% chance to Ignite" }] },
+	{ "ids": ["faster_burn_%"], "English": [{ "string": "Ignites you inflict deal Damage {0}% faster" }] },
+	{ "ids": ["stun_threshold_+%"], "English": [{ "string": "{0}% increased Stun Threshold" }] },
+	{ "ids": ["base_spirit"], "English": [{ "string": "+{0} to Spirit" }] },
+	{ "ids": ["cannot_ignite"], "English": [{ "string": "Your Hits cannot Ignite" }] },
+	{
+		"ids": ["keystone_ember_covenant_fire_hit_damage_+%_final"],
+		"English": [{ "string": "{0}% more Fire Damage with Hits" }]
+	},
+	{ "ids": ["cannot_evade_attacks"], "English": [{ "string": "Cannot Evade Enemy Attacks" }] }
+]

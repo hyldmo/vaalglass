@@ -1,0 +1,388 @@
+{
+	"upstream": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+	"revision": "vg-5f5c1470ac48",
+	"outputs": [
+		{
+			"build": "control.xml",
+			"request": {},
+			"clean": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1124,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 946.1188961691136,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1124,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 946.1188961691136,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "control.xml",
+			"request": {
+				"configuration": {
+					"enemyIsBoss": "Pinnacle",
+					"usePowerCharges": true
+				}
+			},
+			"clean": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1124,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 946.1188961691136,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1124,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 946.1188961691136,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "three-sets.xml",
+			"request": {},
+			"clean": {
+				"skill": "Fireball",
+				"weaponSet": 3,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Fireball",
+				"weaponSet": 3,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "three-sets.xml",
+			"request": {
+				"weaponSet": 1
+			},
+			"clean": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 175,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 145.83333333333334,
+					"CombinedDPS": 146.5968979020674,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "three-sets.xml",
+			"request": {
+				"weaponSet": 2,
+				"skill": 2
+			},
+			"clean": {
+				"skill": "Twister",
+				"weaponSet": 2,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 3.298535625,
+					"Speed": 1.2800000000000002,
+					"CritChance": 3.85,
+					"TotalDPS": 4.222125600000001,
+					"CombinedDPS": 4.222125600000001,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Twister",
+				"weaponSet": 2,
+				"stats": {
+					"Life": 1195,
+					"EnergyShield": 0,
+					"Mana": 445,
+					"Spirit": 100,
+					"Armour": 45,
+					"Evasion": 7,
+					"FireResist": -20,
+					"ColdResist": -25,
+					"LightningResist": -30,
+					"ChaosResist": 0,
+					"TotalEHP": 1005.8826342723224,
+					"AverageDamage": 3.298535625,
+					"Speed": 1.2800000000000002,
+					"HitSpeed": 1.5151515151515151,
+					"CritChance": 3.85,
+					"TotalDPS": 4.99778125,
+					"CombinedDPS": 4.99778125,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "twister-spear.xml",
+			"request": {},
+			"clean": {
+				"skill": "Twister",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1187,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 872.1382650079313,
+					"AverageDamage": 3.432,
+					"Speed": 1.2800000000000002,
+					"CritChance": 4,
+					"TotalDPS": 4.39296,
+					"CombinedDPS": 4.39296,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			},
+			"patched": {
+				"skill": "Twister",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1187,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 872.1382650079313,
+					"AverageDamage": 3.432,
+					"Speed": 1.2800000000000002,
+					"HitSpeed": 1.5151515151515151,
+					"CritChance": 4,
+					"TotalDPS": 5.2,
+					"CombinedDPS": 5.2,
+					"FullDPS": 0
+				},
+				"unsupported": []
+			}
+		},
+		{
+			"build": "thorns-belt.xml",
+			"request": {},
+			"clean": {
+				"skill": "Twister",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1355,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 995.5748517992815,
+					"AverageDamage": 3.432,
+					"Speed": 1.2800000000000002,
+					"CritChance": 4,
+					"TotalDPS": 4.39296,
+					"CombinedDPS": 4.39296,
+					"FullDPS": 0
+				},
+				"unsupported": [
+					"Cat O' Nine Tails, Utility Belt (Belt): Life Recovery other than Flasks cannot Recover Life to above Low Life",
+					"Cat O' Nine Tails, Utility Belt (Belt): Gain Physical Thorns damage equal to 8% - 12% of maximum Life"
+				]
+			},
+			"patched": {
+				"skill": "Twister",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1355,
+					"EnergyShield": 0,
+					"Mana": 424,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 995.5748517992815,
+					"AverageDamage": 3.432,
+					"Speed": 1.2800000000000002,
+					"HitSpeed": 1.5151515151515151,
+					"CritChance": 4,
+					"TotalDPS": 5.2,
+					"CombinedDPS": 5.2,
+					"FullDPS": 0
+				},
+				"unsupported": [
+					"Cat O' Nine Tails, Utility Belt (Belt): Life Recovery other than Flasks cannot Recover Life to above Low Life"
+				]
+			}
+		}
+	]
+}

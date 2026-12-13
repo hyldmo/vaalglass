@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
@@ -65,21 +66,81 @@ test('exposes the filter tools, resources and prompts over Streamable HTTP', asy
 		client.listResources(),
 		client.listPrompts()
 	])
-	assert.deepEqual(tools.map(({ name }) => name).sort(), [
-		'apply_theme_to_filter',
-		'diff_filters',
-		'fetch_neversink_filter',
-		'generate_custom_rule_block',
-		'inspect_filter_taxonomy',
-		'list_neversink_filters',
-		'validate_poe2_filter'
-	])
+	const names = tools.map(({ name }) => name).sort()
+	assert.deepEqual(
+		names,
+		[
+			'validate_poe2_filter',
+			'get_exchange_hour',
+			'get_market_prices',
+			'get_price_history',
+			'estimate_build_value',
+			'compare_upgrade_value',
+			'analyze_passive_tree',
+			'apply_theme_to_filter',
+			'calculate_character_dps',
+			'check_for_updates',
+			'check_tree_freshness',
+			'compare_builds',
+			'diff_filters',
+			'explain_mechanic',
+			'export_pob',
+			'fetch_neversink_filter',
+			'find_stat_sources',
+			'generate_custom_rule_block',
+			'get_available_mods',
+			'get_formula',
+			'get_game_config',
+			'get_live_game_state',
+			'get_mod_tiers',
+			'health_check',
+			'import_pob',
+			'inspect_base_item',
+			'inspect_filter_taxonomy',
+			'inspect_keystone',
+			'inspect_mod',
+			'inspect_passive_node',
+			'inspect_spell_gem',
+			'inspect_support_gem',
+			'inspect_unique',
+			'list_all_base_items',
+			'list_all_keystones',
+			'list_all_mods',
+			'list_all_notables',
+			'list_all_spells',
+			'list_all_supports',
+			'list_all_uniques',
+			'list_neversink_filters',
+			'pob_get_build',
+			'pob_get_calcs',
+			'pob_get_passive_tree',
+			'pob_load_build',
+			'pob_status',
+			'reconcile_defensive_stats',
+			'report_error',
+			'search_items',
+			'search_mods_by_stat',
+			'validate_build_constraints',
+			'validate_item_mods',
+			'validate_support_combination'
+		].sort()
+	)
+	for (const name of ['pob_install_addon', 'clear_cache', 'setup_trade_auth', 'search_trade_items'])
+		assert.ok(!names.includes(name), name)
 	assert.deepEqual(resources.map(({ uri }) => uri).sort(), [
+		'poe2://game-data/items',
+		'poe2://game-data/passives',
+		'poe2://game-data/skills',
 		'poe2://schema/theme',
 		'poe2://syntax/keywords',
 		'poe2://themes/starters'
 	])
-	assert.deepEqual(prompts.map(({ name }) => name).sort(), ['audit-my-filter', 'build-custom-theme'])
+	assert.deepEqual(prompts.map(({ name }) => name).sort(), [
+		'analyze_build',
+		'audit-my-filter',
+		'build-custom-theme',
+		'optimize_for_goal'
+	])
 	const { messages } = await client.getPrompt({
 		name: 'audit-my-filter',
 		arguments: {
@@ -98,6 +159,35 @@ test('exposes the filter tools, resources and prompts over Streamable HTTP', asy
 		).status,
 		403
 	)
+})
+
+test('offers game resources and build prompts while keeping private and privileged data out of diagnostics', async () => {
+	for (const uri of ['poe2://game-data/items', 'poe2://game-data/passives', 'poe2://game-data/skills']) {
+		const { contents } = await client.readResource({ uri })
+		assert.ok(contents.length)
+	}
+	for (const name of ['analyze_build', 'optimize_for_goal']) {
+		const { messages } = await client.getPrompt({
+			name,
+			arguments: name === 'analyze_build' ? {} : { goal: 'survive' }
+		})
+		assert.match(JSON.stringify(messages), /import_pob/)
+	}
+	const health = await client.callTool({ name: 'health_check', arguments: {} })
+	assert.equal(health.structuredContent?.engine, 'unavailable')
+	assert.equal(health.structuredContent?.catalog, 'fixtures')
+	const draft = await client.callTool({
+		name: 'report_error',
+		arguments: { area: 'build', symptom: 'missing data', xml: 'sensitive-build-marker' }
+	})
+	assert.equal(draft.structuredContent?.submitted, false)
+	assert.doesNotMatch(JSON.stringify(draft), /sensitive-build-marker/)
+	const response = await fetch(new URL('/mcp', url), {
+		method: 'POST',
+		headers: { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+	})
+	assert.equal(response.headers.get('Cache-Control'), 'no-store')
 })
 
 test('themes and downloads a complete console filter, then validates and compares it', async () => {
@@ -356,3 +446,43 @@ function cookies(response: Response) {
 		.map(cookie => cookie.split(';')[0])
 		.join('; ')
 }
+
+test('three-set share codes survive MCP edits, native export reports a missing revision, and diagnostics stay private', async () => {
+	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+	const code = deflateSync(xml).toString('base64url')
+	const imported = await client.callTool({ name: 'import_pob', arguments: { content: code } })
+	assert.equal(imported.structuredContent?.xml, xml)
+	const edit = await client.callTool({
+		name: 'export_pob',
+		arguments: { content: code, format: 'xml', edits: [{ op: 'level', level: 86 }] }
+	})
+	const edited = String(edit.structuredContent?.content)
+	assert.match(edited, /VaalglassFixture/)
+	assert.match(edited, /level="86"/)
+	assert.match(edited, /weaponSet="3"/)
+	const native = await client.callTool({
+		name: 'export_pob',
+		arguments: { content: edited, format: 'native', revision: 'unavailable' }
+	})
+	assert.match(JSON.stringify(native.structuredContent?.omissions), /No matching tree/)
+	const matched = await client.callTool({
+		name: 'export_pob',
+		arguments: {
+			content: edited
+				.replace('treeVersion="1_0"', 'treeVersion="fixture-tree-1"')
+				.replace(/nodes="[^"]+"/, 'nodes="101"'),
+			format: 'native'
+		}
+	})
+	assert.match(String(matched.structuredContent?.content), /spell_damage_small1/)
+	const status = await client.callTool({ name: 'health_check', arguments: {} })
+	assert.doesNotMatch(JSON.stringify(status), /VaalglassFixture/)
+	const missing = await fetch(new URL('/api/pob/active.json', url))
+	assert.equal(missing.status, 404)
+	assert.equal(missing.headers.get('cache-control'), 'no-store')
+	const availability = await client.callTool({ name: 'pob_status', arguments: {} })
+	assert.equal(availability.structuredContent?.engine, 'unavailable')
+	const fresh = await client.callTool({ name: 'pob_get_calcs', arguments: { build: code } })
+	assert.equal(fresh.isError, true)
+	assert.match(JSON.stringify(fresh.content), /\/combat/)
+})

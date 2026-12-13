@@ -4,13 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8788",
+    "dev": "wrangler dev --port ${API_PORT:-8788}",
     "generate:wrangler": "wrangler types --env-file .dev.vars.template",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dev": "wrangler dev --port ${API_PORT:-8788}",
     "check": "tsc --noEmit",
-    "test": "node --experimental-transform-types --test",
     "deploy": "wrangler deploy"
   },
   "dependencies": {
@@ -22,9 +20,11 @@
     "better-auth-steam": "0.3.0",
     "hono": "^4.11.7",
     "re2js": "^2.10.0",
+    "saxes": "^6.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "miniflare": "5.20261201.0-beta",
     "typescript": "5.9.3",
     "vitest": "4.0.18",

@@ -1,0 +1,404 @@
+import { z } from 'zod'
+import type { NormalizedBuild } from '../build'
+import type { categories, currencies } from './market'
+
+const api = 'https://poe.ninja/poe2/api'
+const userAgent = 'Vaalglass/1.0 (contact: https://github.com/hyldmo/vaalglass/issues)'
+const source = 'poe.ninja PoE 2 economy'
+const listings = {
+	available: false,
+	reason: 'No supported API grants PoE2 listing search, so seller listings are not shown. Prices are exchange estimates.'
+}
+
+type Category = (typeof categories)[number]
+type Currency = (typeof currencies)[number]
+type BuildParts = Pick<NormalizedBuild, 'items' | 'skills'>
+// Exchange goods that sit inside equipment or support slots.
+const buildCategories: Category[] = ['Runes', 'SoulCores', 'Idols', 'LineageSupportGems']
+
+const indexSchema = z.array(z.object({ id: z.string(), name: z.string() }))
+const trend = z.object({ totalChange: z.number().nullish(), data: z.array(z.number().nullable()) }).nullish()
+const itemSchema = z.object({ id: z.string(), name: z.string(), category: z.string(), detailsId: z.string() })
+const coreSchema = z.object({ primary: z.string(), rates: z.record(z.string(), z.number()) })
+const overviewSchema = z.object({
+	core: coreSchema,
+	items: z.array(itemSchema),
+	lines: z.array(
+		z.object({
+			id: z.string(),
+			primaryValue: z.number(),
+			volumePrimaryValue: z.number().nullish(),
+			sparkline: trend
+		})
+	)
+})
+const stashSchema = z.object({
+	core: coreSchema,
+	lines: z.array(
+		z.object({
+			detailsId: z.string(),
+			name: z.string(),
+			baseType: z.string().nullish(),
+			variant: z.string().nullish(),
+			primaryValue: z.number(),
+			listingCount: z.number(),
+			corrupted: z.boolean().default(false),
+			sparkLine: trend
+		})
+	)
+})
+
+const round = (value: number) => Number(value.toPrecision(4))
+
+/** Fetches poe.ninja JSON and follows its Cache-Control, ETag and stale-if-error headers. */
+async function getJson<T extends z.ZodType>(path: string, schema: T) {
+	const url = path.startsWith('https://web.poecdn.com/') ? path : `${api}/${path}`
+	const { default: cache } = caches as CacheStorage & { readonly default: Cache }
+	const stored = await cache.match(url)
+	const header = (name: string) => stored?.headers.get(name) ?? ''
+	const parse = (body: string) => schema.parse(JSON.parse(body)) as z.infer<T>
+	if (stored && Date.now() < Number(header('x-fresh-until'))) {
+		return { data: parse(await stored.text()), observed_at: header('x-observed-at'), stale: false }
+	}
+	const etag = header('x-etag')
+	const response = await fetch(url, {
+		headers: { 'User-Agent': userAgent, Accept: 'application/json', ...(etag ? { 'If-None-Match': etag } : {}) },
+		signal: AbortSignal.timeout(15_000)
+	}).catch(() => null)
+	let body: string
+	if (stored && response?.status === 304) body = await stored.text()
+	else if (response?.ok) body = await response.text()
+	else {
+		await response?.body?.cancel()
+		if (stored && (!response || response.status >= 500) && Date.now() < Number(header('x-stale-until'))) {
+			return { data: parse(await stored.text()), observed_at: header('x-observed-at'), stale: true }
+		}
+		throw new Error(response ? `Market source returned HTTP ${response.status}.` : 'Market source did not respond.')
+	}
+	const data = parse(body)
+	const revalidated = response.status === 304
+	const control = (response.headers.get('Cache-Control') ?? (revalidated ? header('x-control') : '')).toLowerCase()
+	const seconds = (directive: string) => Number(new RegExp(`${directive}=(\\d+)`).exec(control)?.[1] ?? 0)
+	const now = Date.now()
+	const observed_at = new Date(now).toISOString()
+	const freshFor = /no-cache/.test(control)
+		? 0
+		: Math.max(
+				0,
+				(control.includes('s-maxage=') ? seconds('s-maxage') : seconds('max-age')) -
+					Number(response.headers.get('Age') ?? 0)
+			)
+	if (!/no-store|private/.test(control)) {
+		const headers = {
+			'Cache-Control': 'public, max-age=86400',
+			'x-control': control,
+			'x-etag': response.headers.get('ETag') ?? (revalidated ? etag : ''),
+			'x-fresh-until': String(now + freshFor * 1000),
+			'x-stale-until': String(
+				now + (freshFor + (/must-revalidate|no-cache/.test(control) ? 0 : seconds('stale-if-error'))) * 1000
+			),
+			'x-observed-at': observed_at
+		}
+		await cache.put(url, new Response(body, { headers })).catch(() => undefined)
+	}
+	return { data, observed_at, stale: false }
+}
+
+export async function leagues() {
+	const { data, observed_at } = await getJson('economy/leagues', indexSchema)
+	return { source, observed_at, leagues: data.map(({ id, name }, index) => ({ id, name, default: index === 0 })) }
+}
+
+async function resolveLeague(name?: string) {
+	const { leagues: list } = await leagues()
+	const league = name
+		? list.find(entry => entry.id === name || entry.name.toLowerCase() === name.toLowerCase())
+		: list[0]
+	if (!league) throw new Error('Unknown league. Choose an active economy league.')
+	return league.id
+}
+
+/** Units of the chosen currency per unit of the league's primary currency. */
+function rate(core: z.infer<typeof coreSchema>, currency: Currency) {
+	const value = core.primary === currency ? 1 : core.rates[currency]
+	if (!value) throw new Error(`${currency} is not quoted in this league.`)
+	return value
+}
+
+async function pricesFor(league: string, category: Category, currency: Currency) {
+	const isStash = category.startsWith('Unique') || category === 'PrecursorTablets'
+	const suffix = `?league=${encodeURIComponent(league)}&type=${category}`
+	if (isStash) {
+		const { data, observed_at, stale } = await getJson(`economy/stash/current/item/overview${suffix}`, stashSchema)
+		const factor = rate(data.core, currency)
+		return {
+			observed_at,
+			stale,
+			prices: data.lines.map(line => ({
+				id: line.detailsId,
+				name: line.name,
+				category,
+				value: round(line.primaryValue * factor),
+				volume: null,
+				variant: line.variant ?? null,
+				base: line.baseType ?? null,
+				corrupted: line.corrupted,
+				listing_count: line.listingCount,
+				change_7d_percent: line.sparkLine?.totalChange ?? null,
+				trend_7d: line.sparkLine?.data ?? []
+			}))
+		}
+	}
+	const { data, observed_at, stale } = await getJson(`economy/exchange/current/overview${suffix}`, overviewSchema)
+	const factor = rate(data.core, currency)
+	const lines = new Map(data.lines.map(line => [line.id, line]))
+	return {
+		observed_at,
+		stale,
+		prices: data.items.flatMap(item => {
+			const line = lines.get(item.id)
+			return line
+				? [
+						{
+							id: item.detailsId,
+							name: item.name,
+							category,
+							value: round(line.primaryValue * factor),
+							volume: line.volumePrimaryValue ?? null,
+							variant: null,
+							base: null,
+							corrupted: false,
+							listing_count: null,
+							change_7d_percent: line.sparkline?.totalChange ?? null,
+							trend_7d: line.sparkline?.data ?? []
+						}
+					]
+				: []
+		})
+	}
+}
+
+export async function marketPrices(leagueName: string | undefined, category: Category, currency: Currency) {
+	const league = await resolveLeague(leagueName)
+	const { prices, ...rest } = await pricesFor(league, category, currency)
+	prices.sort((a, b) => b.value - a.value)
+	return { league, category, currency, source, listings, ...rest, prices }
+}
+
+export async function priceHistory(
+	leagueName: string | undefined,
+	category: Category,
+	item: string,
+	currency: Currency = 'exalted'
+) {
+	const { prices, ...context } = await marketPrices(leagueName, category, currency)
+	const matches = prices.filter(p => p.id === item || p.name.toLowerCase() === item.toLowerCase())
+	if (matches.length !== 1) throw new Error('Select one priced item by its variant ID.')
+	return { ...context, item: matches[0] }
+}
+
+const volumes = z.record(z.string(), z.number())
+const digest = z.object({
+	next_change_id: z.number(),
+	markets: z.array(
+		z.object({
+			league: z.string(),
+			market_pair: z.tuple([z.string(), z.string()]),
+			volume_traded: volumes,
+			lowest_ratio: volumes,
+			highest_ratio: volumes
+		})
+	)
+})
+export async function exchangeHour(league: string, hour: number) {
+	if (hour % 3600 !== 0 || hour + 3600 > Date.now() / 1000) throw new Error('Choose a completed UTC hour.')
+	const source = `https://web.poecdn.com/api/currency-exchange/poe2/${hour}`
+	const { data, observed_at, stale } = await getJson(source, digest)
+	return {
+		source,
+		league,
+		observed_at,
+		stale,
+		hour,
+		next: data.next_change_id,
+		markets: data.markets.filter(m => m.league === league && m.market_pair.some(id => m.volume_traded[id] > 0))
+	}
+}
+
+function uniqueCategory(slot: string): Category {
+	if (/weapon/i.test(slot)) return 'UniqueWeapons'
+	if (/ring|amulet|belt/i.test(slot)) return 'UniqueAccessories'
+	if (/flask/i.test(slot)) return 'UniqueFlasks'
+	if (/charm/i.test(slot)) return 'UniqueCharms'
+	if (/jewel|socket/i.test(slot)) return 'UniqueJewels'
+	return 'UniqueArmours'
+}
+
+type Quotes = (
+	league: string,
+	category: Category,
+	currency: Currency
+) => Promise<Pick<Awaited<ReturnType<typeof marketPrices>>, 'prices' | 'observed_at' | 'stale'>>
+async function priceTable(league: string, currency: Currency, items: BuildParts['items'], quotes: Quotes = pricesFor) {
+	const required = new Set(buildCategories)
+	for (const item of items) if (item.rarity === 'UNIQUE') required.add(uniqueCategory(item.slot))
+	const results = await Promise.all(Array.from(required, category => quotes(league, category, currency)))
+	const table = new Map<string, { name: string; category: Category; value: number }>()
+	const uniques = []
+	for (const result of results)
+		for (const price of result.prices) {
+			if (price.listing_count !== null) uniques.push(price)
+			else table.set(price.name, price)
+		}
+	return {
+		table,
+		uniques,
+		observed_at: results.map(result => result.observed_at).sort()[0],
+		stale: results.some(result => result.stale)
+	}
+}
+
+function appraise(build: BuildParts, { table, uniques }: Awaited<ReturnType<typeof priceTable>>) {
+	// Longest names first, so "Greater Desert Rune" is not also counted as "Desert Rune".
+	const socketables = [...table.values()]
+		.filter(price => price.category !== 'LineageSupportGems')
+		.sort((a, b) => b.name.length - a.name.length)
+	const components: {
+		slot: string
+		item: string
+		name: string
+		category: Category
+		quantity: number
+		unit_value: number
+		value: number
+	}[] = []
+	const unpriced: { slot: string; name: string; reason: string }[] = []
+	for (const item of build.items) {
+		let text = item.text
+		for (const price of socketables) {
+			const quantity = text.split(price.name).length - 1
+			if (!quantity) continue
+			text = text.replaceAll(price.name, '')
+			components.push({
+				slot: item.slot,
+				item: item.name,
+				name: price.name,
+				category: price.category,
+				quantity,
+				unit_value: round(price.value),
+				value: round(price.value * quantity)
+			})
+		}
+		const unique = item.rarity === 'UNIQUE'
+		if (unique) {
+			const matches = uniques.filter(
+				p =>
+					p.name === item.name &&
+					p.corrupted === /^Corrupted\s*$/im.test(text) &&
+					(!p.base || text.includes(p.base)) &&
+					(!p.variant || text.includes(p.variant))
+			)
+			if (matches.length === 1) {
+				const p = matches[0]
+				components.push({
+					slot: item.slot,
+					item: item.name,
+					name: [p.name, p.variant].filter(Boolean).join(' · '),
+					category: p.category,
+					quantity: 1,
+					unit_value: p.value,
+					value: p.value
+				})
+				continue
+			}
+		}
+		unpriced.push({
+			slot: item.slot,
+			name: item.name,
+			reason: unique
+				? 'No unambiguous price for this unique base and variant.'
+				: 'No comparable estimate for this item. Live listings are unavailable.'
+		})
+	}
+	for (const skill of build.skills) {
+		for (const support of skill.supports) {
+			const price = table.get(support)
+			if (price?.category !== 'LineageSupportGems') continue
+			components.push({
+				slot: `Skill: ${skill.name}`,
+				item: skill.name,
+				name: support,
+				category: price.category,
+				quantity: 1,
+				unit_value: round(price.value),
+				value: round(price.value)
+			})
+		}
+	}
+	return { total: round(components.reduce((sum, component) => sum + component.value, 0)), components, unpriced }
+}
+
+/** Prices the exchange goods in a build. The total is a lower bound. */
+export async function valueBuild(
+	build: BuildParts,
+	leagueName: string | undefined,
+	currency: Currency,
+	quotes?: Quotes
+) {
+	const league = quotes && leagueName ? leagueName : await resolveLeague(leagueName)
+	const prices = await priceTable(league, currency, build.items, quotes)
+	const { observed_at, stale } = prices
+	return { league, currency, source, observed_at, stale, listings, ...appraise(build, prices) }
+}
+
+/** Compares two builds' stats against the cost of moving from one to the other. */
+export async function compareUpgrade(
+	baseline: BuildParts & Pick<NormalizedBuild, 'stats'>,
+	candidate: BuildParts & Pick<NormalizedBuild, 'stats'>,
+	leagueName: string | undefined,
+	currency: Currency,
+	cost?: number,
+	quotes?: Quotes
+) {
+	const league = quotes && leagueName ? leagueName : await resolveLeague(leagueName)
+	const prices = await priceTable(league, currency, [...baseline.items, ...candidate.items], quotes)
+	const { observed_at, stale } = prices
+	const before = appraise(baseline, prices)
+	const after = appraise(candidate, prices)
+	const spend = cost ?? round(after.total - before.total)
+	const previous = new Map(baseline.items.map(item => [item.slot, item]))
+	const next = new Map(candidate.items.map(item => [item.slot, item]))
+	const changed_items = [...new Set([...previous.keys(), ...next.keys()])]
+		.filter(slot => previous.get(slot)?.text !== next.get(slot)?.text)
+		.map(slot => ({ slot, from: previous.get(slot)?.name ?? null, to: next.get(slot)?.name ?? null }))
+	const stats = Object.entries(candidate.stats).flatMap(([stat, value]) => {
+		const base = baseline.stats[stat]
+		if (!(Number.isFinite(base) && Number.isFinite(value)) || base === value) return []
+		const delta = value - base
+		return [
+			{
+				stat,
+				baseline: base,
+				candidate: value,
+				delta: round(delta),
+				change_percent: base ? round((delta / Math.abs(base)) * 100) : null,
+				per_currency: spend > 0 ? round(delta / spend) : null
+			}
+		]
+	})
+	stats.sort((a, b) => Math.abs(b.change_percent ?? 0) - Math.abs(a.change_percent ?? 0))
+	const changedSlots = new Set(changed_items.map(change => change.slot))
+	return {
+		league,
+		currency,
+		source,
+		observed_at,
+		stale,
+		listings,
+		cost: { value: spend, estimated: cost === undefined },
+		changed_items,
+		stats,
+		stats_source: 'Stats saved in each build. Recalculate both builds first for fresh values.',
+		unpriced: after.unpriced.filter(item => changedSlots.has(item.slot))
+	}
+}

@@ -1,0 +1,1974 @@
+{
+	"snapshot": {
+		"revision": "fixture-2026-12-13",
+		"game": "fixture",
+		"tree": "fixture-tree-1",
+		"retrievedAt": "2026-12-13T00:00:00Z",
+		"checksum": "6acae0ff94d3425033dde0e950b714fa5cae9cc5a0b035a902829c7a4090a9a5",
+		"counts": {
+			"spell": 6,
+			"support": 10,
+			"keystone": 2,
+			"notable": 6,
+			"node": 12,
+			"unique": 5,
+			"base": 9,
+			"mod": 25,
+			"effect": 14
+		},
+		"coverage": {
+			"spell": "partial",
+			"support": "partial",
+			"keystone": "partial",
+			"notable": "partial",
+			"node": "partial",
+			"unique": "partial",
+			"base": "partial",
+			"mod": "partial",
+			"effect": "partial"
+		},
+		"sources": [
+			{
+				"id": "vaalglass-fixtures",
+				"name": "Vaalglass original fixtures",
+				"url": "https://github.com/hyldmo/vaalglass/tree/main/catalog/fixtures/source",
+				"revision": "1",
+				"retrievedAt": "2026-12-13T00:00:00Z",
+				"rights": "original",
+				"attribution": "Written for Vaalglass under the MIT license. Names and values are illustrative and are not game data.",
+				"permittedUses": ["hosted-processing", "public-display", "redistribution"],
+				"checksums": {
+					"gems.json": "c64f25b773d8328c7a17d01b0a08ec65980a726d7a23a20738ee68ec8f22936d",
+					"tree.json": "363c9e3f244512257798c515c02f04f42c1f8f33b19c0da3003811592ba28b88",
+					"mods.json": "62af2ec9630827cfa2bf021491379160689a4fb1be75e17c3ce8e6572a289228",
+					"base_items.json": "3ec57e23747c551ec1904c38a995e7375fd68e585f58dc6b6b27d29a3c9ee2dc",
+					"uniques.json": "c4a180d2c07019bd50b8adb6c808f1f9a1363ec2dd930fd99475841179646416",
+					"effects.json": "120283fa6eb5e1873ac37c9e06fdbb038be25bfc11569a28f59f58cf33a40b8a",
+					"stat_translations.json": "bc7d9bc8112faa7b587780400819947372da6dc6b23388f75f35fd3e4759cfc0"
+				}
+			}
+		],
+		"overrides": [],
+		"gaps": ["unique unique/emberwake: no stat ID for \"Your Ignites spread to nearby enemies when they die\""]
+	},
+	"entries": [
+		{
+			"id": "Metadata/Items/Gems/SkillGemBoneWard",
+			"kind": "spell",
+			"name": "Bone Ward",
+			"text": "Surrounds you with orbiting bone plates that grant Armour while the buff is active.",
+			"tags": ["spell", "buff", "persistent", "physical"],
+			"stats": ["base_armour"],
+			"fields": {
+				"spirit": 30,
+				"levels": [
+					{
+						"level": 1,
+						"spirit": 30,
+						"armour": 40,
+						"requirement": 6
+					},
+					{
+						"level": 10,
+						"spirit": 30,
+						"armour": 160,
+						"requirement": 40
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/spirit", "effect/armour"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SkillGemCinderField",
+			"kind": "spell",
+			"name": "Cinder Field",
+			"text": "Scatters smouldering cinders that burn enemies standing on them. The field never Hits.",
+			"tags": ["spell", "area", "fire", "duration", "damage_over_time"],
+			"stats": ["base_fire_damage_to_deal_per_minute", "base_skill_effect_duration"],
+			"fields": {
+				"castTime": 0.7,
+				"levels": [
+					{
+						"level": 1,
+						"cost": 8,
+						"dps": 6,
+						"requirement": 4
+					},
+					{
+						"level": 5,
+						"cost": 12,
+						"dps": 15,
+						"requirement": 17
+					},
+					{
+						"level": 10,
+						"cost": 18,
+						"dps": 37,
+						"requirement": 39
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/damage-over-time"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SkillGemEmberBolt",
+			"kind": "spell",
+			"name": "Ember Bolt",
+			"text": "Launches a slow bolt of fire that bursts on impact and can Ignite what it hits.",
+			"tags": ["spell", "projectile", "fire", "hit"],
+			"stats": ["spell_minimum_base_fire_damage", "spell_maximum_base_fire_damage", "chance_to_ignite_%"],
+			"fields": {
+				"castTime": 0.8,
+				"levels": [
+					{
+						"level": 1,
+						"cost": 6,
+						"damage": [4, 8],
+						"requirement": 1
+					},
+					{
+						"level": 5,
+						"cost": 9,
+						"damage": [11, 19],
+						"requirement": 14
+					},
+					{
+						"level": 10,
+						"cost": 14,
+						"damage": [28, 46],
+						"requirement": 36
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/ignite"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SkillGemFrostLance",
+			"kind": "spell",
+			"name": "Frost Lance",
+			"text": "Throws a lance of ice that pierces one enemy and Chills everything it passes through.",
+			"tags": ["spell", "projectile", "cold", "hit"],
+			"stats": ["spell_minimum_base_cold_damage", "spell_maximum_base_cold_damage"],
+			"fields": {
+				"castTime": 0.9,
+				"levels": [
+					{
+						"level": 1,
+						"cost": 7,
+						"damage": [5, 7],
+						"requirement": 1
+					},
+					{
+						"level": 5,
+						"cost": 10,
+						"damage": [13, 18],
+						"requirement": 14
+					},
+					{
+						"level": 10,
+						"cost": 15,
+						"damage": [31, 42],
+						"requirement": 36
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/chill", "effect/freeze"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SkillGemRaiseThrall",
+			"kind": "spell",
+			"name": "Raise Thrall",
+			"text": "Binds a shambling thrall that follows you and attacks nearby enemies.",
+			"tags": ["spell", "minion", "persistent"],
+			"stats": ["number_of_thralls_allowed"],
+			"fields": {
+				"spirit": 25,
+				"levels": [
+					{
+						"level": 1,
+						"spirit": 25,
+						"minions": 1,
+						"requirement": 2
+					},
+					{
+						"level": 10,
+						"spirit": 25,
+						"minions": 2,
+						"requirement": 38
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/spirit", "effect/minion"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SkillGemStaticOrb",
+			"kind": "spell",
+			"name": "Static Orb",
+			"text": "Places a crackling orb that strikes nearby enemies at intervals and can Shock them.",
+			"tags": ["spell", "area", "lightning", "duration", "hit"],
+			"stats": [
+				"spell_minimum_base_lightning_damage",
+				"spell_maximum_base_lightning_damage",
+				"base_skill_effect_duration"
+			],
+			"fields": {
+				"castTime": 1,
+				"levels": [
+					{
+						"level": 1,
+						"cost": 9,
+						"damage": [1, 12],
+						"requirement": 3
+					},
+					{
+						"level": 5,
+						"cost": 13,
+						"damage": [2, 30],
+						"requirement": 16
+					},
+					{
+						"level": 10,
+						"cost": 19,
+						"damage": [5, 70],
+						"requirement": 38
+					}
+				],
+				"requires": [],
+				"excludes": [],
+				"family": null,
+				"effects": ["effect/shock"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemAshenHeritage",
+			"kind": "support",
+			"name": "Ashen Heritage",
+			"text": "Lineage support for fire skills. Supported skills Ignite more often.",
+			"tags": ["support", "fire", "lineage"],
+			"stats": ["chance_to_ignite_%"],
+			"fields": {
+				"lineage": true,
+				"multiplier": 130,
+				"requires": ["fire", "hit"],
+				"excludes": [],
+				"family": "fire-amplifier",
+				"effects": ["effect/ignite"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemBrutalHand",
+			"kind": "support",
+			"name": "Brutal Hand",
+			"text": "Supports minion skills. Supported minions deal more damage.",
+			"tags": ["support", "minion"],
+			"stats": ["support_minion_damage_+%_final"],
+			"fields": {
+				"multiplier": 120,
+				"requires": ["minion"],
+				"excludes": [],
+				"family": "minion-damage",
+				"effects": ["effect/minion"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemDeepChill",
+			"kind": "support",
+			"name": "Deep Chill",
+			"text": "Supports cold skills. Chills from supported skills are stronger.",
+			"tags": ["support", "cold"],
+			"stats": ["chill_effect_+%"],
+			"fields": {
+				"multiplier": 115,
+				"requires": ["cold"],
+				"excludes": [],
+				"family": "cold-amplifier",
+				"effects": ["effect/chill"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemForkingPath",
+			"kind": "support",
+			"name": "Forking Path",
+			"text": "Supports projectile skills. Supported projectiles split into two after their first Hit.",
+			"tags": ["support", "projectile"],
+			"stats": ["projectiles_fork"],
+			"fields": {
+				"multiplier": 120,
+				"requires": ["projectile"],
+				"excludes": [],
+				"family": "projectile-split",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemKindling",
+			"kind": "support",
+			"name": "Kindling",
+			"text": "Supports skills that Hit with fire. Supported skills have a higher chance to Ignite.",
+			"tags": ["support", "fire"],
+			"stats": ["chance_to_ignite_%"],
+			"fields": {
+				"multiplier": 110,
+				"requires": ["fire", "hit"],
+				"excludes": [],
+				"family": "ignite-chance",
+				"effects": ["effect/ignite"]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemLingeringEcho",
+			"kind": "support",
+			"name": "Lingering Echo",
+			"text": "Supports skills with a duration. Supported skills last longer.",
+			"tags": ["support", "duration"],
+			"stats": ["skill_effect_duration_+%"],
+			"fields": {
+				"multiplier": 115,
+				"requires": ["duration"],
+				"excludes": [],
+				"family": "duration",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemOverheat",
+			"kind": "support",
+			"name": "Overheat",
+			"text": "Supports fire skills. Supported skills deal more Fire Damage but cost more to use.",
+			"tags": ["support", "fire"],
+			"stats": ["support_overheat_fire_damage_+%_final"],
+			"fields": {
+				"multiplier": 140,
+				"requires": ["fire"],
+				"excludes": [],
+				"family": "fire-amplifier",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemSwiftCasting",
+			"kind": "support",
+			"name": "Swift Casting",
+			"text": "Supports spells you cast directly. Supported spells are cast faster. Cannot support persistent buffs or minions.",
+			"tags": ["support", "spell"],
+			"stats": ["cast_speed_+%"],
+			"fields": {
+				"multiplier": 125,
+				"requires": ["spell"],
+				"excludes": ["persistent", "minion"],
+				"family": "cast-speed",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemVolatileFuel",
+			"kind": "support",
+			"name": "Volatile Fuel",
+			"text": "Supports fire skills. Supported skills deal more Fire Damage.",
+			"tags": ["support", "fire"],
+			"stats": ["support_volatile_fuel_fire_damage_+%_final"],
+			"fields": {
+				"multiplier": 120,
+				"requires": ["fire"],
+				"excludes": [],
+				"family": "fire-amplifier",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Gems/SupportGemWideReach",
+			"kind": "support",
+			"name": "Wide Reach",
+			"text": "Supports area skills. Supported skills affect a larger area.",
+			"tags": ["support", "area"],
+			"stats": ["base_skill_area_of_effect_+%"],
+			"fields": {
+				"multiplier": 120,
+				"requires": ["area"],
+				"excludes": [],
+				"family": "area",
+				"effects": []
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "110",
+			"kind": "keystone",
+			"name": "Ember Covenant",
+			"text": "Your Hits cannot Ignite\n30% more Fire Damage with Hits",
+			"tags": ["keystone"],
+			"stats": ["cannot_ignite", "keystone_ember_covenant_fire_hit_damage_+%_final"],
+			"fields": {
+				"x": 900,
+				"y": 350,
+				"neighbors": ["109"],
+				"type": "keystone",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "ember_covenant"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "204",
+			"kind": "keystone",
+			"name": "Iron Patience",
+			"text": "Cannot Evade Enemy Attacks\n50% increased Stun Threshold",
+			"tags": ["keystone"],
+			"stats": ["cannot_evade_attacks", "stun_threshold_+%"],
+			"fields": {
+				"x": 1800,
+				"y": -300,
+				"neighbors": ["202"],
+				"type": "keystone",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "iron_patience"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "103",
+			"kind": "notable",
+			"name": "Kindled Mind",
+			"text": "20% increased Fire Damage\n10% chance to Ignite",
+			"tags": ["notable"],
+			"stats": ["fire_damage_+%", "chance_to_ignite_%"],
+			"fields": {
+				"x": 600,
+				"y": -300,
+				"neighbors": ["102"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "kindled_mind"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "105",
+			"kind": "notable",
+			"name": "Quiet Reservoir",
+			"text": "15% increased maximum Energy Shield\n+20 to maximum Mana",
+			"tags": ["notable"],
+			"stats": ["maximum_energy_shield_+%", "base_maximum_mana"],
+			"fields": {
+				"x": 600,
+				"y": 300,
+				"neighbors": ["104"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "quiet_reservoir"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "108",
+			"kind": "notable",
+			"name": "Rime Lattice",
+			"text": "20% increased Cold Damage\n+10% to Cold Resistance",
+			"tags": ["notable"],
+			"stats": ["cold_damage_+%", "base_cold_damage_resistance_%"],
+			"fields": {
+				"x": 1050,
+				"y": -250,
+				"neighbors": ["107"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "rime_lattice"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "151",
+			"kind": "notable",
+			"name": "Pyre Oath",
+			"text": "Ignites you inflict deal Damage 25% faster",
+			"tags": ["notable", "ascendancy"],
+			"stats": ["faster_burn_%"],
+			"fields": {
+				"x": -529,
+				"y": -559,
+				"neighbors": ["150"],
+				"type": "notable",
+				"class": "Witch",
+				"ascendancy": "Ashbinder",
+				"gameId": "pyre_oath"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "203",
+			"kind": "notable",
+			"name": "Bulwark Doctrine",
+			"text": "+40 to Armour\n10% increased Stun Threshold",
+			"tags": ["notable"],
+			"stats": ["base_armour", "stun_threshold_+%"],
+			"fields": {
+				"x": 1500,
+				"y": -600,
+				"neighbors": ["202"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "bulwark_doctrine"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "206",
+			"kind": "notable",
+			"name": "Battle Rhythm",
+			"text": "8% increased Attack Speed\n5% increased Movement Speed",
+			"tags": ["notable"],
+			"stats": ["attack_speed_+%", "movement_speed_+%"],
+			"fields": {
+				"x": 1800,
+				"y": 282,
+				"neighbors": ["205"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "battle_rhythm"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "100",
+			"kind": "node",
+			"name": "Witch",
+			"text": "",
+			"tags": ["start"],
+			"stats": [],
+			"fields": {
+				"x": 0,
+				"y": 0,
+				"neighbors": ["101", "104"],
+				"type": "start",
+				"class": "Witch",
+				"ascendancy": null
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "101",
+			"kind": "node",
+			"name": "Spell Damage",
+			"text": "8% increased Spell Damage",
+			"tags": ["small"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"x": 300,
+				"y": -82,
+				"neighbors": ["100", "102"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "spell_damage_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "102",
+			"kind": "node",
+			"name": "Fire Damage",
+			"text": "10% increased Fire Damage",
+			"tags": ["small"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"x": 600,
+				"y": 0,
+				"neighbors": ["101", "103", "106"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "fire_damage_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "104",
+			"kind": "node",
+			"name": "Energy Shield",
+			"text": "+12 to maximum Energy Shield",
+			"tags": ["small"],
+			"stats": ["base_maximum_energy_shield"],
+			"fields": {
+				"x": 300,
+				"y": 82,
+				"neighbors": ["100", "105"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "energy_shield_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "106",
+			"kind": "node",
+			"name": "Jewel Socket",
+			"text": "",
+			"tags": ["socket"],
+			"stats": [],
+			"fields": {
+				"x": 900,
+				"y": 0,
+				"neighbors": ["102", "107", "109"],
+				"type": "socket",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "jewel_socket_1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "107",
+			"kind": "node",
+			"name": "Cold Damage",
+			"text": "10% increased Cold Damage",
+			"tags": ["small"],
+			"stats": ["cold_damage_+%"],
+			"fields": {
+				"x": 971,
+				"y": -41,
+				"neighbors": ["106", "108"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "cold_damage_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "109",
+			"kind": "node",
+			"name": "Life",
+			"text": "+10 to maximum Life",
+			"tags": ["small"],
+			"stats": ["base_maximum_life"],
+			"fields": {
+				"x": 829,
+				"y": 41,
+				"neighbors": ["106", "110", "201"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "life_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "150",
+			"kind": "node",
+			"name": "Ashbinder",
+			"text": "",
+			"tags": ["ascendancy-start", "ascendancy"],
+			"stats": [],
+			"fields": {
+				"x": -600,
+				"y": -600,
+				"neighbors": ["151"],
+				"type": "ascendancy-start",
+				"class": "Witch",
+				"ascendancy": "Ashbinder"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "200",
+			"kind": "node",
+			"name": "Warrior",
+			"text": "",
+			"tags": ["start"],
+			"stats": [],
+			"fields": {
+				"x": 1500,
+				"y": 0,
+				"neighbors": ["201", "202", "205"],
+				"type": "start",
+				"class": "Warrior",
+				"ascendancy": null
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "201",
+			"kind": "node",
+			"name": "Life",
+			"text": "5% increased maximum Life",
+			"tags": ["small"],
+			"stats": ["maximum_life_+%"],
+			"fields": {
+				"x": 1200,
+				"y": 0,
+				"neighbors": ["109", "200"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "life_small2"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "202",
+			"kind": "node",
+			"name": "Armour",
+			"text": "+15 to Armour",
+			"tags": ["small"],
+			"stats": ["base_armour"],
+			"fields": {
+				"x": 1500,
+				"y": -300,
+				"neighbors": ["200", "203", "204"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "armour_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "205",
+			"kind": "node",
+			"name": "Attack Speed",
+			"text": "4% increased Attack Speed",
+			"tags": ["small"],
+			"stats": ["attack_speed_+%"],
+			"fields": {
+				"x": 1800,
+				"y": 118,
+				"neighbors": ["200", "206"],
+				"type": "small",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "attack_speed_small1"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "unique/cinder-loop",
+			"kind": "unique",
+			"name": "Cinder Loop",
+			"text": "Adds 3 to 7 Fire Damage to Attacks\n+15% to Fire Resistance",
+			"tags": ["unique", "ring"],
+			"stats": [
+				"attack_minimum_added_fire_damage",
+				"attack_maximum_added_fire_damage",
+				"base_fire_damage_resistance_%"
+			],
+			"fields": {
+				"base": "Metadata/Items/Rings/FixtureRing1",
+				"slot": "ring",
+				"mods": ["Adds 3 to 7 Fire Damage to Attacks", "+15% to Fire Resistance"],
+				"grants": [],
+				"variants": [],
+				"flavour": "Still warm."
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "unique/emberwake",
+			"kind": "unique",
+			"name": "Emberwake",
+			"text": "(25-30)% increased Fire Damage\n15% chance to Ignite\nYour Ignites spread to nearby enemies when they die",
+			"tags": ["unique", "weapon"],
+			"stats": ["fire_damage_+%", "chance_to_ignite_%"],
+			"fields": {
+				"base": "Metadata/Items/Weapons/OneHandWeapons/Wands/FixtureWand1",
+				"slot": "weapon",
+				"mods": [
+					"(25-30)% increased Fire Damage",
+					"15% chance to Ignite",
+					"Your Ignites spread to nearby enemies when they die"
+				],
+				"grants": ["Metadata/Items/Gems/SkillGemEmberBolt"],
+				"variants": ["Original fixture variant"],
+				"flavour": "A wand carved from a tree that burned for a year and did not fall."
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "unique/hollow-vigil",
+			"kind": "unique",
+			"name": "Hollow Vigil",
+			"text": "+(30-40) to maximum Energy Shield\n+20% to Cold Resistance\n10% increased Stun Threshold",
+			"tags": ["unique", "body"],
+			"stats": ["base_maximum_energy_shield", "base_cold_damage_resistance_%", "stun_threshold_+%"],
+			"fields": {
+				"base": "Metadata/Items/Armours/BodyArmours/FixtureRobe1",
+				"slot": "body",
+				"mods": [
+					"+(30-40) to maximum Energy Shield",
+					"+20% to Cold Resistance",
+					"10% increased Stun Threshold"
+				],
+				"grants": [],
+				"variants": [],
+				"flavour": "Worn by those who keep watch over empty rooms."
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "unique/practice-jewel",
+			"kind": "unique",
+			"name": "Winter Memory (example)",
+			"text": "",
+			"tags": ["unique", "jewel"],
+			"stats": [],
+			"fields": {
+				"base": "Metadata/Items/Jewels/FixtureJewel",
+				"slot": "jewel",
+				"mods": [],
+				"grants": [],
+				"variants": [],
+				"flavour": null,
+				"radius": 320,
+				"radiusSource": "Illustrative geometry",
+				"tributes": ["Snow", "Rain"],
+				"seedMin": 1,
+				"seedMax": 9999
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "unique/wayfarers-stride",
+			"kind": "unique",
+			"name": "Wayfarer's Stride",
+			"text": "20% increased Movement Speed\n+25 to maximum Life",
+			"tags": ["unique", "boots"],
+			"stats": ["movement_speed_+%", "base_maximum_life"],
+			"fields": {
+				"base": "Metadata/Items/Armours/Boots/FixtureBoots1",
+				"slot": "boots",
+				"mods": ["20% increased Movement Speed", "+25 to maximum Life"],
+				"grants": [],
+				"variants": [],
+				"flavour": "Every road ends somewhere."
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Amulets/FixtureAmulet1",
+			"kind": "base",
+			"name": "Braided Cord",
+			"text": "Amulet",
+			"tags": ["amulet", "jewellery", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Amulet",
+				"slot": "amulet",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Armours/BodyArmours/FixturePlate1",
+			"kind": "base",
+			"name": "Riveted Plate",
+			"text": "Body Armour",
+			"tags": ["body_armour", "armour", "str_armour", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Body Armour",
+				"slot": "body",
+				"level": 3,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 3,
+					"strength": 14
+				},
+				"properties": {
+					"armour": 45
+				}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Armours/BodyArmours/FixtureRobe1",
+			"kind": "base",
+			"name": "Linen Robe",
+			"text": "Body Armour",
+			"tags": ["body_armour", "armour", "int_armour", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Body Armour",
+				"slot": "body",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {
+					"energy_shield": 28
+				}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Armours/Boots/FixtureBoots1",
+			"kind": "base",
+			"name": "Felt Boots",
+			"text": "Boots",
+			"tags": ["boots", "armour", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Boots",
+				"slot": "boots",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {
+					"evasion": 9
+				}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Armours/Gloves/FixtureWraps1",
+			"kind": "base",
+			"name": "Hide Wraps",
+			"text": "Gloves",
+			"tags": ["gloves", "armour", "dex_armour", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Gloves",
+				"slot": "gloves",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {
+					"evasion": 12
+				}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Jewels/FixtureJewel",
+			"kind": "base",
+			"name": "Practice Jewel",
+			"text": "Jewel",
+			"tags": ["jewel"],
+			"stats": [],
+			"fields": {
+				"class": "Jewel",
+				"slot": "jewel",
+				"level": 1,
+				"prefixes": 2,
+				"suffixes": 2,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Rings/FixtureRing1",
+			"kind": "base",
+			"name": "Copper Band",
+			"text": "Ring",
+			"tags": ["ring", "jewellery", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Ring",
+				"slot": "ring",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 1
+				},
+				"properties": {}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Weapons/OneHandWeapons/Wands/FixtureWand1",
+			"kind": "base",
+			"name": "Ashwood Wand",
+			"text": "Wand\n(8-12)% increased Spell Damage",
+			"tags": ["wand", "one_hand_weapon", "weapon", "default"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"class": "Wand",
+				"slot": "weapon",
+				"level": 1,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": ["WandImplicitSpellDamage"],
+				"requirements": {
+					"level": 1,
+					"intelligence": 10
+				},
+				"properties": {}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "Metadata/Items/Weapons/TwoHandWeapons/Staves/FixtureStaff1",
+			"kind": "base",
+			"name": "Gnarled Staff",
+			"text": "Staff",
+			"tags": ["staff", "two_hand_weapon", "weapon", "default"],
+			"stats": [],
+			"fields": {
+				"class": "Staff",
+				"slot": "weapon",
+				"level": 5,
+				"prefixes": 3,
+				"suffixes": 3,
+				"implicits": [],
+				"requirements": {
+					"level": 5,
+					"intelligence": 18
+				},
+				"properties": {}
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "AddedFireDamageAttacks1",
+			"kind": "mod",
+			"name": "Heated",
+			"text": "Adds (1-2) to (3-4) Fire Damage to Attacks",
+			"tags": ["prefix", "item"],
+			"stats": ["attack_minimum_added_fire_damage", "attack_maximum_added_fire_damage"],
+			"fields": {
+				"group": "AddedFireDamage",
+				"level": 1,
+				"weights": {
+					"ring": 800,
+					"gloves": 600,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "attack_minimum_added_fire_damage",
+						"min": 1,
+						"max": 2
+					},
+					{
+						"id": "attack_maximum_added_fire_damage",
+						"min": 3,
+						"max": 4
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "AddedFireDamageAttacks2",
+			"kind": "mod",
+			"name": "Smoking",
+			"text": "Adds (4-6) to (7-10) Fire Damage to Attacks",
+			"tags": ["prefix", "item"],
+			"stats": ["attack_minimum_added_fire_damage", "attack_maximum_added_fire_damage"],
+			"fields": {
+				"group": "AddedFireDamage",
+				"level": 22,
+				"weights": {
+					"ring": 800,
+					"gloves": 600,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "attack_minimum_added_fire_damage",
+						"min": 4,
+						"max": 6
+					},
+					{
+						"id": "attack_maximum_added_fire_damage",
+						"min": 7,
+						"max": 10
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "AttackSpeed1",
+			"kind": "mod",
+			"name": "of Rhythm",
+			"text": "(5-7)% increased Attack Speed",
+			"tags": ["suffix", "item"],
+			"stats": ["attack_speed_+%"],
+			"fields": {
+				"group": "AttackSpeed",
+				"level": 1,
+				"weights": {
+					"gloves": 800,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "attack_speed_+%",
+						"min": 5,
+						"max": 7
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "CastSpeed1",
+			"kind": "mod",
+			"name": "of Murmurs",
+			"text": "(5-8)% increased Cast Speed",
+			"tags": ["suffix", "item"],
+			"stats": ["cast_speed_+%"],
+			"fields": {
+				"group": "CastSpeed",
+				"level": 1,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"amulet": 400,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "cast_speed_+%",
+						"min": 5,
+						"max": 8
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "CastSpeed2",
+			"kind": "mod",
+			"name": "of Incantation",
+			"text": "(9-13)% increased Cast Speed",
+			"tags": ["suffix", "item"],
+			"stats": ["cast_speed_+%"],
+			"fields": {
+				"group": "CastSpeed",
+				"level": 30,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "cast_speed_+%",
+						"min": 9,
+						"max": 13
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "ColdDamagePercent1",
+			"kind": "mod",
+			"name": "Frosted",
+			"text": "(10-14)% increased Cold Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["cold_damage_+%"],
+			"fields": {
+				"group": "ColdDamagePercent",
+				"level": 1,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "cold_damage_+%",
+						"min": 10,
+						"max": 14
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "ColdDamagePercent2",
+			"kind": "mod",
+			"name": "Frigid",
+			"text": "(15-19)% increased Cold Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["cold_damage_+%"],
+			"fields": {
+				"group": "ColdDamagePercent",
+				"level": 25,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "cold_damage_+%",
+						"min": 15,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "ColdResist1",
+			"kind": "mod",
+			"name": "of the Thaw",
+			"text": "+(6-10)% to Cold Resistance",
+			"tags": ["suffix", "item"],
+			"stats": ["base_cold_damage_resistance_%"],
+			"fields": {
+				"group": "ColdResistance",
+				"level": 1,
+				"weights": {
+					"armour": 1000,
+					"jewellery": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_cold_damage_resistance_%",
+						"min": 6,
+						"max": 10
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "ColdResist2",
+			"kind": "mod",
+			"name": "of the Floe",
+			"text": "+(11-18)% to Cold Resistance",
+			"tags": ["suffix", "item"],
+			"stats": ["base_cold_damage_resistance_%"],
+			"fields": {
+				"group": "ColdResistance",
+				"level": 24,
+				"weights": {
+					"armour": 1000,
+					"jewellery": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_cold_damage_resistance_%",
+						"min": 11,
+						"max": 18
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "CriticalChance1",
+			"kind": "mod",
+			"name": "of Needles",
+			"text": "(10-19)% increased Critical Hit Chance",
+			"tags": ["suffix", "item"],
+			"stats": ["critical_strike_chance_+%"],
+			"fields": {
+				"group": "CriticalChance",
+				"level": 1,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "critical_strike_chance_+%",
+						"min": 10,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireDamagePercent1",
+			"kind": "mod",
+			"name": "Smouldering",
+			"text": "(10-14)% increased Fire Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"group": "FireDamagePercent",
+				"level": 1,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"amulet": 500,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "fire_damage_+%",
+						"min": 10,
+						"max": 14
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireDamagePercent2",
+			"kind": "mod",
+			"name": "Scorching",
+			"text": "(15-19)% increased Fire Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"group": "FireDamagePercent",
+				"level": 20,
+				"weights": {
+					"wand": 1000,
+					"staff": 1000,
+					"amulet": 500,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "fire_damage_+%",
+						"min": 15,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireDamagePercent3",
+			"kind": "mod",
+			"name": "Blazing",
+			"text": "(20-24)% increased Fire Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"group": "FireDamagePercent",
+				"level": 45,
+				"weights": {
+					"wand": 800,
+					"staff": 800,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "fire_damage_+%",
+						"min": 20,
+						"max": 24
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireResist1",
+			"kind": "mod",
+			"name": "of the Hearth",
+			"text": "+(6-10)% to Fire Resistance",
+			"tags": ["suffix", "item"],
+			"stats": ["base_fire_damage_resistance_%"],
+			"fields": {
+				"group": "FireResistance",
+				"level": 1,
+				"weights": {
+					"armour": 1000,
+					"jewellery": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_fire_damage_resistance_%",
+						"min": 6,
+						"max": 10
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireResist2",
+			"kind": "mod",
+			"name": "of the Kiln",
+			"text": "+(11-18)% to Fire Resistance",
+			"tags": ["suffix", "item"],
+			"stats": ["base_fire_damage_resistance_%"],
+			"fields": {
+				"group": "FireResistance",
+				"level": 20,
+				"weights": {
+					"armour": 1000,
+					"jewellery": 1000,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_fire_damage_resistance_%",
+						"min": 11,
+						"max": 18
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "FireResist3",
+			"kind": "mod",
+			"name": "of the Furnace",
+			"text": "+(19-26)% to Fire Resistance",
+			"tags": ["suffix", "item"],
+			"stats": ["base_fire_damage_resistance_%"],
+			"fields": {
+				"group": "FireResistance",
+				"level": 40,
+				"weights": {
+					"armour": 800,
+					"jewellery": 800,
+					"default": 0
+				},
+				"generation": "suffix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_fire_damage_resistance_%",
+						"min": 19,
+						"max": 26
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "IncreasedLife1",
+			"kind": "mod",
+			"name": "Hale",
+			"text": "+(10-19) to maximum Life",
+			"tags": ["prefix", "item"],
+			"stats": ["base_maximum_life"],
+			"fields": {
+				"group": "IncreasedLife",
+				"level": 1,
+				"weights": {
+					"wand": 0,
+					"body_armour": 1000,
+					"gloves": 800,
+					"boots": 800,
+					"jewellery": 800,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_maximum_life",
+						"min": 10,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "IncreasedLife2",
+			"kind": "mod",
+			"name": "Hearty",
+			"text": "+(20-29) to maximum Life",
+			"tags": ["prefix", "item"],
+			"stats": ["base_maximum_life"],
+			"fields": {
+				"group": "IncreasedLife",
+				"level": 15,
+				"weights": {
+					"wand": 0,
+					"body_armour": 1000,
+					"gloves": 800,
+					"boots": 800,
+					"jewellery": 800,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_maximum_life",
+						"min": 20,
+						"max": 29
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "IncreasedLife3",
+			"kind": "mod",
+			"name": "Robust",
+			"text": "+(30-39) to maximum Life",
+			"tags": ["prefix", "item"],
+			"stats": ["base_maximum_life"],
+			"fields": {
+				"group": "IncreasedLife",
+				"level": 35,
+				"weights": {
+					"wand": 0,
+					"body_armour": 1000,
+					"gloves": 600,
+					"boots": 600,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_maximum_life",
+						"min": 30,
+						"max": 39
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "MovementSpeed1",
+			"kind": "mod",
+			"name": "Brisk",
+			"text": "(10-14)% increased Movement Speed",
+			"tags": ["prefix", "item"],
+			"stats": ["movement_speed_+%"],
+			"fields": {
+				"group": "MovementSpeed",
+				"level": 1,
+				"weights": {
+					"boots": 1000,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "movement_speed_+%",
+						"min": 10,
+						"max": 14
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "MovementSpeed2",
+			"kind": "mod",
+			"name": "Fleet",
+			"text": "(15-19)% increased Movement Speed",
+			"tags": ["prefix", "item"],
+			"stats": ["movement_speed_+%"],
+			"fields": {
+				"group": "MovementSpeed",
+				"level": 30,
+				"weights": {
+					"boots": 1000,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "movement_speed_+%",
+						"min": 15,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "SpellDamagePercent1",
+			"kind": "mod",
+			"name": "Apprentice's",
+			"text": "(10-19)% increased Spell Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"group": "SpellDamage",
+				"level": 1,
+				"weights": {
+					"wand": 1000,
+					"staff": 800,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_spell_damage_+%",
+						"min": 10,
+						"max": 19
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "SpellDamagePercent2",
+			"kind": "mod",
+			"name": "Adept's",
+			"text": "(20-34)% increased Spell Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"group": "SpellDamage",
+				"level": 18,
+				"weights": {
+					"wand": 1000,
+					"staff": 800,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_spell_damage_+%",
+						"min": 20,
+						"max": 34
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "SpellDamagePercent3",
+			"kind": "mod",
+			"name": "Scholar's",
+			"text": "(35-49)% increased Spell Damage",
+			"tags": ["prefix", "item"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"group": "SpellDamage",
+				"level": 40,
+				"weights": {
+					"wand": 600,
+					"staff": 600,
+					"default": 0
+				},
+				"generation": "prefix",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_spell_damage_+%",
+						"min": 35,
+						"max": 49
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "WandImplicitSpellDamage",
+			"kind": "mod",
+			"name": "WandImplicitSpellDamage",
+			"text": "(8-12)% increased Spell Damage",
+			"tags": ["implicit", "item"],
+			"stats": ["base_spell_damage_+%"],
+			"fields": {
+				"group": "SpellDamageImplicit",
+				"level": 1,
+				"weights": {},
+				"generation": "implicit",
+				"domain": "item",
+				"values": [
+					{
+						"id": "base_spell_damage_+%",
+						"min": 8,
+						"max": 12
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/armour",
+			"kind": "effect",
+			"name": "Armour",
+			"text": "Armour reduces physical damage from Hits. It reduces small Hits by a larger share than large Hits.",
+			"tags": ["defence", "physical"],
+			"stats": ["base_armour"],
+			"fields": {
+				"interpretation": "Armour alone is weak against one very large physical Hit. Combine it with life or other layers.",
+				"formula": "armour",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/chill",
+			"kind": "effect",
+			"name": "Chill",
+			"text": "Chill is a cold ailment that slows the actions of the target. Its strength depends on the cold damage of the Hit compared with the target's life.",
+			"tags": ["ailment", "cold"],
+			"stats": ["chill_effect_+%", "cold_damage_+%"],
+			"fields": {
+				"interpretation": "Chill helps control dangerous enemies even when it does not Freeze them.",
+				"formula": "chill",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/critical-hit",
+			"kind": "effect",
+			"name": "Critical Hit",
+			"text": "A Critical Hit deals extra damage. The chance to land one depends on the skill or weapon base chance and on increases to Critical Hit Chance.",
+			"tags": ["hit", "critical"],
+			"stats": ["critical_strike_chance_+%"],
+			"fields": {
+				"interpretation": "Increases to Critical Hit Chance scale the base chance, so a low base chance gains little from them.",
+				"formula": "critical-hit",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/damage-over-time",
+			"kind": "effect",
+			"name": "Damage over time",
+			"text": "Damage over time is dealt continuously rather than through Hits. Effects that need a Hit, such as Critical Hits, do not apply to it.",
+			"tags": ["damage_over_time"],
+			"stats": ["base_fire_damage_to_deal_per_minute"],
+			"fields": {
+				"interpretation": "Hit-based supports do nothing for a skill that only deals damage over time.",
+				"formula": "damage-over-time",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/energy-shield",
+			"kind": "effect",
+			"name": "Energy Shield",
+			"text": "Energy Shield is a pool that takes damage before life. It starts to recharge after a short time without taking damage.",
+			"tags": ["defence"],
+			"stats": ["base_maximum_energy_shield", "maximum_energy_shield_+%"],
+			"fields": {
+				"interpretation": "Recharge needs a break from damage, so constant small Hits can stop it.",
+				"formula": "energy-shield",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/evasion",
+			"kind": "effect",
+			"name": "Evasion",
+			"text": "Evasion rating gives a chance to avoid enemy attack Hits. It is compared with the accuracy of the attacker.",
+			"tags": ["defence"],
+			"stats": ["base_evasion_rating", "cannot_evade_attacks"],
+			"fields": {
+				"interpretation": "Evasion does not help against spells unless another effect says so.",
+				"formula": "evasion",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/freeze",
+			"kind": "effect",
+			"name": "Freeze",
+			"text": "Freeze stops the target from acting for a short time. Cold Hits build up Freeze on the target until it is Frozen.",
+			"tags": ["ailment", "cold"],
+			"stats": ["cold_damage_+%"],
+			"fields": {
+				"interpretation": "Large single Hits build Freeze faster than many small Hits.",
+				"formula": "freeze",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/ignite",
+			"kind": "effect",
+			"name": "Ignite",
+			"text": "Ignite is a fire ailment. A Hit that deals fire damage can apply it, and the target then takes fire damage over time based on the damage of that Hit.",
+			"tags": ["ailment", "fire", "damage_over_time"],
+			"stats": ["chance_to_ignite_%", "faster_burn_%", "fire_damage_+%", "cannot_ignite"],
+			"fields": {
+				"interpretation": "Larger fire Hits make stronger Ignites. Skills that never Hit, such as ground effects, cannot Ignite by themselves.",
+				"formula": "ignite",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/minion",
+			"kind": "effect",
+			"name": "Minions",
+			"text": "Minions are allied creatures that act on their own. Your own damage modifiers do not apply to them unless a modifier says that it affects minions.",
+			"tags": ["minion"],
+			"stats": ["number_of_thralls_allowed", "support_minion_damage_+%_final"],
+			"fields": {
+				"interpretation": "Look for modifiers that name minions directly when you scale minion damage.",
+				"formula": "minion",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/practice-jewel",
+			"kind": "effect",
+			"name": "Winter Memory sample",
+			"text": "Example only · Cold Damage grants 2% increased movement speed.",
+			"tags": ["jewel"],
+			"stats": [],
+			"fields": {
+				"interpretation": null,
+				"formula": null,
+				"verified": true,
+				"seed": 7,
+				"socket": "106",
+				"node": "107",
+				"tribute": "Snow",
+				"jewel": "Winter Memory (example)"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/resistances",
+			"kind": "effect",
+			"name": "Resistances",
+			"text": "Each resistance reduces damage of its type. Resistances have a maximum value, and values above that maximum give no extra reduction.",
+			"tags": ["defence", "elemental"],
+			"stats": ["base_fire_damage_resistance_%", "base_cold_damage_resistance_%"],
+			"fields": {
+				"interpretation": "Reach the maximum for the elements you face before you add other defences.",
+				"formula": "resistances",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/shock",
+			"kind": "effect",
+			"name": "Shock",
+			"text": "Shock is a lightning ailment. A Shocked target takes increased damage from all sources for its duration.",
+			"tags": ["ailment", "lightning"],
+			"stats": ["lightning_damage_+%"],
+			"fields": {
+				"interpretation": "Shock helps every damage type in a party, so it has value beyond lightning builds.",
+				"formula": "shock",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/spirit",
+			"kind": "effect",
+			"name": "Spirit",
+			"text": "Spirit is reserved by persistent skills such as buffs and permanent minions. A persistent skill stays active while its Spirit is reserved.",
+			"tags": ["resource"],
+			"stats": ["base_spirit"],
+			"fields": {
+				"interpretation": "Count the Spirit cost of every persistent skill before you plan more of them.",
+				"formula": "spirit",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "effect/stun",
+			"kind": "effect",
+			"name": "Stun",
+			"text": "Stun briefly stops a target from acting. Hits build up Stun based on their damage compared with the target's Stun Threshold.",
+			"tags": ["hit"],
+			"stats": ["stun_threshold_+%"],
+			"fields": {
+				"interpretation": "A higher Stun Threshold lets you keep acting while you take large Hits.",
+				"formula": "stun",
+				"verified": false
+			},
+			"source": "vaalglass-fixtures"
+		}
+	]
+}

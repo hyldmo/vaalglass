@@ -1,0 +1,18 @@
+[
+	{
+		"kind": "skill",
+		"id": "TwisterPlayer",
+		"changes": {
+			"statSets.1.statMap.twister_hit_interval_ms": {
+				"1": {
+					"name": "SkillData",
+					"type": "LIST",
+					"value": { "key": "hitTimeOverride" },
+					"flags": 0,
+					"keywordFlags": 0
+				},
+				"div": 1000
+			}
+		}
+	}
+]

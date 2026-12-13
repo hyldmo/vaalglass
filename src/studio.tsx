@@ -6,7 +6,6 @@ import {
 	CodeXml,
 	Copy,
 	FileText,
-	Gem,
 	Layers3,
 	LogIn,
 	LogOut,
@@ -20,6 +19,7 @@ import keywords from '../workers/src/data/poe2-keywords.json'
 import starterThemes from '../workers/src/data/starter-themes.json'
 import { authClient } from './lib/auth'
 import { trpc } from './lib/trpc'
+import { Navigation } from './navigation'
 
 export function meta() {
 	return [
@@ -189,40 +189,32 @@ export default function Studio() {
 
 	return (
 		<>
-			<header className="topbar">
-				<div className="shell topbar-inner">
-					<a className="brand" href="/" aria-label="Vaalglass home">
-						<span className="brand-icon">
-							<Gem size={19} aria-hidden="true" />
-						</span>
-						Vaalglass
-					</a>
-					<div className="header-actions">
-						<button className="quiet-button" type="button" onClick={copyEndpoint}>
-							<Copy size={15} aria-hidden="true" /> MCP URL
+			<Navigation>
+				<div className="header-actions">
+					<button className="quiet-button" type="button" onClick={copyEndpoint}>
+						<Copy size={15} aria-hidden="true" /> MCP URL
+					</button>
+					{user ? (
+						<button className="outline-button" disabled={authPending} type="button" onClick={signOut}>
+							<LogOut size={15} aria-hidden="true" /> Sign out
 						</button>
-						{user ? (
-							<button className="outline-button" disabled={authPending} type="button" onClick={signOut}>
-								<LogOut size={15} aria-hidden="true" /> Sign out
-							</button>
-						) : account.data?.passwordSignInAvailable ? (
-							<button
-								className="outline-button"
-								disabled={authPending}
-								type="button"
-								aria-expanded={authMode !== null}
-								aria-controls="account-form"
-								onClick={() => {
-									setError('')
-									setAuthMode(authMode ? null : 'sign-in')
-								}}
-							>
-								<LogIn size={15} aria-hidden="true" /> Sign in
-							</button>
-						) : null}
-					</div>
+					) : account.data?.passwordSignInAvailable ? (
+						<button
+							className="outline-button"
+							disabled={authPending}
+							type="button"
+							aria-expanded={authMode !== null}
+							aria-controls="account-form"
+							onClick={() => {
+								setError('')
+								setAuthMode(authMode ? null : 'sign-in')
+							}}
+						>
+							<LogIn size={15} aria-hidden="true" /> Sign in
+						</button>
+					) : null}
 				</div>
-			</header>
+			</Navigation>
 
 			<main className="shell main">
 				<div className="intro">

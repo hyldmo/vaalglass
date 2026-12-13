@@ -1,0 +1,237 @@
+// biome-ignore-all lint/suspicious/noMisplacedAssertion: Helpers assert the results they receive.
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test, vi } from 'vitest'
+import { compareUpgrade, marketPrices, priceHistory, valueBuild } from '../src/companion/economy'
+import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
+
+const league = 'Test League'
+
+function overview(items: [id: string, name: string, divine: number][]) {
+	return {
+		core: { items: [], rates: { exalted: 100, chaos: 20 }, primary: 'divine', secondary: 'chaos' },
+		items: items.map(([id, name]) => ({ id, name, category: 'Test', detailsId: id })),
+		lines: items.map(([id, , primaryValue]) => ({
+			id,
+			primaryValue,
+			volumePrimaryValue: 5,
+			sparkline: { totalChange: 12.5, data: [null, 0, 12.5] }
+		}))
+	}
+}
+
+const responses: Record<string, unknown> = {
+	index: [
+		{ id: league, name: league },
+		{ id: 'Standard', name: 'Standard' }
+	],
+	UniqueArmours: {
+		core: { primary: 'divine', rates: { exalted: 100 } },
+		lines: [
+			{
+				detailsId: 'crown',
+				name: 'Crown of Eyes',
+				baseType: 'Hubris Circlet',
+				primaryValue: 2,
+				listingCount: 9,
+				corrupted: false,
+				variant: 'different roll'
+			}
+		]
+	},
+	Runes: overview([
+		['desert-rune', 'Desert Rune', 0.02],
+		['greater-desert-rune', 'Greater Desert Rune', 0.1]
+	]),
+	SoulCores: overview([['vitality', "Atziri's Soul Core of Vitality", 0.5]]),
+	Idols: overview([]),
+	LineageSupportGems: overview([['ahns-citadel', "Ahn's Citadel", 2]])
+}
+
+beforeEach(() => {
+	vi.stubGlobal('caches', { default: { match: async () => undefined, put: async () => undefined } })
+	vi.stubGlobal('fetch', async (input: string) => {
+		const url = new URL(input)
+		assert.equal(url.origin, 'https://poe.ninja')
+		const key = url.pathname.endsWith('/leagues') ? 'index' : (url.searchParams.get('type') ?? '')
+		return Response.json(responses[key], { headers: { 'Cache-Control': 'no-cache', ETag: 'W/"1"' } })
+	})
+})
+
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
+test('prices exchange goods by league and currency, with dated history and no listings', async () => {
+	const runes = await marketPrices(undefined, 'Runes', 'exalted')
+	assert.equal(runes.league, league)
+	assert.equal(runes.currency, 'exalted')
+	assert.equal(runes.listings.available, false)
+	assert.ok(!Number.isNaN(Date.parse(runes.observed_at)))
+	assert.deepEqual(
+		runes.prices.map(price => [price.name, price.value, price.change_7d_percent]),
+		[
+			['Greater Desert Rune', 10, 12.5],
+			['Desert Rune', 2, 12.5]
+		]
+	)
+	assert.equal((await marketPrices(league, 'Runes', 'divine')).prices[0].value, 0.1)
+
+	const history = await priceHistory(league, 'Runes', 'greater desert rune')
+	assert.equal(history.item.name, 'Greater Desert Rune')
+	assert.deepEqual(history.item.trend_7d, [null, 0, 12.5])
+	const unique = await marketPrices(league, 'UniqueArmours', 'exalted')
+	assert.equal(unique.prices[0].listing_count, 9)
+	assert.equal(unique.prices[0].variant, 'different roll')
+	await assert.rejects(marketPrices('Unknown League', 'Runes', 'exalted'), /Unknown league/)
+})
+
+test('values the exchange parts of a build and ranks an upgrade by its cost', async () => {
+	const helmet = {
+		slot: 'Helmet',
+		name: 'Crown of Eyes',
+		rarity: 'UNIQUE',
+		text: 'Rarity: UNIQUE\nCrown of Eyes\nHubris Circlet'
+	}
+	const baseline = {
+		items: [
+			helmet,
+			{
+				slot: 'Body Armour',
+				name: 'Grim Shell',
+				rarity: 'RARE',
+				text: 'Rarity: RARE\nGrim Shell\nRune: Desert Rune'
+			}
+		],
+		skills: [{ name: 'Fireball', supports: ["Ahn's Citadel", 'Fire Infusion'] }],
+		stats: { Life: 1000, FireResist: 75 }
+	}
+	const candidate = {
+		...baseline,
+		items: [
+			helmet,
+			{
+				slot: 'Body Armour',
+				name: 'Doom Shell',
+				rarity: 'RARE',
+				text: 'Rarity: RARE\nDoom Shell\nRune: Greater Desert Rune\nRune: Greater Desert Rune'
+			}
+		],
+		stats: { Life: 1200, FireResist: 75 }
+	}
+
+	const value = await valueBuild(baseline, league, 'exalted')
+	assert.equal(value.total, 202)
+	assert.deepEqual(
+		value.components.map(component => [component.slot, component.name, component.value]),
+		[
+			['Body Armour', 'Desert Rune', 2],
+			['Skill: Fireball', "Ahn's Citadel", 200]
+		]
+	)
+	assert.match(value.unpriced.find(item => item.slot === 'Helmet')?.reason ?? '', /unique/)
+	assert.equal(value.listings.available, false)
+
+	const upgrade = await compareUpgrade(baseline, candidate, league, 'exalted', 10)
+	assert.deepEqual(upgrade.cost, { value: 10, estimated: false })
+	assert.deepEqual(upgrade.changed_items, [{ slot: 'Body Armour', from: 'Grim Shell', to: 'Doom Shell' }])
+	assert.deepEqual(
+		upgrade.stats.map(stat => [stat.stat, stat.delta, stat.per_currency]),
+		[['Life', 200, 20]]
+	)
+	assert.deepEqual((await compareUpgrade(baseline, candidate, league, 'exalted')).cost, {
+		value: 18,
+		estimated: true
+	})
+})
+
+test('reads Client.txt into a snapshot without chat, addresses or other players', () => {
+	const line = (time: string, message: string) => `2026/12/13 ${time} 1000 abcd [INFO Client 42] ${message}`
+	const first = [
+		line('18:00:00', 'Connecting to lon01.login.pathofexile.com:20481'),
+		line('18:00:05', 'Connecting to instance server at 203.0.113.9:6112'),
+		line('18:00:06', 'Generating level 15 area "G1_4" with seed 12345'),
+		line('18:00:07', ': You have entered Clearfell.'),
+		line('18:01:00', ': Kalandra_Test (Witch) is now level 23'),
+		line('18:02:00', '@From SecretFriend: meet me at 198.51.100.7 private-marker'),
+		line('18:02:30', '#Shouter: Spoofer (Warrior) is now level 99'),
+		line('18:02:40', 'Shouter: Spoofer has been slain.'),
+		line('18:03:00', ': Kalandra_Test has been slain.'),
+		line('18:03:05', ': Partymate has been slain.'),
+		line('18:04:00', ': AFK mode is now ON. Autoreply "brb"')
+	].join('\r\n')
+	const state = readClientLog(first)
+	const snapshot = gameState(state)
+	assert.deepEqual(snapshot, {
+		character: { name: 'Kalandra_Test', class: 'Witch', level: 23 },
+		area: { name: 'Clearfell', level: 15, entered_at: '2026-12-13 18:00:07' },
+		deaths: 1,
+		afk: true,
+		gateway: 'lon01',
+		last_event_at: '2026-12-13 18:04:00',
+		lines_read: 11,
+		events_recognized: 7
+	})
+	const shared = JSON.stringify(snapshot)
+	for (const secret of ['SecretFriend', '198.51.100.7', '203.0.113.9', 'private-marker', 'Spoofer', 'Partymate']) {
+		assert.ok(!shared.includes(secret), secret)
+	}
+
+	const next = gameState(
+		readClientLog(
+			[line('18:05:00', ': AFK mode is now OFF.'), line('18:06:00', ': You have entered Ogham Village.')].join(
+				'\n'
+			),
+			state
+		)
+	)
+	assert.equal(next.afk, false)
+	assert.deepEqual(next.area, { name: 'Ogham Village', level: null, entered_at: '2026-12-13 18:06:00' })
+	assert.equal(next.deaths, 1)
+	assert.equal(next.lines_read, 13)
+})
+
+test('summarizes the game config without account details or raw settings', () => {
+	const summary = readGameConfig(
+		[
+			'[LOGIN]',
+			'gateway=Europe (Amsterdam)',
+			'login_email=player@example.com',
+			'[ACCOUNT]',
+			'account_name=SecretAccount',
+			'[DISPLAY]',
+			'resolution_width=2560',
+			'resolution_height=1440',
+			'vsync=true',
+			'renderer_type=Vulkan',
+			'last_server_ip=192.0.2.4',
+			'screenshot_path=C:\\Users\\Someone\\Pictures',
+			'[INPUT]',
+			'use_controller=false',
+			'[GENERAL]',
+			'language=en',
+			'[CHAT]',
+			'chat_filter=badword'
+		].join('\n')
+	)
+	assert.deepEqual(summary, {
+		gateway: 'Europe (Amsterdam)',
+		language: 'en',
+		display: { resolution_width: '2560', resolution_height: '1440', vsync: 'true', renderer_type: 'Vulkan' },
+		input: { use_controller: 'false' },
+		omitted: 5
+	})
+	const shared = JSON.stringify(summary)
+	for (const secret of ['player@example.com', 'SecretAccount', '192.0.2.4', 'Someone', 'badword']) {
+		assert.ok(!shared.includes(secret), secret)
+	}
+})
+
+test('log refresh handles partial lines and a longer replacement file without carrying old events', async () => {
+	const level = '2026/12/13 13:20:44 11 22 [Client 3] : Alice (Witch) is now level 27'
+	const partial = await readLogFile(new Blob([level]))
+	const complete = await readLogFile(new Blob([level, '\n']), partial)
+	assert.equal(gameState(complete.state).character?.level, 27)
+	const next = await readLogFile(new Blob([level.replace('Alice', 'Belinda'), '\n']), complete)
+	assert.equal(gameState(next.state).character?.name, 'Belinda')
+	assert.equal(gameState(next.state).events_recognized, 1)
+})

@@ -1,0 +1,53 @@
+{
+	"patches": [
+		{
+			"id": "vg-0001",
+			"title": "Parse thorns damage equal to a range of maximum Life",
+			"status": "active",
+			"type": "lua",
+			"file": "lua/0001-thorns-percent-of-life.patch",
+			"regenerateModCache": true,
+			"purpose": "PoB2 v0.25.0 cannot parse 'Gain Physical Thorns damage equal to 8% - 12% of maximum Life' (Cat O' Nine Tails), so the modifier is ignored. This backports the upstream ModParser fix unchanged.",
+			"affects": "Thorns damage modifiers with a minimum and maximum percent of maximum Life. Changes ModParser.lua, so ModCache is regenerated.",
+			"evidence": [
+				"https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2713",
+				"https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/1c90fe157c7d2c19a7043cd622548b8bd47c69cd"
+			],
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0"],
+				"fixedIn": "1c90fe157c7d2c19a7043cd622548b8bd47c69cd"
+			},
+			"fixture": {
+				"build": "thorns-belt.xml",
+				"expect": {
+					"supported": ["Gain Physical Thorns damage equal to 8% - 12% of maximum Life"]
+				}
+			}
+		},
+		{
+			"id": "vg-0002",
+			"title": "Derive Twister hit rate from its hit interval",
+			"status": "active",
+			"type": "data",
+			"overrides": [{ "kind": "skill", "id": "TwisterPlayer" }],
+			"purpose": "PoB2 v0.25.0 ships the twister_hit_interval_ms stat without a stat map, so Twister's hit rate follows attack speed. This backports the upstream stat map entry as a structured override.",
+			"affects": "Twister hit rate and DPS. The hit interval value itself is unchanged game data from the pinned release.",
+			"evidence": [
+				"https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2717",
+				"https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/9df80edb0a3316fef3889fa1e73923f2bdda69cd"
+			],
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0"],
+				"fixedIn": "9df80edb0a3316fef3889fa1e73923f2bdda69cd"
+			},
+			"fixture": {
+				"build": "twister-spear.xml",
+				"expect": {
+					"stats": { "HitSpeed": { "value": 1.5151515151515151, "tolerance": 1e-9 } }
+				}
+			}
+		}
+	]
+}

@@ -1,14 +1,11 @@
 {
-  "setup": "yarn install --immutable && yarn db:migrate",
-  "runs": [
-    {
-      "id": "studio",
-      "name": "Studio",
-      "command": "API_PORT=$((PORT + 1)) yarn dev",
-      "previews": [
-        { "name": "Studio", "url": "http://localhost:$PORT" },
-        { "url": "http://localhost:$PORT+1" }
-      ]
-    }
-  ]
+	"setup": "yarn install --immutable && yarn db:migrate",
+	"runs": [
+		{
+			"id": "studio",
+			"name": "Studio",
+			"command": "API_PORT=$((PORT + 1)) yarn dev",
+			"previews": [{ "name": "Studio", "url": "http://localhost:$PORT" }, { "url": "http://localhost:$PORT+1" }]
+		}
+	]
 }

@@ -3,7 +3,7 @@ import { username } from 'better-auth/plugins/username'
 import { steamOpenID } from 'better-auth-steam'
 import { z } from 'zod'
 
-export type Bindings = Pick<Env, 'DB'> &
+export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<Env, 'DB'> &
 	Partial<Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN'>>
 
 const credentials = z.object({

@@ -1,6 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from 'react-router'
+import { BuildProvider } from './lib/build'
 import { queryClient, trpc, trpcClient } from './lib/trpc'
+import { Navigation } from './navigation'
 import './styles.css'
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -27,10 +29,14 @@ export function HydrateFallback() {
 }
 
 export default function App() {
+	const { pathname } = useLocation()
 	return (
 		<trpc.Provider client={trpcClient} queryClient={queryClient}>
 			<QueryClientProvider client={queryClient}>
-				<Outlet />
+				<BuildProvider>
+					{pathname !== '/' && <Navigation key={pathname} />}
+					<Outlet />
+				</BuildProvider>
 			</QueryClientProvider>
 		</trpc.Provider>
 	)

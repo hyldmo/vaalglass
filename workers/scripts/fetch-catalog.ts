@@ -1,0 +1,248 @@
+// Materialize a private candidate from the revisions found by workers/scripts/discover.ts.
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+
+const [report, directory] = process.argv.slice(2)
+if (!(report && directory)) throw new Error('Expected <discovery.json> <new source directory>')
+const pin = z
+	.object({
+		game: z.string().regex(/^[0-9.]+$/),
+		tree: z.string().regex(/^[0-9.]+$/),
+		pob: z.string().regex(/^v[0-9.]+$/),
+		engine: z.string().regex(/^[a-f0-9]{40}$/),
+		exporter: z.string(),
+		checksum: z.string()
+	})
+	.parse(JSON.parse(await readFile(report, 'utf8')))
+const exile = `https://data.exiledata.dev/poe2/${pin.game}/`
+const repo = 'https://repoe-fork.github.io/pob-data/poe2/'
+const official = `https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/${pin.tree}/data.json`
+const checksums: Record<string, string> = {}
+async function download(url: string, expected?: string) {
+	const response = await fetch(url, { signal: AbortSignal.timeout(60000) })
+	if (!response.ok) throw new Error(`${url} returned ${response.status}`)
+	const raw = await response.text()
+	const hash = createHash('sha256').update(raw).digest('hex')
+	if (expected && hash !== expected) throw new Error(`Checksum mismatch for ${url}`)
+	checksums[url] = hash
+	return raw
+}
+const manifest = JSON.parse(await download(`${exile}manifest.json`, pin.checksum))
+if (
+	manifest.gameVersion !== pin.game ||
+	!manifest.trees.some((t: { version: string }) => t.version === pin.tree.split('.').slice(0, 2).join('_'))
+)
+	throw new Error('Tree and game export do not match.')
+async function gameFile(file: string) {
+	const metadata = manifest.files.find((entry: { path: string }) => entry.path === `${file}.json`)?.min
+	if (!metadata?.sha256) throw new Error(`Missing checksum for ${file}`)
+	return JSON.parse(await download(`${exile + file}.min.json`, metadata.sha256))
+}
+async function checkExporter() {
+	const index = await download(repo)
+	if (!index.includes(`PoE 2 ${pin.pob}<`))
+		throw new Error('PoB export changed. Run discovery and review compatibility.')
+}
+await checkExporter()
+const tree = JSON.parse(await download(official))
+const ascendants = new Map<string, string>()
+for (const cls of tree.classes) for (const asc of cls.ascendancies) ascendants.set(asc.id, asc.name)
+delete tree.nodes.root
+for (const node of Object.values<any>(tree.nodes)) {
+	node.gameId = node.id
+	node.out = node.out.filter((id: string) => id !== 'root')
+	node.in = node.in.filter((id: string) => id !== 'root')
+	node.ascendancyName = ascendants.get(node.ascendancyId) ?? node.ascendancyId
+	node.stats ??= []
+}
+const bases: Record<string, any> = Object.fromEntries(
+	Object.entries(await gameFile('base_items')).map(([id, base]) => [`base/${id}`, base])
+)
+const mods = await gameFile('mods')
+const translations = await gameFile('stat_translations/stat_descriptions')
+const missing: string[] = []
+for (const [id, base] of Object.entries<any>(bases)) {
+	if (!(base.name && ['released', 'unique_only'].includes(base.release_state))) {
+		delete bases[id]
+		continue
+	}
+	base.implicits = (base.implicits ?? []).filter((mod: string) => {
+		if (!mods[mod]) missing.push(`Missing implicit ${mod} on ${id}`)
+		return mods[mod]
+	})
+}
+for (const [id, mod] of Object.entries<any>(mods)) {
+	mod.stats ??= []
+	mod.groups ??= []
+	mod.spawn_weights ??= []
+	mod.text =
+		mod.stats.map((s: { id: string; min: number; max: number }) => `${s.id} (${s.min}–${s.max})`).join('\n') ||
+		mod.name ||
+		id
+}
+const gems = JSON.parse(await download(`${repo}Gems.json`))
+const skills: Record<string, any> = {}
+for (const group of ['act_int', 'act_str', 'act_dex', 'sup_int', 'sup_str', 'sup_dex', 'other', 'glove', 'spectre']) {
+	Object.assign(skills, JSON.parse(await download(`${repo}Skills/${group}.json`)))
+}
+const effects: Record<string, unknown> = {}
+for (const [id, gem] of Object.entries<any>(gems)) {
+	const skill = skills[gem.grantedEffectId]
+	if (!skill) {
+		missing.push(`Missing skill ${gem.grantedEffectId}`)
+		delete gems[id]
+		continue
+	}
+	const stats: string[] = [
+		...new Set<string>(
+			(skill.statSets ?? [])
+				.flatMap((set: any) => [
+					...(set.stats ?? []),
+					...(set.constantStats ?? []).map((pair: [string, number]) => pair[0])
+				])
+				.filter((s: unknown) => typeof s === 'string')
+		)
+	]
+	const effect = `effect/${gem.grantedEffectId}`
+	const tags = Object.keys(gem.tags ?? {})
+	effects[effect] = { name: skill.name ?? gem.name, tags, stats, text: skill.description ?? '', verified: true }
+	gems[id] = {
+		name: gem.name,
+		type: skill.support || gem.gemType === 'Support' ? 'support' : 'spell',
+		gameId: gem.gameId,
+		description: skill.description ?? '',
+		tags,
+		stats,
+		effects: [effect],
+		family: gem.gemFamily,
+		families: skill.gemFamily,
+		fromItem: !!skill.fromItem,
+		supportGemsOnly: !!skill.supportGemsOnly,
+		skillId: gem.grantedEffectId,
+		levels: Object.entries<any>(skill.levels ?? {}).flatMap(([i, row]) =>
+			row
+				? {
+						...row,
+						level: Number(i) + Number(Array.isArray(skill.levels)),
+						costs: row.cost,
+						cost: row.cost?.Mana ?? (typeof row.cost === 'number' ? row.cost : undefined)
+					}
+				: []
+		),
+		castTime: skill.castTime,
+		skillTypes: Object.keys(skill.skillTypes ?? {}).map(Number),
+		minionTypes: Object.keys(skill.minionSkillTypes ?? {}).map(Number),
+		requireSkillTypes: skill.requireSkillTypes ?? [],
+		excludeSkillTypes: skill.excludeSkillTypes ?? [],
+		ignoreMinionTypes: skill.ignoreMinionTypes ?? false,
+		lineage: !!skill.isLineage,
+		isTrigger: !!skill.isTrigger,
+		cannotBeSupported: !!skill.cannotBeSupported,
+		statSets: skill.statSets
+	}
+}
+const gemIds = new Map(Object.entries<any>(gems).map(([id, gem]) => [gem.name, id]))
+const uniques: Record<string, unknown> = {}
+const pinned = JSON.parse(await readFile(new URL('../../engine/upstream.json', import.meta.url), 'utf8'))
+const radiusSource = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/${pin.engine}/src/`
+const radii = await download(`${radiusSource}Modules/Data.lua`)
+const constants = await download(`${radiusSource}Data/Misc.lua`)
+const outer = Number(radii.match(/inner = 0, outer = (\d+)[^\n]*label = "Very Large"/)?.[1])
+const multiplier = Number(constants.match(/"PassiveTreeJewelDistanceMultiplier"\] = ([\d.]+)/)?.[1])
+
+const baseNames = new Set(Object.values<any>(bases).map(base => base.name))
+const uniqueIndex = await download(`${repo}Uniques/`)
+const files = Array.from(uniqueIndex.matchAll(/href="[.]\/([\w-]+[.]json)"/g), m => m[1])
+if (!files.length) throw new Error('No PoB unique files discovered')
+for (const file of files) {
+	const records = JSON.parse(await download(`${repo}Uniques/${file}`))
+	for (const raw of Object.values<string>(records)) {
+		const [name, base, ...lines] = raw.trim().split(/\r?\n/)
+		if (!baseNames.has(base)) {
+			missing.push(`Unresolved unique base for ${name}`)
+			continue
+		}
+		const key = `unique/${name}/${base}`
+		const variants = lines.filter(x => x.startsWith('Variant: ')).map(x => x.slice(9))
+		const mods = lines.filter(x => x && !/^(Variant|Implicits|League|Source|Requires|LevelReq):/.test(x))
+		const grants = mods.flatMap(line => {
+			const skill = line.match(/Grants Skill: Level \S+ (.+)$/)?.[1]
+			if (!skill) return []
+			const gem = gemIds.get(skill)
+			if (!gem) missing.push(`Unknown granted skill on ${name}: ${skill}`)
+			return gem ? [gem] : []
+		})
+		if (uniques[key]) throw new Error(`Duplicate unique ${key}`)
+		const jewel: Record<string, unknown> = {}
+		if (name === 'Undying Hate') {
+			const tributes = mods.flatMap(line => line.match(/in tribute to (.+)$/)?.[1] ?? [])
+			const bounds = mods.join(' ').match(/\((\d+)-(\d+)\) souls/)
+			if (bounds) {
+				jewel.seedMin = Number(bounds[1])
+				jewel.seedMax = Number(bounds[2])
+			}
+			if (tributes.length) jewel.tributes = tributes
+			if (pin.engine === pinned.commit && mods.includes('Radius: Very Large') && outer && multiplier) {
+				jewel.radius = outer * multiplier
+				jewel.radiusSource = radiusSource
+			} else missing.push('Review the jewel radius against this engine version.')
+		}
+		uniques[key] = { name, base, mods, variants, grants, ...jewel }
+	}
+}
+await checkExporter()
+const retrievedAt = new Date().toISOString()
+function source(id: string, name: string, url: string, revision: string, files: string[]) {
+	return {
+		id,
+		name,
+		url,
+		revision,
+		retrievedAt,
+		files,
+		rights: 'unreviewed',
+		permittedUses: [],
+		attribution: `Grinding Gear Games and ${name}`,
+		upstreamChecksums: Object.fromEntries(Object.entries(checksums).filter(([key]) => key.startsWith(url)))
+	}
+}
+const sources = [
+	source('exiledata', 'ExileData', exile, pin.game, ['base_items.json', 'mods.json', 'stat_translations.json']),
+	source('pob', 'RePoE PoB2 export', repo, `${pin.pob}@${pin.exporter}`, [
+		'gems.json',
+		'effects.json',
+		'uniques.json'
+	]),
+	source('pob-radius', 'PoB2 jewel geometry', radiusSource, pin.engine, []),
+	source('ggg', 'PoE 2 skill tree', official, pin.tree, ['tree.json'])
+]
+const revision = `${pin.game}-${pin.engine.slice(0, 10)}-${createHash('sha256').update(JSON.stringify(checksums)).digest('hex').slice(0, 10)}`
+await mkdir(directory)
+for (const [file, record] of Object.entries({
+	tree,
+	gems,
+	base_items: bases,
+	mods,
+	uniques,
+	effects,
+	stat_translations: translations,
+	manifest: {
+		engine: pin.engine,
+		game: pin.game,
+		revision,
+		tree: pin.tree,
+		sources,
+		coverage: Object.fromEntries(
+			['spell', 'support', 'base', 'mod', 'keystone', 'notable', 'node', 'unique', 'effect'].map(k => [
+				k,
+				'partial'
+			])
+		),
+		gaps: missing
+	}
+})) {
+	await writeFile(join(directory, `${file}.json`), JSON.stringify(record))
+}
+console.info({ revision, gaps: missing.length })

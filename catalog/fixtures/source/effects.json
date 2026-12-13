@@ -1,0 +1,131 @@
+{
+	"effect/ignite": {
+		"name": "Ignite",
+		"tags": ["ailment", "fire", "damage_over_time"],
+		"text": "Ignite is a fire ailment. A Hit that deals fire damage can apply it, and the target then takes fire damage over time based on the damage of that Hit.",
+		"interpretation": "Larger fire Hits make stronger Ignites. Skills that never Hit, such as ground effects, cannot Ignite by themselves.",
+		"stats": ["chance_to_ignite_%", "faster_burn_%", "fire_damage_+%", "cannot_ignite"],
+		"formula": "ignite",
+		"verified": false
+	},
+	"effect/chill": {
+		"name": "Chill",
+		"tags": ["ailment", "cold"],
+		"text": "Chill is a cold ailment that slows the actions of the target. Its strength depends on the cold damage of the Hit compared with the target's life.",
+		"interpretation": "Chill helps control dangerous enemies even when it does not Freeze them.",
+		"stats": ["chill_effect_+%", "cold_damage_+%"],
+		"formula": "chill",
+		"verified": false
+	},
+	"effect/freeze": {
+		"name": "Freeze",
+		"tags": ["ailment", "cold"],
+		"text": "Freeze stops the target from acting for a short time. Cold Hits build up Freeze on the target until it is Frozen.",
+		"interpretation": "Large single Hits build Freeze faster than many small Hits.",
+		"stats": ["cold_damage_+%"],
+		"formula": "freeze",
+		"verified": false
+	},
+	"effect/shock": {
+		"name": "Shock",
+		"tags": ["ailment", "lightning"],
+		"text": "Shock is a lightning ailment. A Shocked target takes increased damage from all sources for its duration.",
+		"interpretation": "Shock helps every damage type in a party, so it has value beyond lightning builds.",
+		"stats": ["lightning_damage_+%"],
+		"formula": "shock",
+		"verified": false
+	},
+	"effect/critical-hit": {
+		"name": "Critical Hit",
+		"tags": ["hit", "critical"],
+		"text": "A Critical Hit deals extra damage. The chance to land one depends on the skill or weapon base chance and on increases to Critical Hit Chance.",
+		"interpretation": "Increases to Critical Hit Chance scale the base chance, so a low base chance gains little from them.",
+		"stats": ["critical_strike_chance_+%"],
+		"formula": "critical-hit",
+		"verified": false
+	},
+	"effect/armour": {
+		"name": "Armour",
+		"tags": ["defence", "physical"],
+		"text": "Armour reduces physical damage from Hits. It reduces small Hits by a larger share than large Hits.",
+		"interpretation": "Armour alone is weak against one very large physical Hit. Combine it with life or other layers.",
+		"stats": ["base_armour"],
+		"formula": "armour",
+		"verified": false
+	},
+	"effect/evasion": {
+		"name": "Evasion",
+		"tags": ["defence"],
+		"text": "Evasion rating gives a chance to avoid enemy attack Hits. It is compared with the accuracy of the attacker.",
+		"interpretation": "Evasion does not help against spells unless another effect says so.",
+		"stats": ["base_evasion_rating", "cannot_evade_attacks"],
+		"formula": "evasion",
+		"verified": false
+	},
+	"effect/energy-shield": {
+		"name": "Energy Shield",
+		"tags": ["defence"],
+		"text": "Energy Shield is a pool that takes damage before life. It starts to recharge after a short time without taking damage.",
+		"interpretation": "Recharge needs a break from damage, so constant small Hits can stop it.",
+		"stats": ["base_maximum_energy_shield", "maximum_energy_shield_+%"],
+		"formula": "energy-shield",
+		"verified": false
+	},
+	"effect/spirit": {
+		"name": "Spirit",
+		"tags": ["resource"],
+		"text": "Spirit is reserved by persistent skills such as buffs and permanent minions. A persistent skill stays active while its Spirit is reserved.",
+		"interpretation": "Count the Spirit cost of every persistent skill before you plan more of them.",
+		"stats": ["base_spirit"],
+		"formula": "spirit",
+		"verified": false
+	},
+	"effect/damage-over-time": {
+		"name": "Damage over time",
+		"tags": ["damage_over_time"],
+		"text": "Damage over time is dealt continuously rather than through Hits. Effects that need a Hit, such as Critical Hits, do not apply to it.",
+		"interpretation": "Hit-based supports do nothing for a skill that only deals damage over time.",
+		"stats": ["base_fire_damage_to_deal_per_minute"],
+		"formula": "damage-over-time",
+		"verified": false
+	},
+	"effect/minion": {
+		"name": "Minions",
+		"tags": ["minion"],
+		"text": "Minions are allied creatures that act on their own. Your own damage modifiers do not apply to them unless a modifier says that it affects minions.",
+		"interpretation": "Look for modifiers that name minions directly when you scale minion damage.",
+		"stats": ["number_of_thralls_allowed", "support_minion_damage_+%_final"],
+		"formula": "minion",
+		"verified": false
+	},
+	"effect/resistances": {
+		"name": "Resistances",
+		"tags": ["defence", "elemental"],
+		"text": "Each resistance reduces damage of its type. Resistances have a maximum value, and values above that maximum give no extra reduction.",
+		"interpretation": "Reach the maximum for the elements you face before you add other defences.",
+		"stats": ["base_fire_damage_resistance_%", "base_cold_damage_resistance_%"],
+		"formula": "resistances",
+		"verified": false
+	},
+	"effect/stun": {
+		"name": "Stun",
+		"tags": ["hit"],
+		"text": "Stun briefly stops a target from acting. Hits build up Stun based on their damage compared with the target's Stun Threshold.",
+		"interpretation": "A higher Stun Threshold lets you keep acting while you take large Hits.",
+		"stats": ["stun_threshold_+%"],
+		"formula": "stun",
+		"verified": false
+	},
+	"effect/practice-jewel": {
+		"name": "Winter Memory sample",
+		"jewel": "Winter Memory (example)",
+		"seed": 7,
+		"socket": "106",
+		"node": "107",
+		"tribute": "Snow",
+		"tags": ["jewel"],
+		"text": "Example only · Cold Damage grants 2% increased movement speed.",
+		"stats": [],
+		"verified": true
+	}
+}

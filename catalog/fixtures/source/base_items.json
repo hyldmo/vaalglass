@@ -1,0 +1,130 @@
+{
+	"Metadata/Items/Weapons/OneHandWeapons/Wands/FixtureWand1": {
+		"name": "Ashwood Wand",
+		"item_class": "Wand",
+		"tags": ["wand", "one_hand_weapon", "weapon", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": ["WandImplicitSpellDamage"],
+		"requirements": {
+			"level": 1,
+			"intelligence": 10
+		},
+		"properties": {}
+	},
+	"Metadata/Items/Weapons/TwoHandWeapons/Staves/FixtureStaff1": {
+		"name": "Gnarled Staff",
+		"item_class": "Staff",
+		"tags": ["staff", "two_hand_weapon", "weapon", "default"],
+		"drop_level": 5,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 5,
+			"intelligence": 18
+		},
+		"properties": {}
+	},
+	"Metadata/Items/Armours/BodyArmours/FixtureRobe1": {
+		"name": "Linen Robe",
+		"item_class": "Body Armour",
+		"tags": ["body_armour", "armour", "int_armour", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {
+			"energy_shield": 28
+		}
+	},
+	"Metadata/Items/Armours/BodyArmours/FixturePlate1": {
+		"name": "Riveted Plate",
+		"item_class": "Body Armour",
+		"tags": ["body_armour", "armour", "str_armour", "default"],
+		"drop_level": 3,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 3,
+			"strength": 14
+		},
+		"properties": {
+			"armour": 45
+		}
+	},
+	"Metadata/Items/Armours/Gloves/FixtureWraps1": {
+		"name": "Hide Wraps",
+		"item_class": "Gloves",
+		"tags": ["gloves", "armour", "dex_armour", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {
+			"evasion": 12
+		}
+	},
+	"Metadata/Items/Armours/Boots/FixtureBoots1": {
+		"name": "Felt Boots",
+		"item_class": "Boots",
+		"tags": ["boots", "armour", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {
+			"evasion": 9
+		}
+	},
+	"Metadata/Items/Rings/FixtureRing1": {
+		"name": "Copper Band",
+		"item_class": "Ring",
+		"tags": ["ring", "jewellery", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {}
+	},
+	"Metadata/Items/Amulets/FixtureAmulet1": {
+		"name": "Braided Cord",
+		"item_class": "Amulet",
+		"tags": ["amulet", "jewellery", "default"],
+		"drop_level": 1,
+		"prefixes": 3,
+		"suffixes": 3,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {}
+	},
+	"Metadata/Items/Jewels/FixtureJewel": {
+		"name": "Practice Jewel",
+		"item_class": "Jewel",
+		"tags": ["jewel"],
+		"drop_level": 1,
+		"prefixes": 2,
+		"suffixes": 2,
+		"implicits": [],
+		"requirements": {
+			"level": 1
+		},
+		"properties": {}
+	}
+}

@@ -73,3 +73,60 @@ curl --fail-with-body --silent --show-error \
   --output obsidian_neon.filter \
   http://localhost:8788/filter
 ```
+
+## Build tools
+
+The browser and public MCP endpoint share the build parser, rules and calculation contracts. The menu routes are registered in [src/routes.ts](src/routes.ts). The active build and comparison baseline live above the router outlet and disappear on reload. Keep private content in POST bodies. Never put a build, raw game file or token in a query key, shared cache, issue draft or log. The original filter library remains user-scoped.
+
+Start with `health_check`, `check_tree_freshness`, `check_for_updates` and `pob_status`. Read `poe2://game-data/items`, `poe2://game-data/skills` and `poe2://game-data/passives`. Use `tools/list` to see the current input schemas. The prompts `analyze_build` and `optimize_for_goal` work with submitted content. `pob_load_build`, `pob_get_build`, `pob_get_passive_tree` and `pob_get_calcs` have no desktop side effects. `report_error` produces a draft for review and never sends it.
+
+Leave GGG access, live listings and desktop control disconnected until the [external conditions](docs/vaalglass-expansion-plan.md#phase-4--external-dependencies-and-product-decisions) are met. The jewel explorer is development-only pending a release decision. Operator credentials and session cookies have no place in a public tool. To invalidate NeverSink entries across locations, change the Worker variable `CACHE_REVISION` to a fresh value during an authorized release. Existing entries expire on their normal TTL.
+
+## Engine and catalog releases
+
+The site and public APIs use one Worker. The default configuration needs only D1 and includes original catalog fixtures. The [Linux LuaJIT reference](engine/README.md) is local and CI only. The browser loads a private or approved WebAssembly calculator on demand. Fresh remote calls remain disabled pending desktop parity, rights review and Worker isolation and resource verification.
+
+Follow [the Wasm build guide](wasm/README.md#build-the-private-files) for local testing. Keep the private files in `.context/wasm/`. With the matching catalog, run `node --experimental-transform-types workers/scripts/browser-release.ts .context/wasm .context/catalog.json` to generate the local manifest. The Vite preview only serves it to same-origin loopback requests. Remove the local manifest to exercise offline behavior. Never copy these files into public assets or upload private test bundles.
+
+The daily [discovery workflow](.github/workflows/discovery.yml) checks version metadata and upstream checksums, builds a private catalog candidate, tests the engine and retains reports. An independent job builds the pinned interpreter with [Zig 0.16.0](https://ziglang.org/download/index.json) and tests the private bundle against both Linux baselines. Only counts, coverage, checksums and engine comparison reports leave the runner. It has read-only repository access. It cannot promote code or data. Run the same check locally with Node 24 from the repository root.
+
+```sh
+mkdir -p .context/releases
+node --experimental-transform-types workers/scripts/discover.ts .context/releases/discovery.json
+node --experimental-transform-types workers/scripts/fetch-catalog.ts .context/releases/discovery.json .context/sources
+node --experimental-transform-types catalog/import.ts .context/sources .context/catalog.json
+```
+
+Use a fresh directory for each fetch. Keep the [source bundle](catalog/README.md) private. The importer records unknown rights and partial coverage. Review data rights for hosting, display and redistribution separately. Keep the dated discovery report independent of active versions. After importing a candidate, compare its linked records and counts against the previous snapshot. Attach the clean, patched and desktop comparisons, evidence for every correction, and explanations for changes to the review.
+
+```sh
+node --experimental-transform-types workers/scripts/release.ts compare .context/releases .context/catalog.json
+node --experimental-transform-types workers/scripts/release.ts stage .context/releases .context/catalog.json review.json
+node --experimental-transform-types workers/scripts/release.ts activate .context/releases "$REVISION"
+```
+
+These commands only prepare local files. The comparison prints a SHA-256 digest. The signed-off review must contain that exact `sha256`, a `reviewer`, `passed` set to true, zero `conflicts` and `unexplainedChanges`, and evidence references for `rights`, `coverage`, `desktop`, `patches` and `regression`. The nested `release` records `revision`, `game`, `tree`, `engine` (full upstream commit), `engineGame` (PoB game version if the provider uses a longer patch number), `patchRevision`, `fixes` and `published`. When shipping the browser calculator, include `wasm.runtime` and `wasm.bundle` SHA-256 digests, supply `runtime.wasm` and `bundle.bin` beside the review file and provide `evidence.redistribution` for the interpreter, source and game data. See [the contract fixture](workers/test/release.test.ts). Reviewers must verify the evidence themselves. The script checks structure, compatibility and integrity.
+
+Stage writes an immutable directory per revision including the D1 index SQL and report. Use a fresh revision for any change. Activation rechecks the candidate and replaces only the local pointer. Roll back by activating the previous revision. For a separately authorized publication, apply the D1 schema, load that revision's index, upload the approved catalog to the `CATALOG` R2 binding at `releases/<revision>/catalog.json` and upload only the two reviewed public calculator files under `browser/<sha256>` using their respective digests. Verify both hashes. Preserve older hashes for in-flight calculations and rollback. Replace `active.json` last. Keep internal review evidence private. Place the checked discovery report at `discovery.json` for the status page. Without it, status shows the bundled check date.
+
+## Browser and Worker verification
+
+After preparing the matching private manifest, run these from the repository root. The first check builds both inputs through the editor, round-trips their share codes and drives the browser adapter with only local file responses. The second runs a separate, precompiled Wasm test in local workerd. Neither command publishes files.
+
+```sh
+node_modules/.bin/esbuild workers/scripts/verify-browser.ts --bundle --platform=node --format=esm --packages=external --outfile=.context/verify-browser.ts
+node --experimental-transform-types .context/verify-browser.ts
+node --experimental-transform-types workers/scripts/benchmark.ts
+```
+
+For the dedicated Worker experiment, use the same prepared engine directory or local reference image as the browser build. The commands below use a directory. They write separate private files and leave the browser release and production bindings untouched.
+
+```sh
+node wasm/build.ts --worker
+node wasm/bundle.ts .context/wasm/build/engine --worker
+node --experimental-transform-types workers/scripts/benchmark.ts --worker
+```
+
+The optimized run checks all clean and patched baselines, invalid input, memory exhaustion, recovery, repeated builds and overlapping submissions. With the separate local research fixtures, append `--references=.context/wasm-probe` to compare the support swap and three synthetic builds. That optional directory contains `edited-reference.json` plus XML and matching `<name>-reference.json` files for `medium`, `large` and `fifth`. Keep them private. See [results and outstanding gates](docs/vaalglass-expansion-plan.md#worker-feasibility).
+
+The benchmark reports local startup, request wall time, process CPU, sampled process RSS and the peak Wasm memory per job. RSS includes workerd overhead and cannot establish isolate headroom. The marginal estimate uses [Workers Standard rates](https://developers.cloudflare.com/workers/platform/pricing/) above the included allowances. It excludes R2 and the base plan. See the [Workers memory limit](https://developers.cloudflare.com/workers/platform/limits/) and [precompiled module requirement](https://developers.cloudflare.com/workers/runtime-apis/webassembly/). Only a separate, authorized production test could establish actual billing and isolate behavior.

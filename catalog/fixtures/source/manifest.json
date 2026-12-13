@@ -1,0 +1,37 @@
+{
+	"revision": "fixture-2026-12-13",
+	"game": "fixture",
+	"tree": "fixture-tree-1",
+	"sources": [
+		{
+			"id": "vaalglass-fixtures",
+			"name": "Vaalglass original fixtures",
+			"url": "https://github.com/hyldmo/vaalglass/tree/main/catalog/fixtures/source",
+			"revision": "1",
+			"retrievedAt": "2026-12-13T00:00:00Z",
+			"rights": "original",
+			"attribution": "Written for Vaalglass under the MIT license. Names and values are illustrative and are not game data.",
+			"permittedUses": ["hosted-processing", "public-display", "redistribution"],
+			"files": [
+				"gems.json",
+				"tree.json",
+				"mods.json",
+				"base_items.json",
+				"uniques.json",
+				"effects.json",
+				"stat_translations.json"
+			]
+		}
+	],
+	"coverage": {
+		"spell": "partial",
+		"support": "partial",
+		"keystone": "partial",
+		"notable": "partial",
+		"node": "partial",
+		"unique": "partial",
+		"base": "partial",
+		"mod": "partial",
+		"effect": "partial"
+	}
+}

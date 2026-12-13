@@ -1,0 +1,237 @@
+{
+	"classes": [
+		{ "name": "Witch", "ascendancies": [{ "id": "Ashbinder", "name": "Ashbinder" }] },
+		{ "name": "Warrior", "ascendancies": [] }
+	],
+	"constants": { "orbitRadii": [0, 82, 162, 335], "skillsPerOrbit": [1, 6, 12, 12] },
+	"groups": {
+		"1": { "x": 0, "y": 0 },
+		"2": { "x": 300, "y": 0 },
+		"3": { "x": 600, "y": 0 },
+		"4": { "x": 600, "y": -300 },
+		"5": { "x": 600, "y": 300 },
+		"6": { "x": 900, "y": 0 },
+		"7": { "x": 1050, "y": -250 },
+		"8": { "x": 900, "y": 350 },
+		"9": { "x": 1200, "y": 0 },
+		"10": { "x": 1500, "y": 0 },
+		"11": { "x": 1500, "y": -300 },
+		"12": { "x": 1500, "y": -600 },
+		"13": { "x": 1800, "y": -300 },
+		"14": { "x": 1800, "y": 200 },
+		"20": { "x": -600, "y": -600 }
+	},
+	"nodes": {
+		"100": {
+			"name": "Witch",
+			"classStartIndex": 0,
+			"stats": [],
+			"group": 1,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["101", "104"],
+			"in": []
+		},
+		"101": {
+			"gameId": "spell_damage_small1",
+			"name": "Spell Damage",
+			"stats": ["8% increased Spell Damage"],
+			"group": 2,
+			"orbit": 1,
+			"orbitIndex": 0,
+			"out": ["102"],
+			"in": ["100"]
+		},
+		"102": {
+			"gameId": "fire_damage_small1",
+			"name": "Fire Damage",
+			"stats": ["10% increased Fire Damage"],
+			"group": 3,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["103", "106"],
+			"in": ["101"]
+		},
+		"103": {
+			"gameId": "kindled_mind",
+			"name": "Kindled Mind",
+			"isNotable": true,
+			"stats": ["20% increased Fire Damage", "10% chance to Ignite"],
+			"group": 4,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["102"]
+		},
+		"104": {
+			"gameId": "energy_shield_small1",
+			"name": "Energy Shield",
+			"stats": ["+12 to maximum Energy Shield"],
+			"group": 2,
+			"orbit": 1,
+			"orbitIndex": 3,
+			"out": ["105"],
+			"in": ["100"]
+		},
+		"105": {
+			"gameId": "quiet_reservoir",
+			"name": "Quiet Reservoir",
+			"isNotable": true,
+			"stats": ["15% increased maximum Energy Shield", "+20 to maximum Mana"],
+			"group": 5,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["104"]
+		},
+		"106": {
+			"gameId": "jewel_socket_1",
+			"name": "Jewel Socket",
+			"isJewelSocket": true,
+			"stats": [],
+			"group": 6,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["107", "109"],
+			"in": ["102"]
+		},
+		"107": {
+			"gameId": "cold_damage_small1",
+			"name": "Cold Damage",
+			"stats": ["10% increased Cold Damage"],
+			"group": 6,
+			"orbit": 1,
+			"orbitIndex": 1,
+			"out": ["108"],
+			"in": ["106"]
+		},
+		"108": {
+			"gameId": "rime_lattice",
+			"name": "Rime Lattice",
+			"isNotable": true,
+			"stats": ["20% increased Cold Damage", "+10% to Cold Resistance"],
+			"group": 7,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["107"]
+		},
+		"109": {
+			"gameId": "life_small1",
+			"name": "Life",
+			"stats": ["+10 to maximum Life"],
+			"group": 6,
+			"orbit": 1,
+			"orbitIndex": 4,
+			"out": ["110", "201"],
+			"in": ["106"]
+		},
+		"110": {
+			"gameId": "ember_covenant",
+			"name": "Ember Covenant",
+			"isKeystone": true,
+			"stats": ["Your Hits cannot Ignite", "30% more Fire Damage with Hits"],
+			"group": 8,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["109"]
+		},
+		"201": {
+			"gameId": "life_small2",
+			"name": "Life",
+			"stats": ["5% increased maximum Life"],
+			"group": 9,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["200"],
+			"in": ["109"]
+		},
+		"200": {
+			"name": "Warrior",
+			"classStartIndex": 1,
+			"stats": [],
+			"group": 10,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["202", "205"],
+			"in": ["201"]
+		},
+		"202": {
+			"gameId": "armour_small1",
+			"name": "Armour",
+			"stats": ["+15 to Armour"],
+			"group": 11,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["203", "204"],
+			"in": ["200"]
+		},
+		"203": {
+			"gameId": "bulwark_doctrine",
+			"name": "Bulwark Doctrine",
+			"isNotable": true,
+			"stats": ["+40 to Armour", "10% increased Stun Threshold"],
+			"group": 12,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["202"]
+		},
+		"204": {
+			"gameId": "iron_patience",
+			"name": "Iron Patience",
+			"isKeystone": true,
+			"stats": ["Cannot Evade Enemy Attacks", "50% increased Stun Threshold"],
+			"group": 13,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["202"]
+		},
+		"205": {
+			"gameId": "attack_speed_small1",
+			"name": "Attack Speed",
+			"stats": ["4% increased Attack Speed"],
+			"group": 14,
+			"orbit": 1,
+			"orbitIndex": 0,
+			"out": ["206"],
+			"in": ["200"]
+		},
+		"206": {
+			"gameId": "battle_rhythm",
+			"name": "Battle Rhythm",
+			"isNotable": true,
+			"stats": ["8% increased Attack Speed", "5% increased Movement Speed"],
+			"group": 14,
+			"orbit": 1,
+			"orbitIndex": 3,
+			"out": [],
+			"in": ["205"]
+		},
+		"150": {
+			"name": "Ashbinder",
+			"ascendancyName": "Ashbinder",
+			"isAscendancyStart": true,
+			"stats": [],
+			"group": 20,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": ["151"],
+			"in": []
+		},
+		"151": {
+			"gameId": "pyre_oath",
+			"name": "Pyre Oath",
+			"ascendancyName": "Ashbinder",
+			"isNotable": true,
+			"stats": ["Ignites you inflict deal Damage 25% faster"],
+			"group": 20,
+			"orbit": 1,
+			"orbitIndex": 2,
+			"out": [],
+			"in": ["150"]
+		}
+	}
+}

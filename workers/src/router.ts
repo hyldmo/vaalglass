@@ -1,30 +1,26 @@
-import { initTRPC, TRPCError } from '@trpc/server'
-import { and, type createDb, desc, eq } from '@vaalglass/db'
+import { TRPCError } from '@trpc/server'
+import { and, desc, eq } from '@vaalglass/db'
 import { savedFilters } from '@vaalglass/db/schema'
 import { z } from 'zod'
+import * as build from './build'
+import * as catalog from './catalog'
+import * as combat from './combat'
+import * as companion from './companion'
 import { validateFilter } from './filter'
-import type { neverSink } from './neversink'
+import * as rules from './rules'
+import * as status from './status'
 import { applyTheme, themeArguments } from './themes'
-
-interface Context {
-	upstream: ReturnType<typeof neverSink>
-	db: ReturnType<typeof createDb>
-	getUser: () => Promise<{ id: string; name: string } | null>
-	passwordSignInAvailable: boolean
-	steamSignInAvailable: boolean
-}
-
-const t = initTRPC.context<Context>().create()
-const publicProcedure = t.procedure
-const protectedProcedure = t.procedure.use(async ({ ctx, next }) => {
-	const user = await ctx.getUser()
-	if (!user) throw new TRPCError({ code: 'UNAUTHORIZED' })
-	return next({ ctx: { user } })
-})
+import { protectedProcedure, publicProcedure, t } from './trpc'
 
 const filterId = z.object({ id: z.uuid() })
 
 export const appRouter = t.router({
+	build: build.router,
+	catalog: catalog.router,
+	combat: combat.router,
+	companion: companion.router,
+	rules: rules.router,
+	status: status.router,
 	account: t.router({
 		session: publicProcedure.query(async ({ ctx }) => ({
 			user: await ctx.getUser(),

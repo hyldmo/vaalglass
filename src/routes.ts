@@ -1,3 +1,16 @@
-import { index, type RouteConfig } from '@react-router/dev/routes'
-
-export default [index('./studio.tsx')] satisfies RouteConfig
+import { index, type RouteConfig, route } from '@react-router/dev/routes'
+export default [
+	index('./studio.tsx'),
+	route('build', './build/Build.tsx'),
+	route('compare', './combat/Compare.tsx'),
+	route('catalog', './catalog/Catalog.tsx'),
+	route('mechanics', './catalog/Mechanics.tsx'),
+	route('interactions', './rules/Interactions.tsx'),
+	route('tree', './rules/Tree.tsx'),
+	route('combat', './combat/Combat.tsx'),
+	route('jewels', './rules/Jewels.tsx'),
+	route('trade', './companion/Trade.tsx'),
+	route('game', './companion/Game.tsx'),
+	route('status', './status.tsx'),
+	route('changelog', './changelog.tsx')
+] satisfies RouteConfig

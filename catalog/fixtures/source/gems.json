@@ -1,0 +1,203 @@
+{
+	"Metadata/Items/Gems/SkillGemEmberBolt": {
+		"name": "Ember Bolt",
+		"type": "spell",
+		"tags": ["spell", "projectile", "fire", "hit"],
+		"description": "Launches a slow bolt of fire that bursts on impact and can Ignite what it hits.",
+		"stats": ["spell_minimum_base_fire_damage", "spell_maximum_base_fire_damage", "chance_to_ignite_%"],
+		"castTime": 0.8,
+		"effects": ["effect/ignite"],
+		"levels": [
+			{ "level": 1, "cost": 6, "damage": [4, 8], "requirement": 1 },
+			{ "level": 5, "cost": 9, "damage": [11, 19], "requirement": 14 },
+			{ "level": 10, "cost": 14, "damage": [28, 46], "requirement": 36 }
+		]
+	},
+	"Metadata/Items/Gems/SkillGemFrostLance": {
+		"name": "Frost Lance",
+		"type": "spell",
+		"tags": ["spell", "projectile", "cold", "hit"],
+		"description": "Throws a lance of ice that pierces one enemy and Chills everything it passes through.",
+		"stats": ["spell_minimum_base_cold_damage", "spell_maximum_base_cold_damage"],
+		"castTime": 0.9,
+		"effects": ["effect/chill", "effect/freeze"],
+		"levels": [
+			{ "level": 1, "cost": 7, "damage": [5, 7], "requirement": 1 },
+			{ "level": 5, "cost": 10, "damage": [13, 18], "requirement": 14 },
+			{ "level": 10, "cost": 15, "damage": [31, 42], "requirement": 36 }
+		]
+	},
+	"Metadata/Items/Gems/SkillGemStaticOrb": {
+		"name": "Static Orb",
+		"type": "spell",
+		"tags": ["spell", "area", "lightning", "duration", "hit"],
+		"description": "Places a crackling orb that strikes nearby enemies at intervals and can Shock them.",
+		"stats": [
+			"spell_minimum_base_lightning_damage",
+			"spell_maximum_base_lightning_damage",
+			"base_skill_effect_duration"
+		],
+		"castTime": 1,
+		"effects": ["effect/shock"],
+		"levels": [
+			{ "level": 1, "cost": 9, "damage": [1, 12], "requirement": 3 },
+			{ "level": 5, "cost": 13, "damage": [2, 30], "requirement": 16 },
+			{ "level": 10, "cost": 19, "damage": [5, 70], "requirement": 38 }
+		]
+	},
+	"Metadata/Items/Gems/SkillGemCinderField": {
+		"name": "Cinder Field",
+		"type": "spell",
+		"tags": ["spell", "area", "fire", "duration", "damage_over_time"],
+		"description": "Scatters smouldering cinders that burn enemies standing on them. The field never Hits.",
+		"stats": ["base_fire_damage_to_deal_per_minute", "base_skill_effect_duration"],
+		"castTime": 0.7,
+		"effects": ["effect/damage-over-time"],
+		"levels": [
+			{ "level": 1, "cost": 8, "dps": 6, "requirement": 4 },
+			{ "level": 5, "cost": 12, "dps": 15, "requirement": 17 },
+			{ "level": 10, "cost": 18, "dps": 37, "requirement": 39 }
+		]
+	},
+	"Metadata/Items/Gems/SkillGemBoneWard": {
+		"name": "Bone Ward",
+		"type": "spell",
+		"tags": ["spell", "buff", "persistent", "physical"],
+		"description": "Surrounds you with orbiting bone plates that grant Armour while the buff is active.",
+		"stats": ["base_armour"],
+		"spirit": 30,
+		"effects": ["effect/spirit", "effect/armour"],
+		"levels": [
+			{ "level": 1, "spirit": 30, "armour": 40, "requirement": 6 },
+			{ "level": 10, "spirit": 30, "armour": 160, "requirement": 40 }
+		]
+	},
+	"Metadata/Items/Gems/SkillGemRaiseThrall": {
+		"name": "Raise Thrall",
+		"type": "spell",
+		"tags": ["spell", "minion", "persistent"],
+		"description": "Binds a shambling thrall that follows you and attacks nearby enemies.",
+		"stats": ["number_of_thralls_allowed"],
+		"spirit": 25,
+		"effects": ["effect/spirit", "effect/minion"],
+		"levels": [
+			{ "level": 1, "spirit": 25, "minions": 1, "requirement": 2 },
+			{ "level": 10, "spirit": 25, "minions": 2, "requirement": 38 }
+		]
+	},
+	"Metadata/Items/Gems/SupportGemVolatileFuel": {
+		"name": "Volatile Fuel",
+		"type": "support",
+		"tags": ["support", "fire"],
+		"description": "Supports fire skills. Supported skills deal more Fire Damage.",
+		"stats": ["support_volatile_fuel_fire_damage_+%_final"],
+		"requires": ["fire"],
+		"excludes": [],
+		"family": "fire-amplifier",
+		"multiplier": 120
+	},
+	"Metadata/Items/Gems/SupportGemOverheat": {
+		"name": "Overheat",
+		"type": "support",
+		"tags": ["support", "fire"],
+		"description": "Supports fire skills. Supported skills deal more Fire Damage but cost more to use.",
+		"stats": ["support_overheat_fire_damage_+%_final"],
+		"requires": ["fire"],
+		"excludes": [],
+		"family": "fire-amplifier",
+		"multiplier": 140
+	},
+	"Metadata/Items/Gems/SupportGemAshenHeritage": {
+		"name": "Ashen Heritage",
+		"type": "support",
+		"tags": ["support", "fire", "lineage"],
+		"description": "Lineage support for fire skills. Supported skills Ignite more often.",
+		"stats": ["chance_to_ignite_%"],
+		"requires": ["fire", "hit"],
+		"excludes": [],
+		"family": "fire-amplifier",
+		"lineage": true,
+		"multiplier": 130,
+		"effects": ["effect/ignite"]
+	},
+	"Metadata/Items/Gems/SupportGemKindling": {
+		"name": "Kindling",
+		"type": "support",
+		"tags": ["support", "fire"],
+		"description": "Supports skills that Hit with fire. Supported skills have a higher chance to Ignite.",
+		"stats": ["chance_to_ignite_%"],
+		"requires": ["fire", "hit"],
+		"excludes": [],
+		"family": "ignite-chance",
+		"multiplier": 110,
+		"effects": ["effect/ignite"]
+	},
+	"Metadata/Items/Gems/SupportGemForkingPath": {
+		"name": "Forking Path",
+		"type": "support",
+		"tags": ["support", "projectile"],
+		"description": "Supports projectile skills. Supported projectiles split into two after their first Hit.",
+		"stats": ["projectiles_fork"],
+		"requires": ["projectile"],
+		"excludes": [],
+		"family": "projectile-split",
+		"multiplier": 120
+	},
+	"Metadata/Items/Gems/SupportGemWideReach": {
+		"name": "Wide Reach",
+		"type": "support",
+		"tags": ["support", "area"],
+		"description": "Supports area skills. Supported skills affect a larger area.",
+		"stats": ["base_skill_area_of_effect_+%"],
+		"requires": ["area"],
+		"excludes": [],
+		"family": "area",
+		"multiplier": 120
+	},
+	"Metadata/Items/Gems/SupportGemLingeringEcho": {
+		"name": "Lingering Echo",
+		"type": "support",
+		"tags": ["support", "duration"],
+		"description": "Supports skills with a duration. Supported skills last longer.",
+		"stats": ["skill_effect_duration_+%"],
+		"requires": ["duration"],
+		"excludes": [],
+		"family": "duration",
+		"multiplier": 115
+	},
+	"Metadata/Items/Gems/SupportGemSwiftCasting": {
+		"name": "Swift Casting",
+		"type": "support",
+		"tags": ["support", "spell"],
+		"description": "Supports spells you cast directly. Supported spells are cast faster. Cannot support persistent buffs or minions.",
+		"stats": ["cast_speed_+%"],
+		"requires": ["spell"],
+		"excludes": ["persistent", "minion"],
+		"family": "cast-speed",
+		"multiplier": 125
+	},
+	"Metadata/Items/Gems/SupportGemDeepChill": {
+		"name": "Deep Chill",
+		"type": "support",
+		"tags": ["support", "cold"],
+		"description": "Supports cold skills. Chills from supported skills are stronger.",
+		"stats": ["chill_effect_+%"],
+		"requires": ["cold"],
+		"excludes": [],
+		"family": "cold-amplifier",
+		"multiplier": 115,
+		"effects": ["effect/chill"]
+	},
+	"Metadata/Items/Gems/SupportGemBrutalHand": {
+		"name": "Brutal Hand",
+		"type": "support",
+		"tags": ["support", "minion"],
+		"description": "Supports minion skills. Supported minions deal more damage.",
+		"stats": ["support_minion_damage_+%_final"],
+		"requires": ["minion"],
+		"excludes": [],
+		"family": "minion-damage",
+		"multiplier": 120,
+		"effects": ["effect/minion"]
+	}
+}

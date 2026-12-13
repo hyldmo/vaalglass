@@ -1,0 +1,50 @@
+{
+	"unique/emberwake": {
+		"name": "Emberwake",
+		"base": "Ashwood Wand",
+		"mods": [
+			"(25-30)% increased Fire Damage",
+			"15% chance to Ignite",
+			"Your Ignites spread to nearby enemies when they die"
+		],
+		"grants": ["Metadata/Items/Gems/SkillGemEmberBolt"],
+		"variants": ["Original fixture variant"],
+		"flavour": "A wand carved from a tree that burned for a year and did not fall."
+	},
+	"unique/hollow-vigil": {
+		"name": "Hollow Vigil",
+		"base": "Linen Robe",
+		"mods": ["+(30-40) to maximum Energy Shield", "+20% to Cold Resistance", "10% increased Stun Threshold"],
+		"grants": [],
+		"variants": [],
+		"flavour": "Worn by those who keep watch over empty rooms."
+	},
+	"unique/cinder-loop": {
+		"name": "Cinder Loop",
+		"base": "Copper Band",
+		"mods": ["Adds 3 to 7 Fire Damage to Attacks", "+15% to Fire Resistance"],
+		"grants": [],
+		"variants": [],
+		"flavour": "Still warm."
+	},
+	"unique/wayfarers-stride": {
+		"name": "Wayfarer's Stride",
+		"base": "Felt Boots",
+		"mods": ["20% increased Movement Speed", "+25 to maximum Life"],
+		"grants": [],
+		"variants": [],
+		"flavour": "Every road ends somewhere."
+	},
+	"unique/practice-jewel": {
+		"name": "Winter Memory (example)",
+		"base": "Practice Jewel",
+		"mods": [],
+		"grants": [],
+		"variants": [],
+		"radius": 320,
+		"radiusSource": "Illustrative geometry",
+		"tributes": ["Snow", "Rain"],
+		"seedMin": 1,
+		"seedMax": 9999
+	}
+}

@@ -1,0 +1,353 @@
+{
+	"FireDamagePercent1": {
+		"name": "Smouldering",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["FireDamagePercent"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "amulet", "weight": 500 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "fire_damage_+%", "min": 10, "max": 14 }],
+		"text": "(10-14)% increased Fire Damage"
+	},
+	"FireDamagePercent2": {
+		"name": "Scorching",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["FireDamagePercent"],
+		"required_level": 20,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "amulet", "weight": 500 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "fire_damage_+%", "min": 15, "max": 19 }],
+		"text": "(15-19)% increased Fire Damage"
+	},
+	"FireDamagePercent3": {
+		"name": "Blazing",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["FireDamagePercent"],
+		"required_level": 45,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 800 },
+			{ "tag": "staff", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "fire_damage_+%", "min": 20, "max": 24 }],
+		"text": "(20-24)% increased Fire Damage"
+	},
+	"ColdDamagePercent1": {
+		"name": "Frosted",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["ColdDamagePercent"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "cold_damage_+%", "min": 10, "max": 14 }],
+		"text": "(10-14)% increased Cold Damage"
+	},
+	"ColdDamagePercent2": {
+		"name": "Frigid",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["ColdDamagePercent"],
+		"required_level": 25,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "cold_damage_+%", "min": 15, "max": 19 }],
+		"text": "(15-19)% increased Cold Damage"
+	},
+	"SpellDamagePercent1": {
+		"name": "Apprentice's",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["SpellDamage"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_spell_damage_+%", "min": 10, "max": 19 }],
+		"text": "(10-19)% increased Spell Damage"
+	},
+	"SpellDamagePercent2": {
+		"name": "Adept's",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["SpellDamage"],
+		"required_level": 18,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_spell_damage_+%", "min": 20, "max": 34 }],
+		"text": "(20-34)% increased Spell Damage"
+	},
+	"SpellDamagePercent3": {
+		"name": "Scholar's",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["SpellDamage"],
+		"required_level": 40,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 600 },
+			{ "tag": "staff", "weight": 600 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_spell_damage_+%", "min": 35, "max": 49 }],
+		"text": "(35-49)% increased Spell Damage"
+	},
+	"AddedFireDamageAttacks1": {
+		"name": "Heated",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["AddedFireDamage"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "ring", "weight": 800 },
+			{ "tag": "gloves", "weight": 600 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [
+			{ "id": "attack_minimum_added_fire_damage", "min": 1, "max": 2 },
+			{ "id": "attack_maximum_added_fire_damage", "min": 3, "max": 4 }
+		],
+		"text": "Adds (1-2) to (3-4) Fire Damage to Attacks"
+	},
+	"AddedFireDamageAttacks2": {
+		"name": "Smoking",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["AddedFireDamage"],
+		"required_level": 22,
+		"spawn_weights": [
+			{ "tag": "ring", "weight": 800 },
+			{ "tag": "gloves", "weight": 600 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [
+			{ "id": "attack_minimum_added_fire_damage", "min": 4, "max": 6 },
+			{ "id": "attack_maximum_added_fire_damage", "min": 7, "max": 10 }
+		],
+		"text": "Adds (4-6) to (7-10) Fire Damage to Attacks"
+	},
+	"IncreasedLife1": {
+		"name": "Hale",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["IncreasedLife"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 0 },
+			{ "tag": "body_armour", "weight": 1000 },
+			{ "tag": "gloves", "weight": 800 },
+			{ "tag": "boots", "weight": 800 },
+			{ "tag": "jewellery", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_maximum_life", "min": 10, "max": 19 }],
+		"text": "+(10-19) to maximum Life"
+	},
+	"IncreasedLife2": {
+		"name": "Hearty",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["IncreasedLife"],
+		"required_level": 15,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 0 },
+			{ "tag": "body_armour", "weight": 1000 },
+			{ "tag": "gloves", "weight": 800 },
+			{ "tag": "boots", "weight": 800 },
+			{ "tag": "jewellery", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_maximum_life", "min": 20, "max": 29 }],
+		"text": "+(20-29) to maximum Life"
+	},
+	"IncreasedLife3": {
+		"name": "Robust",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["IncreasedLife"],
+		"required_level": 35,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 0 },
+			{ "tag": "body_armour", "weight": 1000 },
+			{ "tag": "gloves", "weight": 600 },
+			{ "tag": "boots", "weight": 600 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_maximum_life", "min": 30, "max": 39 }],
+		"text": "+(30-39) to maximum Life"
+	},
+	"MovementSpeed1": {
+		"name": "Brisk",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["MovementSpeed"],
+		"required_level": 1,
+		"spawn_weights": [{ "tag": "boots", "weight": 1000 }, { "tag": "default", "weight": 0 }],
+		"stats": [{ "id": "movement_speed_+%", "min": 10, "max": 14 }],
+		"text": "(10-14)% increased Movement Speed"
+	},
+	"MovementSpeed2": {
+		"name": "Fleet",
+		"generation_type": "prefix",
+		"domain": "item",
+		"groups": ["MovementSpeed"],
+		"required_level": 30,
+		"spawn_weights": [{ "tag": "boots", "weight": 1000 }, { "tag": "default", "weight": 0 }],
+		"stats": [{ "id": "movement_speed_+%", "min": 15, "max": 19 }],
+		"text": "(15-19)% increased Movement Speed"
+	},
+	"FireResist1": {
+		"name": "of the Hearth",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["FireResistance"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "armour", "weight": 1000 },
+			{ "tag": "jewellery", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_fire_damage_resistance_%", "min": 6, "max": 10 }],
+		"text": "+(6-10)% to Fire Resistance"
+	},
+	"FireResist2": {
+		"name": "of the Kiln",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["FireResistance"],
+		"required_level": 20,
+		"spawn_weights": [
+			{ "tag": "armour", "weight": 1000 },
+			{ "tag": "jewellery", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_fire_damage_resistance_%", "min": 11, "max": 18 }],
+		"text": "+(11-18)% to Fire Resistance"
+	},
+	"FireResist3": {
+		"name": "of the Furnace",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["FireResistance"],
+		"required_level": 40,
+		"spawn_weights": [
+			{ "tag": "armour", "weight": 800 },
+			{ "tag": "jewellery", "weight": 800 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_fire_damage_resistance_%", "min": 19, "max": 26 }],
+		"text": "+(19-26)% to Fire Resistance"
+	},
+	"ColdResist1": {
+		"name": "of the Thaw",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["ColdResistance"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "armour", "weight": 1000 },
+			{ "tag": "jewellery", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_cold_damage_resistance_%", "min": 6, "max": 10 }],
+		"text": "+(6-10)% to Cold Resistance"
+	},
+	"ColdResist2": {
+		"name": "of the Floe",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["ColdResistance"],
+		"required_level": 24,
+		"spawn_weights": [
+			{ "tag": "armour", "weight": 1000 },
+			{ "tag": "jewellery", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "base_cold_damage_resistance_%", "min": 11, "max": 18 }],
+		"text": "+(11-18)% to Cold Resistance"
+	},
+	"CastSpeed1": {
+		"name": "of Murmurs",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["CastSpeed"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "amulet", "weight": 400 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "cast_speed_+%", "min": 5, "max": 8 }],
+		"text": "(5-8)% increased Cast Speed"
+	},
+	"CastSpeed2": {
+		"name": "of Incantation",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["CastSpeed"],
+		"required_level": 30,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "cast_speed_+%", "min": 9, "max": 13 }],
+		"text": "(9-13)% increased Cast Speed"
+	},
+	"CriticalChance1": {
+		"name": "of Needles",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["CriticalChance"],
+		"required_level": 1,
+		"spawn_weights": [
+			{ "tag": "wand", "weight": 1000 },
+			{ "tag": "staff", "weight": 1000 },
+			{ "tag": "default", "weight": 0 }
+		],
+		"stats": [{ "id": "critical_strike_chance_+%", "min": 10, "max": 19 }],
+		"text": "(10-19)% increased Critical Hit Chance"
+	},
+	"AttackSpeed1": {
+		"name": "of Rhythm",
+		"generation_type": "suffix",
+		"domain": "item",
+		"groups": ["AttackSpeed"],
+		"required_level": 1,
+		"spawn_weights": [{ "tag": "gloves", "weight": 800 }, { "tag": "default", "weight": 0 }],
+		"stats": [{ "id": "attack_speed_+%", "min": 5, "max": 7 }],
+		"text": "(5-7)% increased Attack Speed"
+	},
+	"WandImplicitSpellDamage": {
+		"name": "",
+		"generation_type": "implicit",
+		"domain": "item",
+		"groups": ["SpellDamageImplicit"],
+		"required_level": 1,
+		"spawn_weights": [],
+		"stats": [{ "id": "base_spell_damage_+%", "min": 8, "max": 12 }],
+		"text": "(8-12)% increased Spell Damage"
+	}
+}

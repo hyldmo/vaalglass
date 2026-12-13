@@ -1,0 +1,211 @@
+// biome-ignore-all lint/suspicious/noMisplacedAssertion: Test helpers assert the results they receive.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { TRPCError } from '@trpc/server'
+import { expect, test } from 'vitest'
+import type { Bindings } from '../src/auth'
+import { register, router } from '../src/catalog'
+import fixture from '../src/catalog/fixture.json'
+import { t } from '../src/trpc'
+
+const root = resolve(import.meta.dirname, '../..')
+const bundled = fixture.snapshot.revision
+
+async function connect(env: Partial<Bindings>) {
+	const mcp = new McpServer({ name: 'catalog-test', version: '1.0.0' })
+	register(mcp, env as Bindings)
+	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+	const client = new Client({ name: 'catalog-test', version: '1.0.0' })
+	await Promise.all([mcp.connect(serverSide), client.connect(clientSide)])
+	return {
+		client,
+		async call(name: string, args: Record<string, unknown>) {
+			const result = await client.callTool({ name, arguments: args })
+			assert.equal(result.isError, undefined, JSON.stringify(result.content))
+			return result.structuredContent as Record<string, any>
+		}
+	}
+}
+
+test('MCP resolves gem, effect, base and modifier records from the bundled catalog', async () => {
+	const { client, call } = await connect({})
+	const { tools } = await client.listTools()
+	assert.deepEqual(tools.map(({ name }) => name).sort(), [
+		'explain_mechanic',
+		'find_stat_sources',
+		'get_available_mods',
+		'get_mod_tiers',
+		'inspect_base_item',
+		'inspect_keystone',
+		'inspect_mod',
+		'inspect_passive_node',
+		'inspect_spell_gem',
+		'inspect_support_gem',
+		'inspect_unique',
+		'list_all_base_items',
+		'list_all_keystones',
+		'list_all_mods',
+		'list_all_notables',
+		'list_all_spells',
+		'list_all_supports',
+		'list_all_uniques',
+		'search_items',
+		'search_mods_by_stat'
+	])
+
+	const spell = await call('inspect_spell_gem', { name: 'ember bolt', level: 7 })
+	assert.equal(spell.catalog.revision, bundled)
+	assert.equal(spell.catalog.coverage.spell, 'partial')
+	assert.equal(spell.level.level, 5)
+	assert.deepEqual(
+		spell.effects.map(({ name }: { name: string }) => name),
+		['Ignite']
+	)
+	const supportNames = spell.supports.map(({ name }: { name: string }) => name)
+	assert.ok(supportNames.includes('Volatile Fuel') && !supportNames.includes('Deep Chill'))
+	assert.deepEqual(
+		spell.uniques.map(({ name }: { name: string }) => name),
+		['Emberwake']
+	)
+
+	const support = await call('inspect_support_gem', { name: 'Volatile Fuel' })
+	assert.deepEqual(support.conflicts.map(({ name }: { name: string }) => name).sort(), ['Ashen Heritage', 'Overheat'])
+
+	const mods = await call('get_available_mods', { base: 'Ashwood Wand', item_level: 10 })
+	const prefixes = mods.prefix.map(({ id }: { id: string }) => id)
+	assert.ok(prefixes.includes('FireDamagePercent1'))
+	assert.ok(!prefixes.includes('FireDamagePercent2'), 'Item level must gate higher tiers.')
+	assert.ok(!prefixes.includes('IncreasedLife1'), 'An earlier zero weight for wand must win over later tags.')
+	assert.equal(mods.suffix.reduce((sum: number, mod: { chance: number }) => sum + mod.chance, 0).toFixed(2), '1.00')
+	const tiers = await call('get_mod_tiers', { mod: 'Smouldering' })
+	assert.deepEqual(
+		tiers.tiers.map(({ id, tier }: { id: string; tier: number }) => [tier, id]),
+		[
+			[1, 'FireDamagePercent3'],
+			[2, 'FireDamagePercent2'],
+			[3, 'FireDamagePercent1']
+		]
+	)
+
+	const mechanic = await call('explain_mechanic', { mechanic: 'ignite' })
+	assert.equal(mechanic.match.name, 'Ignite')
+	assert.equal(mechanic.verified, false)
+	assert.ok(mechanic.sources.some(({ name }: { name: string }) => name === 'Kindled Mind'))
+	const stat = await call('find_stat_sources', { stat: 'fire_damage_+%' })
+	assert.deepEqual(
+		[
+			...new Set(
+				stat.sources
+					.filter(({ match }: { match: string }) => match === 'exact')
+					.map(({ kind }: { kind: string }) => kind)
+			)
+		].sort(),
+		['mod', 'node', 'notable', 'unique']
+	)
+	assert.ok(stat.related.includes('base_fire_damage_resistance_%'))
+
+	const missing = await client.callTool({ name: 'inspect_unique', arguments: { name: 'Emberwak' } })
+	assert.equal(missing.isError, true)
+	assert.match(JSON.stringify(missing.content), /Close matches: Emberwake/)
+	const gap = await client.callTool({ name: 'inspect_unique', arguments: { name: 'Emberwake', revision: 'old-1' } })
+	assert.equal(gap.isError, true)
+	assert.match(JSON.stringify(gap.content), /Catalog revision old-1 is not available/)
+
+	const { resources } = await client.listResources()
+	assert.deepEqual(resources.map(({ uri }) => uri).sort(), [
+		'poe2://game-data/items',
+		'poe2://game-data/passives',
+		'poe2://game-data/skills'
+	])
+	const skills = await client.readResource({ uri: 'poe2://game-data/skills' })
+	assert.match(JSON.stringify(skills.contents), /Ember Bolt/)
+	await client.close()
+})
+
+test('tRPC pins catalog releases from R2 and reports missing revisions', async () => {
+	const objects = new Map<string, unknown>()
+	const bucket = {
+		async get(key: string) {
+			return objects.has(key) ? { json: async () => structuredClone(objects.get(key)) } : null
+		}
+	}
+	const next = structuredClone(fixture)
+	next.snapshot.revision = 'next-1'
+	for (const entry of next.entries) if (entry.name === 'Ember Bolt') entry.name = 'Ember Bolt II'
+	objects.set('releases/next-1/catalog.json', next)
+	objects.set('active.json', { revision: 'next-1', engine: 'engine-1' })
+
+	const env = { CATALOG: bucket } as unknown as Bindings
+	const caller = t.createCallerFactory(router)({ env } as never)
+	const active = await caller.search({ query: 'ember bolt', kinds: ['spell'] })
+	assert.equal(active.catalog.revision, 'next-1')
+	assert.equal(active.results[0].name, 'Ember Bolt II')
+
+	objects.set('active.json', { revision: bundled, engine: 'engine-0' })
+	const pinned = await caller.get({ id: 'Metadata/Items/Gems/SkillGemEmberBolt', revision: 'next-1' })
+	assert.equal(pinned.entry.name, 'Ember Bolt II')
+	assert.equal((await caller.get({ id: 'Ember Bolt' })).catalog.revision, bundled)
+
+	const freshness = await caller.freshness()
+	assert.equal(freshness.active?.engine, 'engine-0')
+	assert.equal(freshness.coverage.unique, 'partial')
+	assert.ok(freshness.gaps.some(gap => gap.includes('unique/emberwake')))
+	const tree = await caller.tree({ revision: 'next-1' })
+	const socket = tree.nodes.find(node => node.type === 'socket')
+	assert.deepEqual(socket?.neighbors, ['102', '107', '109'])
+
+	await expect(caller.get({ id: 'Ember Bolt', revision: 'missing-1' })).rejects.toSatisfy(
+		error => error instanceof TRPCError && error.code === 'NOT_FOUND'
+	)
+	await expect(caller.explain({ topic: 'nothing like this' })).rejects.toSatisfy(
+		error => error instanceof TRPCError && error.code === 'NOT_FOUND'
+	)
+})
+
+test('the importer rebuilds the bundled release, applies corrections and rejects broken sources', async () => {
+	const scratch = await mkdtemp(join(tmpdir(), 'vaalglass-catalog-'))
+	const importer = (...args: string[]) =>
+		spawnSync(process.execPath, ['--experimental-transform-types', 'catalog/import.ts', ...args], {
+			cwd: root,
+			encoding: 'utf8'
+		})
+	const source = join(root, 'catalog/fixtures/source')
+	try {
+		const rebuilt = join(scratch, 'rebuilt.json')
+		assert.equal(importer(source, rebuilt).status, 0)
+		assert.deepEqual(JSON.parse(await readFile(rebuilt, 'utf8')), fixture, 'Regenerate the bundled fixture.')
+
+		const overrides = join(scratch, 'overrides.json')
+		await writeFile(
+			overrides,
+			JSON.stringify([
+				{ kind: 'spell', id: 'Metadata/Items/Gems/SkillGemEmberBolt', changes: { 'fields.castTime': 0.75 } },
+				{ kind: 'skill', id: 'EngineOnlySkill', changes: { 'statSets.1.value': 1 } }
+			])
+		)
+		const corrected = join(scratch, 'corrected.json')
+		assert.equal(importer(source, corrected, '--overrides', overrides).status, 0)
+		const release = JSON.parse(await readFile(corrected, 'utf8'))
+		const bolt = release.entries.find((entry: { name: string }) => entry.name === 'Ember Bolt')
+		assert.equal(bolt.fields.castTime, 0.75)
+		assert.deepEqual(release.snapshot.overrides, [{ kind: 'spell', id: bolt.id }])
+
+		const broken = join(scratch, 'broken')
+		await cp(source, broken, { recursive: true })
+		const tree = JSON.parse(await readFile(join(broken, 'tree.json'), 'utf8'))
+		tree.nodes['101'].out.push('999')
+		await writeFile(join(broken, 'tree.json'), JSON.stringify(tree))
+		const rejected = importer(broken, join(scratch, 'broken.json'))
+		assert.equal(rejected.status, 1)
+		assert.match(rejected.stderr, /references missing keystone\/notable\/node 999/)
+		await expect(readFile(join(scratch, 'broken.json'))).rejects.toThrow()
+	} finally {
+		await rm(scratch, { recursive: true, force: true })
+	}
+})

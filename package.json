@@ -14,7 +14,14 @@
     "dev:web": "react-router dev",
     "dev:api": "yarn workspace @vaalglass/workers dev",
     "build": "react-router build",
-    "check": "react-router typegen && tsc --noEmit && yarn workspace @vaalglass/workers check",
+    "check": "numux -p 'npm:lint' 'npm:typecheck' 'npm:test'",
+    "fix": "biome check . --fix --unsafe",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "yarn generate && tsc --noEmit && yarn workspace @vaalglass/workers typecheck",
+    "generate": "numux -p 'generate:*'",
+    "generate:react-router": "react-router typegen",
+    "generate:wrangler": "yarn workspace @vaalglass/workers generate:wrangler",
     "test": "yarn build && yarn workspace @vaalglass/workers test",
     "deploy": "yarn build && yarn workspace @vaalglass/workers deploy",
     "db:generate": "yarn workspace @vaalglass/db drizzle-kit generate",
@@ -36,8 +43,7 @@
     "react-router": "7.15.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.0",
-    "@cloudflare/workers-types": "^5.20261203.1",
+    "@biomejs/biome": "2.5.12",
     "@react-router/dev": "7.15.0",
     "@tailwindcss/vite": "^4.1.18",
     "@types/node": "^24",
@@ -45,7 +51,7 @@
     "@types/react-dom": "^19.2.3",
     "numux": "^2.10.3",
     "tailwindcss": "^4.1.18",
-    "typescript": "6.0.3",
+    "typescript": "5.9.3",
     "vite": "^7.3.1"
   }
 }

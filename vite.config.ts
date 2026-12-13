@@ -1,6 +1,8 @@
-import { reactRouter } from "@react-router/dev/vite";
-import tailwind from "@tailwindcss/vite";
-import { defineConfig } from "vite";
+import { reactRouter } from '@react-router/dev/vite'
+import tailwind from '@tailwindcss/vite'
+import { defineConfig } from 'vite'
+
+const isTest = process.env.VITEST === 'true'
 
 const apiOrigin = `http://localhost:${process.env.API_PORT || 8788}`;
 

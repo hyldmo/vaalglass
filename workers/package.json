@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "wrangler dev --port 8788",
+    "generate:wrangler": "wrangler types --env-file .dev.vars.template",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "dev": "wrangler dev --port ${API_PORT:-8788}",
     "check": "tsc --noEmit",
     "test": "node --experimental-transform-types --test",
@@ -21,9 +25,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261203.1",
     "miniflare": "5.20261201.0-beta",
-    "typescript": "6.0.3",
+    "typescript": "5.9.3",
+    "vitest": "4.0.18",
     "wrangler": "^4.171.0"
   }
 }

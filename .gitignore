@@ -1,8 +1,10 @@
 node_modules/
 .wrangler/
 .dev.vars*
+!workers/.dev.vars.template
 .env*
 dist/
 .react-router/
+workers/worker-configuration.d.ts
 .yarn/*
 !.yarn/patches/

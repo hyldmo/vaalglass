@@ -157,7 +157,7 @@ export default function Tree() {
 					{nodes && nodes.length > 0 && (
 						<svg
 							viewBox={view.box}
-							className="aspect-square w-full rounded-lg bg-[#141217]"
+							className="aspect-square w-full rounded-lg bg-[#0c0907]"
 							role="group"
 							aria-label="Passive tree. Select a node to set it as the path target."
 						>

@@ -1,8 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from 'react-router'
+import logo from './assets/logo.png'
 import { BuildProvider } from './lib/build'
 import { queryClient, trpc, trpcClient } from './lib/trpc'
 import { Navigation } from './navigation'
+import '@fontsource-variable/cinzel'
 import './styles.css'
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -11,7 +13,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 			<head>
 				<meta charSet="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
-				<meta name="theme-color" content="#121214" />
+				<meta name="theme-color" content="#050403" />
+				<link rel="icon" href={logo} />
 				<Meta />
 				<Links />
 			</head>
@@ -25,7 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export function HydrateFallback() {
-	return <main className="shell loading">Loading Vaalglass…</main>
+	return <main className="page loading">Loading Vaalglass…</main>
 }
 
 export default function App() {
@@ -34,7 +37,7 @@ export default function App() {
 		<trpc.Provider client={trpcClient} queryClient={queryClient}>
 			<QueryClientProvider client={queryClient}>
 				<BuildProvider>
-					{pathname !== '/' && <Navigation key={pathname} />}
+					{pathname !== '/' && <Navigation />}
 					<Outlet />
 				</BuildProvider>
 			</QueryClientProvider>

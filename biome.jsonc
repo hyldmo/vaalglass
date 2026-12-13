@@ -1,0 +1,146 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
+	"files": {
+		"includes": ["**", "!**/worker-configuration.d.ts", "!!packages/db/drizzle", "!!workers/src/data"]
+	},
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true,
+		"root": "."
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"indentWidth": 4,
+		"lineEnding": "lf",
+		"lineWidth": 120,
+		"attributePosition": "auto",
+		"bracketSpacing": true,
+		"includes": ["**"]
+	},
+	"linter": {
+		"enabled": true,
+		"domains": {
+			"react": "recommended"
+		},
+		"rules": {
+			"a11y": {
+				"useSemanticElements": "off",
+				"noNoninteractiveElementToInteractiveRole": "off",
+				"noLabelWithoutControl": {
+					"level": "error",
+					"options": {
+						"inputComponents": ["Input", "NumberInput"]
+					}
+				},
+				"useValidAutocomplete": "error"
+			},
+			"complexity": {
+				"useArrayFind": "error",
+				"noExcessiveNestedTestSuites": "error",
+				"noUselessStringRaw": "error",
+				"noUselessStringConcat": "error",
+				"useSimplifiedLogicExpression": "error",
+				"useWhile": "error",
+				"noBannedTypes": "off"
+			},
+			"correctness": {
+				"noRestrictedElements": "error",
+				"noUndeclaredDependencies": "warn",
+				"useExhaustiveDependencies": "error",
+				"noUnusedVariables": {
+					"level": "warn",
+					"fix": "none"
+				}
+			},
+			"suspicious": {
+				"useIterableCallbackReturn": "off",
+				"noProto": "error",
+				"noLeakedRender": "off", // Currently too many false positives as of v2.5.12
+				"noConsole": {
+					"level": "warn",
+					"options": {
+						"allow": ["info", "warn", "error"]
+					}
+				},
+				"noConstantBinaryExpressions": "error",
+				"noDuplicateTestHooks": "error",
+				"noEmptyBlockStatements": "error",
+				"noExportsInTest": "error",
+				"noExplicitAny": "off",
+				"noFocusedTests": "warn",
+				"noMisplacedAssertion": "error"
+			},
+			"style": {
+				"noExportedImports": "error",
+				"noNonNullAssertion": "off",
+				"useConsistentEnumValueType": "error",
+				"useConsistentMethodSignatures": "error",
+				"useErrorCause": "error",
+				"noMultiAssign": "error"
+			},
+			"nursery": {
+				"useSortedClasses": {
+					"level": "error",
+					"fix": "safe",
+					"options": {
+						"functions": ["cva", "cn"]
+					}
+				},
+				"useAwaitThenable": "off" // Currently too many false positives as of v2.5.12
+			}
+		}
+	},
+	"javascript": {
+		"formatter": {
+			"jsxQuoteStyle": "double",
+			"quoteProperties": "preserve",
+			"trailingCommas": "none",
+			"semicolons": "asNeeded",
+			"arrowParentheses": "asNeeded",
+			"bracketSameLine": false,
+			"quoteStyle": "single",
+			"attributePosition": "auto",
+			"bracketSpacing": true
+		},
+		"linter": {
+			"enabled": true
+		}
+	},
+	"html": {
+		"formatter": {
+			"enabled": true,
+			"selfCloseVoidElements": "always",
+			"indentScriptAndStyle": false
+		},
+		"linter": {
+			"enabled": true
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["**/package.json", "**/*.yml", "**/*.yaml"],
+			"formatter": {
+				"indentStyle": "space",
+				"indentWidth": 2,
+				"lineWidth": 200
+			}
+		},
+		{
+			"includes": ["workers/**"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noUndeclaredDependencies": "off"
+					}
+				}
+			}
+		}
+	]
+}

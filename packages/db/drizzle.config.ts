@@ -1,8 +1,8 @@
-import { defineConfig } from "drizzle-kit";
+import { defineConfig } from 'drizzle-kit'
 
 export default defineConfig({
-  dialect: "sqlite",
-  schema: "./schema.ts",
-  out: "./drizzle",
-  migrations: { prefix: "timestamp" },
-});
+	dialect: 'sqlite',
+	schema: './schema.ts',
+	out: './drizzle',
+	migrations: { prefix: 'timestamp' }
+})

@@ -12,6 +12,7 @@ Use Node.js 24 and Yarn 4.12.0. With Corepack enabled, the repository selects th
 
 ```sh
 yarn install --immutable
+yarn generate
 yarn db:migrate
 yarn dev
 ```
@@ -30,12 +31,12 @@ STEAM_API_KEY=
 
 ```sh
 yarn check
-yarn test
-yarn build
 yarn deploy --dry-run
 ```
 
-The tests run the Worker with a temporary D1 database and mock Steam locally. After changing the schema in `packages/db/schema.ts`, run `yarn db:generate` and `yarn db:migrate` to generate and apply the Drizzle migration. [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
+`yarn check` runs Biome, TypeScript, and Vitest. Pull requests run the same checks in GitHub Actions. Use `yarn format` to format files and `yarn lint` to check formatting and lint rules. `yarn generate` refreshes the React Router and Wrangler declarations. Wrangler reads `workers/.dev.vars.template` for binding names during generation.
+
+`yarn test` builds the app, runs the Worker with a temporary D1 database, and mocks Steam locally. After changing `packages/db/schema.ts`, run `yarn db:generate` and `yarn db:migrate` to generate and apply the Drizzle migration. [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
 
 ## Deploy to Cloudflare Workers
 

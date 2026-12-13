@@ -2,14 +2,17 @@ import { reactRouter } from "@react-router/dev/vite";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
+const apiOrigin = `http://localhost:${process.env.API_PORT || 8788}`;
+
 export default defineConfig({
   plugins: [reactRouter(), tailwind()],
   server: {
-    port: 1337,
+    port: Number(process.env.PORT || 1337),
+    strictPort: Boolean(process.env.PORT),
     proxy: {
-      "/api": "http://localhost:8788",
-      "/filter": "http://localhost:8788",
-      "/mcp": "http://localhost:8788",
+      "/api": apiOrigin,
+      "/filter": apiOrigin,
+      "/mcp": apiOrigin,
     },
   },
 });

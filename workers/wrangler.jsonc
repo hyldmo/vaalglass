@@ -1,6 +1,7 @@
 {
 	"$schema": "../node_modules/wrangler/config-schema.json",
 	"name": "vaalglass-mcp",
+	"account_id": "c8c7ccb7eeb85a9f45d757ad57cae67b",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -14,6 +15,7 @@
 		{
 			"binding": "DB",
 			"database_name": "vaalglass",
+			"database_id": "841cd540-3411-492c-b723-83987719a8df",
 			"migrations_dir": "../packages/db/drizzle",
 			"migrations_pattern": "../packages/db/drizzle/*/migration.sql"
 		}

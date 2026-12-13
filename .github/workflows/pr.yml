@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn biome ci

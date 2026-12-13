@@ -1,4 +1,5 @@
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@ui-sdk/react/dialog'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
@@ -23,7 +24,8 @@ import {
 	Save,
 	SlidersHorizontal,
 	Trash2,
-	Upload
+	Upload,
+	X
 } from 'lucide-react'
 import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react'
 import keywords from '../workers/src/data/poe2-keywords.json'
@@ -267,19 +269,79 @@ export default function Studio() {
 							<LogOut size={15} aria-hidden="true" /> Sign out
 						</button>
 					) : account.data?.passwordSignInAvailable ? (
-						<button
-							className="outline-button"
-							disabled={authPending}
-							type="button"
-							aria-expanded={authMode !== null}
-							aria-controls="account-form"
-							onClick={() => {
+						<Dialog
+							open={authMode !== null}
+							onOpenChange={open => {
 								setError('')
-								setAuthMode(authMode ? null : 'sign-in')
+								setAuthMode(open ? 'sign-in' : null)
 							}}
 						>
-							<LogIn size={15} aria-hidden="true" /> Sign in
-						</button>
+							<DialogTrigger className="outline-button" disabled={authPending}>
+								<LogIn size={15} aria-hidden="true" /> Sign in
+							</DialogTrigger>
+							<DialogBackdrop className="dialog-backdrop" />
+							<DialogContent className="panel frame account-panel">
+								<form className="settings" key={authMode} onSubmit={signInWithPassword}>
+									<DialogTitle>
+										{authMode === 'sign-up' ? 'Create an account' : 'Sign in'}
+									</DialogTitle>
+									{error && (
+										<p className="message error" role="alert">
+											<CircleAlert size={17} aria-hidden="true" />
+											{error}
+										</p>
+									)}
+									<label className="field">
+										Username
+										<input
+											name="username"
+											autoComplete="username"
+											autoCapitalize="none"
+											spellCheck={false}
+											required
+										/>
+									</label>
+									<label className="field">
+										Password
+										<input
+											name="password"
+											type="password"
+											autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
+											required
+										/>
+									</label>
+									<button className="primary-button" type="submit" disabled={authPending}>
+										{authMode === 'sign-up' ? 'Create account' : 'Sign in'}
+									</button>
+								</form>
+								<div className="header-actions">
+									{account.data?.steamSignInAvailable && (
+										<button
+											className="outline-button"
+											type="button"
+											disabled={authPending}
+											onClick={signInWithSteam}
+										>
+											Sign in with Steam
+										</button>
+									)}
+									<button
+										className="quiet-button"
+										type="button"
+										disabled={authPending}
+										onClick={() => {
+											setError('')
+											setAuthMode(authMode === 'sign-up' ? 'sign-in' : 'sign-up')
+										}}
+									>
+										{authMode === 'sign-up' ? 'Back to sign in' : 'Create an account'}
+									</button>
+								</div>
+								<DialogClose className="dialog-close" aria-label="Close">
+									<X size={18} aria-hidden="true" />
+								</DialogClose>
+							</DialogContent>
+						</Dialog>
 					) : null}
 				</div>
 			</Navigation>
@@ -296,59 +358,6 @@ export default function Studio() {
 						</p>
 					)}
 				</div>
-
-				{!user && authMode && (
-					<section className="panel frame account-panel" id="account-form" aria-labelledby="account-title">
-						<form className="settings" key={authMode} onSubmit={signInWithPassword}>
-							<h2 id="account-title">{authMode === 'sign-up' ? 'Create an account' : 'Sign in'}</h2>
-							<label className="field">
-								Username
-								<input
-									name="username"
-									autoComplete="username"
-									autoCapitalize="none"
-									spellCheck={false}
-									required
-								/>
-							</label>
-							<label className="field">
-								Password
-								<input
-									name="password"
-									type="password"
-									autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
-									required
-								/>
-							</label>
-							<button className="primary-button" type="submit" disabled={authPending}>
-								{authMode === 'sign-up' ? 'Create account' : 'Sign in'}
-							</button>
-						</form>
-						<div className="header-actions">
-							{account.data?.steamSignInAvailable && (
-								<button
-									className="outline-button"
-									type="button"
-									disabled={authPending}
-									onClick={signInWithSteam}
-								>
-									Sign in with Steam
-								</button>
-							)}
-							<button
-								className="quiet-button"
-								type="button"
-								disabled={authPending}
-								onClick={() => {
-									setError('')
-									setAuthMode(authMode === 'sign-up' ? 'sign-in' : 'sign-up')
-								}}
-							>
-								{authMode === 'sign-up' ? 'Back to sign in' : 'Create an account'}
-							</button>
-						</div>
-					</section>
-				)}
 
 				<div className="studio-grid">
 					<form className="panel frame settings" onSubmit={submit}>

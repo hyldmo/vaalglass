@@ -1,0 +1,272 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { z } from "zod";
+import keywords from "./data/poe2-keywords.json";
+import starterThemes from "./data/starter-themes.json";
+import themeSchema from "./data/theme-schema.json";
+import { diffFilters, inspectTaxonomy, validateFilter } from "./filter";
+import { fetchArguments, neverSink } from "./neversink";
+import {
+  applyTheme,
+  generateRule,
+  ruleArguments,
+  themeArguments,
+} from "./themes";
+
+const source = z
+  .string()
+  .describe("Inline filter text or neversink:<strictness>[:<style>[:<ref>]].");
+const consoleSafe = z.boolean().default(false);
+const annotations = { readOnlyHint: true, openWorldHint: false };
+const networkAnnotations = { ...annotations, openWorldHint: true };
+
+function toolResult(result: Record<string, unknown>) {
+  const { filter_text, patched_text, ...summary } = result;
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(summary) }],
+    structuredContent: result,
+  };
+}
+
+function registerMcp(
+  upstream: ReturnType<typeof neverSink>,
+  downloadUrl: string,
+) {
+  const mcp = new McpServer(
+    { name: "vaalglass", version: "1.0.0" },
+    {
+      instructions:
+        "Fetch NeverSink Path of Exile 2 loot filters, inspect tags, validate syntax, apply themes, compare filters, and generate new rule blocks.",
+    },
+  );
+
+  mcp.registerTool(
+    "list_neversink_filters",
+    {
+      description:
+        "List NeverSink PoE 2 strictness files, style folders, and latest release.",
+      inputSchema: { refresh_cache: z.boolean().default(false) },
+      annotations: networkAnnotations,
+    },
+    async ({ refresh_cache }) => toolResult(await upstream.list(refresh_cache)),
+  );
+
+  mcp.registerTool(
+    "fetch_neversink_filter",
+    {
+      description:
+        "Fetch a NeverSink filter, its raw download URL, and its SHA-256. Complete text is in structuredContent.filter_text.",
+      inputSchema: fetchArguments,
+      annotations: networkAnnotations,
+    },
+    async (input) => toolResult(await upstream.describeFilter(input)),
+  );
+
+  mcp.registerTool(
+    "inspect_filter_taxonomy",
+    {
+      description:
+        "Group NeverSink block headers by $type->, $tier->, and visibility, with sample conditions and colors.",
+      inputSchema: {
+        filter_path_or_text: source,
+        type_filter: z.string().nullish(),
+      },
+      annotations: networkAnnotations,
+    },
+    async ({ filter_path_or_text, type_filter }) =>
+      toolResult(
+        inspectTaxonomy(
+          await upstream.resolve(filter_path_or_text),
+          type_filter,
+        ),
+      ),
+  );
+
+  mcp.registerTool(
+    "apply_theme_to_filter",
+    {
+      description:
+        "Apply a starter or custom theme. Complete text is in structuredContent.patched_text. POST the same JSON arguments to download_url to save the .filter file.",
+      inputSchema: themeArguments,
+      annotations: networkAnnotations,
+    },
+    async (input) =>
+      toolResult({
+        ...(await applyTheme(
+          await upstream.resolve(input.filter_source),
+          input,
+        )),
+        download_url: downloadUrl,
+      }),
+  );
+
+  mcp.registerTool(
+    "validate_poe2_filter",
+    {
+      description:
+        "Validate PoE 2 loot-filter syntax and optionally check console sound compatibility.",
+      inputSchema: { filter_path_or_text: source, console_safe: consoleSafe },
+      annotations: networkAnnotations,
+    },
+    async ({ filter_path_or_text, console_safe }) =>
+      toolResult(
+        validateFilter(
+          await upstream.resolve(filter_path_or_text),
+          console_safe,
+        ),
+      ),
+  );
+
+  mcp.registerTool(
+    "diff_filters",
+    {
+      description:
+        "Compare semantic groups, visibility, and BaseType changes between two filters.",
+      inputSchema: { filter_a: source, filter_b: source },
+      annotations: networkAnnotations,
+    },
+    async ({ filter_a, filter_b }) => {
+      const [a, b] = await Promise.all([
+        upstream.resolve(filter_a),
+        upstream.resolve(filter_b),
+      ]);
+      return toolResult(diffFilters(a, b));
+    },
+  );
+
+  mcp.registerTool(
+    "generate_custom_rule_block",
+    {
+      description:
+        "Generate and validate a Show, Hide, or Minimal block using the supplied PoE 2 conditions.",
+      inputSchema: ruleArguments,
+      annotations,
+    },
+    (input) => toolResult(generateRule(input)),
+  );
+
+  for (const [name, uri, value] of [
+    ["PoE 2 syntax keywords", "poe2://syntax/keywords", keywords],
+    ["Starter themes", "poe2://themes/starters", starterThemes],
+    ["Theme schema", "poe2://schema/theme", themeSchema],
+  ] as const) {
+    mcp.registerResource(
+      name,
+      uri,
+      { mimeType: "application/json" },
+      async () => ({
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(value, null, 2),
+          },
+        ],
+      }),
+    );
+  }
+
+  mcp.registerPrompt(
+    "audit-my-filter",
+    {
+      description:
+        "Audit filter syntax, console compatibility, and visual hierarchy.",
+      argsSchema: {
+        filter_source: source,
+        console_safe: z.enum(["true", "false"]).optional(),
+      },
+    },
+    ({ filter_source, console_safe }) =>
+      prompt(
+        `Audit the Path of Exile 2 filter ${JSON.stringify(filter_source)}. Run validate_poe2_filter with console_safe=${console_safe ?? "false"}. Then inspect_filter_taxonomy. Check whether T15 Waystones and upper-tier rares stand out, solid backgrounds are reserved for jackpot drops, and small Gold and low-value currency are subdued. Report issues in priority order and suggest concrete theme or rule changes.`,
+      ),
+  );
+
+  mcp.registerPrompt(
+    "build-custom-theme",
+    {
+      description:
+        "Gather preferences and build a custom theme for the latest NeverSink release.",
+    },
+    () =>
+      prompt(
+        "Ask the user three questions about mapping speed and strictness, preferred contrast and colors, and build-specific drops and console support. Read poe2://schema/theme and poe2://themes/starters. Get the latest release tag with list_neversink_filters, inspect its taxonomy, and apply a compatible theme with integer RGBA colors. Validate the resulting filter with the chosen console setting.",
+      ),
+  );
+
+  return mcp;
+}
+
+function prompt(text: string) {
+  return {
+    messages: [
+      { role: "user" as const, content: { type: "text" as const, text } },
+    ],
+  };
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/mcp" && url.pathname !== "/filter")
+      return new Response("Not found", { status: 404 });
+    const origin = request.headers.get("Origin");
+    if (
+      origin &&
+      (origin !== url.origin ||
+        (url.protocol === "http:" &&
+          !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+    ) {
+      return new Response("Invalid Origin", { status: 403 });
+    }
+    if (request.method !== "POST") {
+      return new Response("Method not allowed", {
+        status: 405,
+        headers: { Allow: "POST" },
+      });
+    }
+
+    const upstream = neverSink(url.origin, ctx, env.GITHUB_TOKEN);
+    if (url.pathname === "/filter") {
+      if (
+        request.headers
+          .get("Content-Type")
+          ?.split(";")[0]
+          .trim()
+          .toLowerCase() !== "application/json"
+      ) {
+        return new Response("Expected application/json", { status: 415 });
+      }
+      try {
+        const input = themeArguments.parse(await request.json());
+        const { patched_text, theme_id } = await applyTheme(
+          await upstream.resolve(input.filter_source),
+          input,
+        );
+        return new Response(patched_text, {
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${theme_id}.filter"`,
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (error) {
+        return Response.json(
+          { error: error instanceof Error ? error.message : String(error) },
+          { status: 400 },
+        );
+      }
+    }
+
+    const mcp = registerMcp(upstream, new URL("/filter", url).href);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      enableJsonResponse: true,
+    });
+    await mcp.connect(transport);
+    try {
+      return await transport.handleRequest(request);
+    } finally {
+      await mcp.close();
+    }
+  },
+} satisfies ExportedHandler<{ GITHUB_TOKEN?: string }>;

@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://Demonad112.github.io/poe2-filter-codex/schemas/theme-schema.json",
+  "title": "PoE2FilterThemeBundle",
+  "description": "Shared contract between poe2-filter-codex (GitHub Pages Website) and poe2-filter-mcp (Standalone MCP Server).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "game_version",
+    "themes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "game_version": {
+      "type": "string",
+      "examples": [
+        "PoE2-1.0.0"
+      ]
+    },
+    "themes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Theme"
+      }
+    }
+  },
+  "$defs": {
+    "RGBA": {
+      "type": "object",
+      "required": [
+        "r",
+        "g",
+        "b",
+        "a"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "r": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "g": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "b": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "a": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      }
+    },
+    "MinimapIcon": {
+      "type": "object",
+      "required": [
+        "size",
+        "color",
+        "shape"
+      ],
+      "properties": {
+        "size": {
+          "type": "integer",
+          "enum": [
+            -1,
+            0,
+            1,
+            2
+          ]
+        },
+        "color": {
+          "type": "string",
+          "enum": [
+            "Red",
+            "Green",
+            "Blue",
+            "Brown",
+            "White",
+            "Yellow",
+            "Cyan",
+            "Grey",
+            "Orange",
+            "Pink",
+            "Purple"
+          ]
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "Circle",
+            "Diamond",
+            "Hexagon",
+            "Square",
+            "Star",
+            "Triangle",
+            "Cross",
+            "Moon",
+            "Raindrop",
+            "Kite",
+            "Pentagon",
+            "UpsideDownHouse"
+          ]
+        }
+      }
+    },
+    "PlayEffect": {
+      "type": "object",
+      "required": [
+        "color"
+      ],
+      "properties": {
+        "color": {
+          "type": "string",
+          "enum": [
+            "None",
+            "Red",
+            "Green",
+            "Blue",
+            "Brown",
+            "White",
+            "Yellow",
+            "Cyan",
+            "Grey",
+            "Orange",
+            "Pink",
+            "Purple"
+          ]
+        },
+        "temp": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "RuleStyle": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "sample_item",
+        "header_regex",
+        "text",
+        "border",
+        "background"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "sample_item": {
+          "type": "string"
+        },
+        "header_regex": {
+          "type": "string",
+          "description": "Case-insensitive regex matched against NeverSink block header line."
+        },
+        "font_size": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 45
+        },
+        "text": {
+          "$ref": "#/$defs/RGBA"
+        },
+        "border": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RGBA"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "background": {
+          "$ref": "#/$defs/RGBA"
+        },
+        "minimap_icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MinimapIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "play_effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlayEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Theme": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "tagline",
+        "recommended_base_style",
+        "rules"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tagline": {
+          "type": "string"
+        },
+        "recommended_base_style": {
+          "type": "string",
+          "enum": [
+            "NORMAL",
+            "DARKMODE",
+            "ZEN",
+            "AURA",
+            "COBALT",
+            "MYTHIC",
+            "NEBULA",
+            "SUNPRISM",
+            "VAAL"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RuleStyle"
+          }
+        }
+      }
+    }
+  }
+}

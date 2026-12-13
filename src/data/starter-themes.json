@@ -1,0 +1,318 @@
+{
+  "schema_version": "1.0.0",
+  "game_version": "PoE2-1.0.0",
+  "themes": [
+    {
+      "id": "obsidian_neon",
+      "name": "Obsidian Neon",
+      "tagline": "High-contrast dark plates with non-overlapping neon borders for peripheral scanning.",
+      "recommended_base_style": "DARKMODE",
+      "rules": [
+        {
+          "id": "currency_t1",
+          "label": "Currency T1",
+          "sample_item": "DIVINE ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t1\\b",
+          "font_size": 45,
+          "text": { "r": 217, "g": 4, "b": 41, "a": 255 },
+          "border": { "r": 217, "g": 4, "b": 41, "a": 255 },
+          "background": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "minimap_icon": { "size": 0, "color": "White", "shape": "Star" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "currency_t2_3",
+          "label": "Currency T2-3",
+          "sample_item": "CHAOS ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t[23]\\b",
+          "font_size": 38,
+          "text": { "r": 255, "g": 159, "b": 28, "a": 255 },
+          "border": { "r": 255, "g": 159, "b": 28, "a": 255 },
+          "background": { "r": 26, "g": 18, "b": 11, "a": 240 },
+          "minimap_icon": { "size": 1, "color": "Orange", "shape": "Circle" },
+          "play_effect": { "color": "Orange", "temp": false }
+        },
+        {
+          "id": "currency_t4",
+          "label": "Currency T4",
+          "sample_item": "EXALTED ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t4\\b",
+          "font_size": 35,
+          "text": { "r": 255, "g": 209, "b": 102, "a": 255 },
+          "border": { "r": 255, "g": 209, "b": 102, "a": 255 },
+          "background": { "r": 30, "g": 27, "b": 18, "a": 235 },
+          "minimap_icon": { "size": 2, "color": "Yellow", "shape": "Circle" },
+          "play_effect": { "color": "Yellow", "temp": true }
+        },
+        {
+          "id": "uniques_t1",
+          "label": "Uniques T1 / MultiSpecial",
+          "sample_item": "UNIQUE ITEM",
+          "header_regex": "\\$type->uniques.*(t1|multispecial)",
+          "font_size": 42,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 255, "g": 107, "b": 0, "a": 255 },
+          "background": { "r": 184, "g": 59, "b": 0, "a": 255 },
+          "minimap_icon": { "size": 0, "color": "Orange", "shape": "Star" },
+          "play_effect": { "color": "Orange", "temp": false }
+        },
+        {
+          "id": "fragments_t2_3",
+          "label": "Map Fragments T2-3",
+          "sample_item": "BREACHSTONE",
+          "header_regex": "\\$type->.*fragment.*\\$tier->t[23]\\b",
+          "font_size": 38,
+          "text": { "r": 255, "g": 77, "b": 255, "a": 255 },
+          "border": { "r": 255, "g": 77, "b": 255, "a": 255 },
+          "background": { "r": 31, "g": 10, "b": 36, "a": 240 },
+          "minimap_icon": { "size": 1, "color": "Pink", "shape": "Hexagon" },
+          "play_effect": { "color": "Pink", "temp": false }
+        },
+        {
+          "id": "uncut_gems_19",
+          "label": "Uncut Gems 19+",
+          "sample_item": "UNCUT GEM 19",
+          "header_regex": "\\$type->gems.*(19|20|high)",
+          "font_size": 36,
+          "text": { "r": 0, "g": 245, "b": 212, "a": 255 },
+          "border": { "r": 0, "g": 245, "b": 212, "a": 255 },
+          "background": { "r": 6, "g": 31, "b": 30, "a": 240 },
+          "minimap_icon": { "size": 1, "color": "Cyan", "shape": "Triangle" },
+          "play_effect": { "color": "Cyan", "temp": false }
+        },
+        {
+          "id": "waystones_t15",
+          "label": "Waystones T15",
+          "sample_item": "WAYSTONE T15",
+          "header_regex": "\\$type->waystones.*(t15|15)",
+          "font_size": 40,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 255, "g": 42, "b": 84, "a": 255 },
+          "background": { "r": 43, "g": 8, "b": 16, "a": 250 },
+          "minimap_icon": { "size": 0, "color": "Red", "shape": "Square" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "rare_t4_5",
+          "label": "Rare Gear T4-5 (Rank A)",
+          "sample_item": "GEMINI BOW",
+          "header_regex": "\\$type->.*rare.*(tier4|tier5|t4|t5)",
+          "font_size": 36,
+          "text": { "r": 82, "g": 255, "b": 184, "a": 255 },
+          "border": { "r": 0, "g": 214, "b": 143, "a": 255 },
+          "background": { "r": 8, "g": 28, "b": 21, "a": 240 },
+          "minimap_icon": { "size": 2, "color": "Green", "shape": "Cross" },
+          "play_effect": { "color": "Green", "temp": true }
+        },
+        {
+          "id": "timelost_jewels",
+          "label": "Time-Lost Jewels",
+          "sample_item": "TIME-LOST JEWEL",
+          "header_regex": "\\$type->.*jewel.*timelost",
+          "font_size": 38,
+          "text": { "r": 0, "g": 187, "b": 249, "a": 255 },
+          "border": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "background": { "r": 10, "g": 36, "b": 99, "a": 250 },
+          "minimap_icon": { "size": 1, "color": "Cyan", "shape": "Diamond" },
+          "play_effect": { "color": "Cyan", "temp": false }
+        }
+      ]
+    },
+    {
+      "id": "gilded_classic",
+      "name": "Gilded Classic",
+      "tagline": "Upgraded classic PoE jewel tones with crisp contrast and separated T4-5 rares.",
+      "recommended_base_style": "NORMAL",
+      "rules": [
+        {
+          "id": "currency_t1",
+          "label": "Currency T1",
+          "sample_item": "DIVINE ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t1\\b",
+          "font_size": 45,
+          "text": { "r": 184, "g": 0, "b": 31, "a": 255 },
+          "border": { "r": 184, "g": 0, "b": 31, "a": 255 },
+          "background": { "r": 255, "g": 248, "b": 240, "a": 255 },
+          "minimap_icon": { "size": 0, "color": "Red", "shape": "Star" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "currency_t2_3",
+          "label": "Currency T2-3",
+          "sample_item": "CHAOS ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t[23]\\b",
+          "font_size": 38,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 255, "g": 89, "b": 94, "a": 255 },
+          "background": { "r": 143, "g": 29, "b": 33, "a": 245 },
+          "minimap_icon": { "size": 1, "color": "Red", "shape": "Circle" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "currency_t4",
+          "label": "Currency T4",
+          "sample_item": "EXALTED ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t4\\b",
+          "font_size": 35,
+          "text": { "r": 26, "g": 20, "b": 11, "a": 255 },
+          "border": { "r": 26, "g": 20, "b": 11, "a": 255 },
+          "background": { "r": 233, "g": 196, "b": 106, "a": 245 },
+          "minimap_icon": { "size": 2, "color": "Yellow", "shape": "Circle" },
+          "play_effect": { "color": "Yellow", "temp": true }
+        },
+        {
+          "id": "uniques_t1",
+          "label": "Uniques T1 / MultiSpecial",
+          "sample_item": "UNIQUE ITEM",
+          "header_regex": "\\$type->uniques.*(t1|multispecial)",
+          "font_size": 42,
+          "text": { "r": 255, "g": 158, "b": 68, "a": 255 },
+          "border": { "r": 175, "g": 96, "b": 37, "a": 255 },
+          "background": { "r": 36, "g": 17, "b": 6, "a": 240 },
+          "minimap_icon": { "size": 0, "color": "Brown", "shape": "Star" },
+          "play_effect": { "color": "Brown", "temp": false }
+        },
+        {
+          "id": "fragments_t2_3",
+          "label": "Map Fragments T2-3",
+          "sample_item": "BREACHSTONE",
+          "header_regex": "\\$type->.*fragment.*\\$tier->t[23]\\b",
+          "font_size": 38,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 217, "g": 70, "b": 239, "a": 255 },
+          "background": { "r": 88, "g": 28, "b": 135, "a": 245 },
+          "minimap_icon": { "size": 1, "color": "Purple", "shape": "Hexagon" },
+          "play_effect": { "color": "Purple", "temp": false }
+        },
+        {
+          "id": "uncut_gems_19",
+          "label": "Uncut Gems 19+",
+          "sample_item": "UNCUT GEM 19",
+          "header_regex": "\\$type->gems.*(19|20|high)",
+          "font_size": 36,
+          "text": { "r": 13, "g": 27, "b": 42, "a": 255 },
+          "border": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "background": { "r": 56, "g": 189, "b": 248, "a": 245 },
+          "minimap_icon": { "size": 1, "color": "Blue", "shape": "Triangle" },
+          "play_effect": { "color": "Blue", "temp": false }
+        },
+        {
+          "id": "waystones_t15",
+          "label": "Waystones T15",
+          "sample_item": "WAYSTONE T15",
+          "header_regex": "\\$type->waystones.*(t15|15)",
+          "font_size": 40,
+          "text": { "r": 0, "g": 0, "b": 0, "a": 255 },
+          "border": { "r": 255, "g": 0, "b": 51, "a": 255 },
+          "background": { "r": 248, "g": 249, "b": 250, "a": 255 },
+          "minimap_icon": { "size": 0, "color": "Red", "shape": "Square" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "rare_t4_5",
+          "label": "Rare Gear T4-5 (Rank A)",
+          "sample_item": "GEMINI BOW",
+          "header_regex": "\\$type->.*rare.*(tier4|tier5|t4|t5)",
+          "font_size": 36,
+          "text": { "r": 11, "g": 19, "b": 43, "a": 255 },
+          "border": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "background": { "r": 46, "g": 196, "b": 182, "a": 245 },
+          "minimap_icon": { "size": 2, "color": "Cyan", "shape": "Cross" },
+          "play_effect": { "color": "Cyan", "temp": true }
+        },
+        {
+          "id": "timelost_jewels",
+          "label": "Time-Lost Jewels",
+          "sample_item": "TIME-LOST JEWEL",
+          "header_regex": "\\$type->.*jewel.*timelost",
+          "font_size": 38,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 52, "g": 211, "b": 153, "a": 255 },
+          "background": { "r": 6, "g": 95, "b": 70, "a": 250 },
+          "minimap_icon": { "size": 1, "color": "Green", "shape": "Diamond" },
+          "play_effect": { "color": "Green", "temp": false }
+        }
+      ]
+    },
+    {
+      "id": "tactical_minimalist",
+      "name": "Tactical Minimalist",
+      "tagline": "Low-strain matte plates built for juiced Breach/Delirium loot explosions.",
+      "recommended_base_style": "ZEN",
+      "rules": [
+        {
+          "id": "currency_t1",
+          "label": "Currency T1",
+          "sample_item": "DIVINE ORB",
+          "header_regex": "\\$type->currency.*\\$tier->t1\\b",
+          "font_size": 45,
+          "text": { "r": 0, "g": 0, "b": 0, "a": 255 },
+          "border": { "r": 0, "g": 255, "b": 170, "a": 255 },
+          "background": { "r": 0, "g": 255, "b": 170, "a": 255 },
+          "minimap_icon": { "size": 0, "color": "Green", "shape": "Star" },
+          "play_effect": { "color": "Green", "temp": false }
+        },
+        {
+          "id": "currency_t2_4",
+          "label": "Currency T2-4",
+          "sample_item": "CHAOS / EXALT",
+          "header_regex": "\\$type->currency.*\\$tier->t[234]\\b",
+          "font_size": 36,
+          "text": { "r": 255, "g": 243, "b": 176, "a": 255 },
+          "border": { "r": 224, "g": 159, "b": 62, "a": 255 },
+          "background": { "r": 20, "g": 20, "b": 20, "a": 235 },
+          "minimap_icon": { "size": 1, "color": "Yellow", "shape": "Circle" },
+          "play_effect": { "color": "Yellow", "temp": true }
+        },
+        {
+          "id": "fragments_t2_3",
+          "label": "Map Fragments T2-3",
+          "sample_item": "BREACHSTONE",
+          "header_regex": "\\$type->.*fragment.*\\$tier->t[23]\\b",
+          "font_size": 36,
+          "text": { "r": 255, "g": 112, "b": 166, "a": 255 },
+          "border": { "r": 255, "g": 112, "b": 166, "a": 255 },
+          "background": { "r": 26, "g": 11, "b": 18, "a": 235 },
+          "minimap_icon": { "size": 1, "color": "Pink", "shape": "Hexagon" },
+          "play_effect": { "color": "Pink", "temp": false }
+        },
+        {
+          "id": "waystones_t15",
+          "label": "Waystones T15",
+          "sample_item": "WAYSTONE T15",
+          "header_regex": "\\$type->waystones.*(t15|15)",
+          "font_size": 40,
+          "text": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "border": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "background": { "r": 217, "g": 4, "b": 41, "a": 250 },
+          "minimap_icon": { "size": 0, "color": "Red", "shape": "Square" },
+          "play_effect": { "color": "Red", "temp": false }
+        },
+        {
+          "id": "rare_t4_5",
+          "label": "Rare Gear T4-5 (Rank A)",
+          "sample_item": "GEMINI BOW",
+          "header_regex": "\\$type->.*rare.*(tier4|tier5|t4|t5)",
+          "font_size": 35,
+          "text": { "r": 114, "g": 239, "b": 221, "a": 255 },
+          "border": { "r": 114, "g": 239, "b": 221, "a": 255 },
+          "background": { "r": 11, "g": 26, "b": 26, "a": 235 },
+          "minimap_icon": { "size": 2, "color": "Cyan", "shape": "Cross" },
+          "play_effect": { "color": "Cyan", "temp": true }
+        },
+        {
+          "id": "timelost_jewels",
+          "label": "Time-Lost Jewels",
+          "sample_item": "TIME-LOST JEWEL",
+          "header_regex": "\\$type->.*jewel.*timelost",
+          "font_size": 36,
+          "text": { "r": 200, "g": 182, "b": 255, "a": 255 },
+          "border": { "r": 200, "g": 182, "b": 255, "a": 255 },
+          "background": { "r": 24, "g": 18, "b": 43, "a": 240 },
+          "minimap_icon": { "size": 1, "color": "Purple", "shape": "Diamond" },
+          "play_effect": { "color": "Purple", "temp": false }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+<svg
+	xmlns="http://www.w3.org/2000/svg"
+	xmlns:xlink="http://www.w3.org/1999/xlink"
+	width="108"
+	height="108"
+	viewBox="0 0 108 108"
+	fill="none"
+	stroke="#b8924f"
+	stroke-width="1.5"
+	aria-hidden="true"
+>
+	<defs>
+		<path id="key" d="M1.75 24V1.75H24M15.75 27V15.75H27V22H21V20" />
+	</defs>
+	<rect x="8.75" y="8.75" width="90.5" height="90.5" />
+	<use href="#key" xlink:href="#key" />
+	<use href="#key" xlink:href="#key" transform="matrix(-1 0 0 1 108 0)" />
+	<use href="#key" xlink:href="#key" transform="matrix(1 0 0 -1 0 108)" />
+	<use href="#key" xlink:href="#key" transform="matrix(-1 0 0 -1 108 108)" />
+</svg>

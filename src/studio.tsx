@@ -1,3 +1,16 @@
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Radio, RadioGroup } from '@ui-sdk/react/radio'
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectItemIndicator,
+	SelectLabel,
+	SelectTrigger,
+	SelectValue
+} from '@ui-sdk/react/select'
 import {
 	ArrowDownToLine,
 	Check,
@@ -5,8 +18,6 @@ import {
 	CircleAlert,
 	CodeXml,
 	Copy,
-	FileText,
-	Layers3,
 	LogIn,
 	LogOut,
 	Save,
@@ -14,7 +25,7 @@ import {
 	Trash2,
 	Upload
 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type CSSProperties, type FormEvent, type ReactNode, useState } from 'react'
 import keywords from '../workers/src/data/poe2-keywords.json'
 import starterThemes from '../workers/src/data/starter-themes.json'
 import { authClient } from './lib/auth'
@@ -45,6 +56,63 @@ function downloadFilter(text: string, filename: string) {
 	link.download = `${filename.replace(/[^\w .-]/g, '_') || 'vaalglass'}.filter`
 	link.click()
 	setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => `rgb(${r} ${g} ${b} / ${a / 255})`
+
+function Choice({
+	label,
+	value,
+	onChange,
+	items,
+	description,
+	children
+}: {
+	label: string
+	value: string
+	onChange: (value: string) => void
+	items: { value: string; label: string }[]
+	description?: string
+	children?: ReactNode
+}) {
+	return (
+		<Select items={items} value={value} onValueChange={next => next && onChange(next)}>
+			<div className="field">
+				<SelectLabel>{label}</SelectLabel>
+				<SelectTrigger className="trigger">
+					<SelectValue />
+					{children}
+					<ChevronDown size={16} aria-hidden="true" />
+				</SelectTrigger>
+				{description && <span className="helper">{description}</span>}
+			</div>
+			<SelectContent className="options" sideOffset={6}>
+				{items.map(item => (
+					<SelectItem key={item.value} value={item.value}>
+						{item.label}
+						<SelectItemIndicator>
+							<Check size={15} aria-hidden="true" />
+						</SelectItemIndicator>
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	)
+}
+
+function Line({ text }: { text: string }) {
+	const body = text.trimStart()
+	const word = body.split(/\s/, 1)[0]
+	if (word.startsWith('#')) return <span className="line comment">{text}</span>
+	return (
+		<span className="line">
+			{text.slice(0, text.length - body.length)}
+			<span className={/^(Show|Hide|Minimal|Continue|Import)$/.test(word) ? 'keyword' : undefined}>{word}</span>
+			<span className={body.slice(word.length).trimStart().startsWith('#') ? 'comment' : 'value'}>
+				{body.slice(word.length)}
+			</span>
+		</span>
+	)
 }
 
 export default function Studio() {
@@ -216,11 +284,8 @@ export default function Studio() {
 				</div>
 			</Navigation>
 
-			<main className="shell main">
-				<div className="intro">
-					<h1>Loot filter studio</h1>
-					<p>Theme, validate, and download your Path of Exile 2 loot filter.</p>
-				</div>
+			<main className="studio">
+				<h1 className="sr-only">Loot filter studio</h1>
 
 				<div aria-live="polite">
 					{notice && <p className="message">{notice}</p>}
@@ -233,7 +298,7 @@ export default function Studio() {
 				</div>
 
 				{!user && authMode && (
-					<section className="panel account-panel" id="account-form" aria-labelledby="account-title">
+					<section className="panel frame account-panel" id="account-form" aria-labelledby="account-title">
 						<form className="settings" key={authMode} onSubmit={signInWithPassword}>
 							<h2 id="account-title">{authMode === 'sign-up' ? 'Create an account' : 'Sign in'}</h2>
 							<label className="field">
@@ -286,67 +351,58 @@ export default function Studio() {
 				)}
 
 				<div className="studio-grid">
-					<form className="panel settings" onSubmit={submit}>
+					<form className="panel frame settings" onSubmit={submit}>
 						<h2>
 							<SlidersHorizontal size={19} aria-hidden="true" /> Filter setup
 						</h2>
 
-						<fieldset>
-							<legend>Base filter</legend>
-							<div className="segmented">
-								<label>
-									<input
-										type="radio"
-										name="source"
-										checked={source === 'neversink'}
-										onChange={() => setSource('neversink')}
-									/>
-									NeverSink
-								</label>
-								<label>
-									<input
-										type="radio"
-										name="source"
-										checked={source === 'local'}
-										onChange={() => setSource('local')}
-									/>
-									Upload or paste
-								</label>
-							</div>
-						</fieldset>
+						<Field className="field">
+							<FieldLabel>Base filter</FieldLabel>
+							<SegmentedControl
+								className="segmented"
+								value={source}
+								onValueChange={value => value && setSource(value === 'local' ? 'local' : 'neversink')}
+							>
+								<SegmentedControlIndicator />
+								<SegmentedControlItem value="neversink">NeverSink</SegmentedControlItem>
+								<SegmentedControlItem value="local">
+									<Upload size={16} aria-hidden="true" /> Upload or paste
+								</SegmentedControlItem>
+							</SegmentedControl>
+						</Field>
 
 						{source === 'neversink' ? (
-							<div className="field-pair">
-								<label className="field">
-									Strictness
-									<span className="select">
-										<select
-											value={strictness}
-											onChange={event => setStrictness(event.target.value)}
-										>
-											{keywords.strictness_levels.map(value => (
-												<option key={value} value={value}>
-													{value[0]} · {titleCase(value.slice(2))}
-												</option>
-											))}
-										</select>
-										<ChevronDown size={15} aria-hidden="true" />
-									</span>
-								</label>
-								<label className="field">
-									Base style
-									<span className="select">
-										<select value={style} onChange={event => setStyle(event.target.value)}>
-											{keywords.neversink_styles.map(value => (
-												<option key={value} value={value}>
-													{titleCase(value)}
-												</option>
-											))}
-										</select>
-										<ChevronDown size={15} aria-hidden="true" />
-									</span>
-								</label>
-							</div>
+							<>
+								<Field className="field">
+									<div className="field-head">
+										<FieldLabel>Strictness</FieldLabel>
+										<output>
+											{strictness[0]} · {titleCase(strictness.slice(2))}
+										</output>
+									</div>
+									<RadioGroup
+										className="diamonds"
+										value={strictness}
+										onValueChange={value => value && setStrictness(value)}
+									>
+										{keywords.strictness_levels.map(value => (
+											<Radio
+												key={value}
+												value={value}
+												aria-label={`${value[0]} · ${titleCase(value.slice(2))}`}
+											>
+												<span aria-hidden="true">{value[0]}</span>
+											</Radio>
+										))}
+									</RadioGroup>
+								</Field>
+								<Choice
+									label="Base style"
+									value={style}
+									onChange={setStyle}
+									items={keywords.neversink_styles.map(value => ({ value, label: titleCase(value) }))}
+								/>
+							</>
 						) : (
 							<>
 								<label className="file-button outline-button">
@@ -380,21 +436,30 @@ export default function Studio() {
 							</>
 						)}
 
-						<label className="field">
-							Theme
-							<span className="select">
-								<select value={theme} onChange={event => setTheme(event.target.value)}>
-									{starterThemes.themes.map(({ id, name }) => (
-										<option key={id} value={id}>
-											{name}
-										</option>
+						<Choice
+							label="Theme"
+							value={theme}
+							onChange={setTheme}
+							items={[
+								...starterThemes.themes.map(({ id, name }) => ({ value: id, label: name })),
+								{ value: 'custom', label: 'Custom theme' }
+							]}
+							description={currentTheme?.tagline}
+						>
+							{currentTheme && (
+								<span className="swatches" aria-hidden="true">
+									{currentTheme.rules.slice(0, 3).map(rule => (
+										<i
+											key={rule.id}
+											style={{
+												background: rgba(rule.background),
+												borderColor: rgba(rule.border)
+											}}
+										/>
 									))}
-									<option value="custom">Custom theme</option>
-								</select>
-								<ChevronDown size={15} aria-hidden="true" />
-							</span>
-							{currentTheme && <span className="helper">{currentTheme.tagline}</span>}
-						</label>
+								</span>
+							)}
+						</Choice>
 						{theme === 'custom' && (
 							<label className="field">
 								Theme JSON or HTTPS URL
@@ -408,26 +473,32 @@ export default function Studio() {
 						)}
 
 						<label className="toggle">
-							<input
-								type="checkbox"
+							<Checkbox
 								checked={consoleSafe}
-								onChange={event => setConsoleSafe(event.target.checked)}
-							/>
+								onCheckedChange={checked => setConsoleSafe(checked === true)}
+							>
+								<CheckboxIndicator>
+									<Check size={14} aria-hidden="true" />
+								</CheckboxIndicator>
+							</Checkbox>
 							<span>
 								<strong>Console-compatible sounds</strong>
 								<small>Replace PC-only audio with built-in game sounds.</small>
 							</span>
 						</label>
 
-						<button className="primary-button" type="submit" disabled={preview.isPending}>
-							<Layers3 size={17} aria-hidden="true" />{' '}
-							{preview.isPending ? 'Building filter…' : 'Build filter'}
+						<button className="forge-button" type="submit" disabled={preview.isPending}>
+							{preview.isPending ? 'Building…' : 'Build filter'}
 						</button>
 					</form>
 
-					<section className="panel output" aria-busy={preview.isPending}>
+					<section
+						className="panel frame output"
+						aria-busy={preview.isPending}
+						aria-labelledby="preview-title"
+					>
 						<div className="output-header">
-							<h2>
+							<h2 id="preview-title">
 								<CodeXml size={19} aria-hidden="true" /> Filter preview
 							</h2>
 							{result && (
@@ -436,19 +507,13 @@ export default function Studio() {
 									type="button"
 									onClick={() => downloadFilter(result.patched_text, name)}
 								>
-									<ArrowDownToLine size={15} aria-hidden="true" /> Download
+									<ArrowDownToLine size={16} aria-hidden="true" /> Download
 								</button>
 							)}
 						</div>
 						{result ? (
 							<>
 								<div className="stats">
-									<span>
-										<strong>{result.validation.block_count}</strong> blocks
-									</span>
-									<span>
-										<strong>{result.total_patched}</strong> themed
-									</span>
 									<span className={result.validation.valid ? 'valid' : 'invalid'}>
 										{result.validation.valid ? (
 											<Check size={16} aria-hidden="true" />
@@ -459,10 +524,19 @@ export default function Studio() {
 											? 'Syntax valid'
 											: `${result.validation.error_count} errors`}
 									</span>
+									<span>{result.validation.block_count.toLocaleString()} blocks</span>
+									<span>{result.total_patched.toLocaleString()} themed</span>
 								</div>
 								{/* biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the preview. */}
-								<pre tabIndex={0} role="region" aria-label="Filter preview">
-									<code>{result.preview_snippet}</code>
+								<pre className="code" tabIndex={0} role="region" aria-label="Filter code">
+									<code>
+										{result.preview_snippet
+											.split(/\r?\n/)
+											.map((text, index) => ({ text, number: index + 1 }))
+											.map(line => (
+												<Line key={line.number} text={line.text} />
+											))}
+									</code>
 								</pre>
 								{(result.validation.issues.length > 0 || result.warnings.length > 0) && (
 									<details className="diagnostics" open={!result.validation.valid || undefined}>
@@ -508,22 +582,48 @@ export default function Studio() {
 								)}
 							</>
 						) : (
-							<div className="empty">
-								<span>
-									<FileText size={25} aria-hidden="true" />
-								</span>
-								<p>
+							<>
+								<div className="drops-head">
+									<h3>{currentTheme?.name ?? 'Custom theme'}</h3>
+									<span>Sample drops</span>
+								</div>
+								<div className="ground">
+									{currentTheme ? (
+										currentTheme.rules.map(rule => (
+											<span
+												key={rule.id}
+												className="drop"
+												style={
+													{
+														'--size': rule.font_size,
+														'--text': rgba(rule.text),
+														'--edge': rgba(rule.border),
+														'--fill': rgba(rule.background)
+													} as CSSProperties
+												}
+											>
+												{titleCase(rule.sample_item)}
+											</span>
+										))
+									) : (
+										<p>Build the filter to see your custom theme in its rules.</p>
+									)}
+								</div>
+								<div className="ornament" aria-hidden="true">
+									<i />
+								</div>
+								<p className="hint">
 									{preview.isPending
-										? 'Building your preview…'
-										: 'Build a filter to preview its rules here.'}
+										? 'Building your filter…'
+										: 'Build the filter to check its rules and download it.'}
 								</p>
-							</div>
+							</>
 						)}
 					</section>
 				</div>
 
 				{user && (
-					<section className="panel saved">
+					<section className="panel frame saved">
 						<h2>
 							<Save size={18} aria-hidden="true" /> Saved filters
 						</h2>
@@ -564,7 +664,12 @@ export default function Studio() {
 
 				<footer>
 					<a href="https://github.com/hyldmo/vaalglass">Source code</a>
-					<a href="https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2">NeverSink filters</a>
+					<div className="ornament" aria-hidden="true">
+						<i />
+					</div>
+					<a className="text-right" href="https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2">
+						NeverSink filters
+					</a>
 				</footer>
 			</main>
 		</>

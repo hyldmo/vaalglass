@@ -29,11 +29,14 @@
     "db:migrate:remote": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
+    "@fontsource-variable/cinzel": "^5.3.1",
     "@react-router/node": "7.15.0",
     "@tanstack/react-query": "^5.90.20",
     "@trpc/client": "11.9.0",
     "@trpc/react-query": "11.9.0",
     "@trpc/server": "11.9.0",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
     "better-auth": "^1.7.29",
     "better-auth-steam": "0.3.0",
     "isbot": "^5",

@@ -1017,6 +1017,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/cinzel@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource-variable/cinzel@npm:5.3.1"
+  checksum: 10c0/10361bf6976cc3c5805a834d24d6f0d15e83b0cc727da2d22df4d4110a6ee94302911e381502473db2161b89bfed0b78a8f0085a88ed25a1592602c920a31878
+  languageName: node
+  linkType: hard
+
 "@hono/node-server@npm:^1.19.9 || ^2.0.5":
   version: 2.1.11
   resolution: "@hono/node-server@npm:2.1.11"
@@ -2151,6 +2158,28 @@ __metadata:
   dependencies:
     "@types/yargs-parser": "npm:*"
   checksum: 10c0/fbebf57e1d04199e5e7eb0c67a402566fa27177ee21140664e63da826408793d203d262b48f8f41d4a7665126393d2e952a463e960e761226def247d9bbcdbd0
+  languageName: node
+  linkType: hard
+
+"@ui-sdk/core@npm:0.1.0-beta.24":
+  version: 0.1.0-beta.24
+  resolution: "@ui-sdk/core@npm:0.1.0-beta.24"
+  checksum: 10c0/a8fd555e510bc3a60ce27a775de873b7d70b778d7c716c6438a52fbd6d3a2f3db4af692c0c4f18bd248b5af4f9ac6fb3bbcea729e93bc555902052c729334ad1
+  languageName: node
+  linkType: hard
+
+"@ui-sdk/react@npm:0.1.0-beta.24":
+  version: 0.1.0-beta.24
+  resolution: "@ui-sdk/react@npm:0.1.0-beta.24"
+  peerDependencies:
+    "@types/react": ">=19.2.10"
+    "@ui-sdk/core": ^0.1.0-beta.24
+    react: ">=19"
+    react-dom: ">=19"
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/140a8735994ff5a3ea3dde8bc6461a35b3f3f97bd53ba76a33531b8c47ebbf2b65edf7ad3e6ffb090c5c25851df105abc9dc6a0df49d5d3f30ced4380da35c5d
   languageName: node
   linkType: hard
 
@@ -4968,6 +4997,7 @@ __metadata:
   resolution: "vaalglass@workspace:."
   dependencies:
     "@biomejs/biome": "npm:2.5.12"
+    "@fontsource-variable/cinzel": "npm:^5.3.1"
     "@react-router/dev": "npm:7.15.0"
     "@react-router/node": "npm:7.15.0"
     "@tailwindcss/vite": "npm:^4.1.18"
@@ -4978,6 +5008,8 @@ __metadata:
     "@types/node": "npm:^24"
     "@types/react": "npm:^19.2.10"
     "@types/react-dom": "npm:^19.2.3"
+    "@ui-sdk/core": "npm:0.1.0-beta.24"
+    "@ui-sdk/react": "npm:0.1.0-beta.24"
     better-auth: "npm:^1.7.29"
     better-auth-steam: "npm:0.3.0"
     isbot: "npm:^5"

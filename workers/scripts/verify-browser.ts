@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { runBundle } from '../../src/combat/bundle'
 import { run } from '../../wasm/runtime'
 import { editBuild, exportText, parseBuild } from '../src/build/model'
-import { compareBuilds } from '../src/combat/service'
+import { compareBuilds, engineOptions } from '../src/combat/service'
 
 const dir = process.argv[2] ?? '.context/wasm'
 const read = (file: string) => readFileSync(join(dir, file))
@@ -65,3 +65,68 @@ for (const [stat, [a, b]] of Object.entries(expected)) {
 	assert.ok(Math.abs(row.baseline - a) <= tolerance && Math.abs(row.candidate - b) <= tolerance, JSON.stringify(row))
 	console.info(row)
 }
+
+// Give the control character enough Intelligence for its level 20 Fireball.
+const caster = await parseBuild(
+	readFileSync('engine/fixtures/control.xml', 'utf8').replace(
+		'</CustomModifierBlock>',
+		'+200 to Intelligence\n</CustomModifierBlock>'
+	)
+)
+const job = engineOptions(caster, { build: caster.xml, clean: false })
+const items = [
+	{
+		price: 1.25,
+		text: 'Rarity: UNIQUE\nSanguine Diviner\nBone Wand\nImplicits: 0\n40% more Spell Damage\n25% of Spell Mana Cost Converted to Life Cost'
+	},
+	{
+		price: 5.5,
+		text: 'Rarity: UNIQUE\nSnakepit\nPearl Ring\nImplicits: 1\n9% increased Cast Speed\n25% increased Spell Damage\n13% increased Cast Speed'
+	},
+	{
+		price: 1,
+		text: "Rarity: UNIQUE\nMing's Heart\nAmethyst Ring\nImplicits: 0\nGain 35% of Damage as Extra Chaos Damage\n20% reduced maximum Life"
+	},
+	{ price: 7, text: 'Rarity: UNIQUE\nExpensive\nPearl Ring\nImplicits: 0\n300% increased Spell Damage' }
+]
+const upgrades = {
+	items,
+	goal: 'CombinedDPS' as const,
+	budget: 6.75,
+	keepLife: true,
+	keepResists: true,
+	noLifeCost: false,
+	combine: true
+}
+const [search, noLifeCost] = await runBundle(
+	[
+		{ ...job, upgrades },
+		{ ...job, upgrades: { ...upgrades, noLifeCost: true } }
+	],
+	manifest.revision,
+	run
+)
+assert.ok(search.upgrades && noLifeCost.upgrades)
+assert.deepEqual(
+	search.upgrades.plans.map(p => p.cost),
+	[1.25, 5.5, 6.75]
+)
+assert.deepEqual(
+	noLifeCost.upgrades.plans.map(p => p.cost),
+	[5.5]
+)
+const best = search.upgrades.plans.at(-1)!
+assert.ok(best.stats.LifeCost > 0)
+assert.ok(best.stats.CombinedDPS > search.upgrades.singles.at(-1)!.stats.CombinedDPS)
+const equipped = editBuild(
+	caster.xml,
+	Object.entries(best.swaps).map(([slot, index]) => ({
+		op: 'item',
+		set: caster.active.items,
+		slot,
+		text: items[index].text
+	}))
+)
+const [reloaded] = await runBundle([{ ...job, xml: equipped.xml }], manifest.revision, run)
+assert.equal(best.stats.CombinedDPS, reloaded.stats.CombinedDPS)
+console.info('Upgrade search agrees with the equipped build', best.stats.CombinedDPS)

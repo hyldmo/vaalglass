@@ -1,6 +1,22 @@
 // Runs one PoB2 calculation in a fresh WebAssembly instance, so no state survives between jobs. Works in browsers,
 // Web Workers, Cloudflare Workers and Node. The instance can only read the bundle; it has no network, files or shell.
-// The contract matches the reference engine's POST /calculate (engine/README.md#http-api).
+// Browser jobs can also compare a priced set of items against the same loaded build.
+
+export type UpgradeSearch = {
+	items: { text: string; price: number }[]
+	budget: number
+	goal: 'CombinedDPS' | 'FullDPS' | 'TotalEHP'
+	keepLife: boolean
+	keepResists: boolean
+	noLifeCost: boolean
+	combine: boolean
+}
+
+export type UpgradePlan = {
+	swaps: Record<string, number>
+	cost: number
+	stats: Record<string, number>
+}
 
 export type Job = {
 	xml: string
@@ -8,6 +24,7 @@ export type Job = {
 	weaponSet?: number
 	configuration?: Record<string, string | number | boolean>
 	clean?: boolean
+	upgrades?: UpgradeSearch
 }
 export type Version = { upstream: string; game: string; revision: string; fixes: string[] }
 export type Result = {
@@ -17,6 +34,7 @@ export type Result = {
 	version: Version
 	assumptions: string[]
 	unsupported: string[]
+	upgrades?: { tested: number; skipped: number; singles: UpgradePlan[]; plans: UpgradePlan[] }
 	/** Wasm memory after the job. Memory never shrinks, so this is the job's peak. */
 	memoryBytes: number
 }
@@ -109,7 +127,13 @@ export async function run(
 	const { version, files, data } = open(bundle)
 	const tree = job.clean ? 'clean/' : 'patched/'
 	const input = encoder.encode(
-		JSON.stringify({ xml: job.xml, skill: job.skill, weaponSet: job.weaponSet, configuration: job.configuration })
+		JSON.stringify({
+			xml: job.xml,
+			skill: job.skill,
+			weaponSet: job.weaponSet,
+			configuration: job.configuration,
+			upgrades: job.upgrades
+		})
 	)
 	let inputOffset = 0
 	const output: Uint8Array[] = []
@@ -252,6 +276,7 @@ export async function run(
 			...version.limitations
 		],
 		unsupported: result.unsupported,
+		...(job.upgrades ? { upgrades: result.upgrades } : {}),
 		memoryBytes: exports.memory.buffer.byteLength
 	}
 }

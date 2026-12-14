@@ -43,6 +43,7 @@ function fromImage(image: string) {
 
 function bundle(engine: string, worker: boolean) {
 	const files = new Map<string, Buffer>([['bridge/calc.lua', readFileSync(join(root, 'engine/bridge/calc.lua'))]])
+	files.set('bridge/upgrades.lua', readFileSync(join(root, 'wasm/upgrades.lua')))
 	const clean = walk(join(engine, 'clean')).filter(included).sort()
 	for (const path of clean) files.set(`clean/${path}`, readFileSync(join(engine, 'clean', path)))
 	// The patched tree only stores files that differ from clean.

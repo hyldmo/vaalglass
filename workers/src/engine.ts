@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import pin from '../../engine/upstream.json' with { type: 'json' }
+import type { Job as BrowserJob } from '../../wasm/runtime'
 import type { Bindings } from './auth'
 
 export const upstream = pin.commit
@@ -24,23 +25,30 @@ export async function getRelease(env: Bindings) {
 	return activeRelease.parse(await object.json())
 }
 
+const plan = z.object({
+	swaps: z.record(z.string(), z.number().int().nonnegative()),
+	cost: z.number().positive(),
+	stats: z.record(z.string(), z.number())
+})
+
 export const calculation = z.object({
 	stats: z.record(z.string(), z.number()),
 	skill: z.string(),
 	weaponSet: z.number(),
 	version,
 	assumptions: z.array(z.string()),
-	unsupported: z.array(z.string())
+	unsupported: z.array(z.string()),
+	upgrades: z
+		.object({
+			tested: z.number(),
+			skipped: z.number(),
+			singles: z.array(plan),
+			plans: z.array(plan)
+		})
+		.optional()
 })
 
-export type Job = {
-	xml: string
-	treeVersion?: string
-	skill?: number
-	weaponSet?: number
-	configuration?: Record<string, string | number | boolean>
-	clean?: boolean
-}
+export type Job = BrowserJob & { treeVersion?: string }
 
 export function treeId(version: string) {
 	const parts = version.split(/[._]/)

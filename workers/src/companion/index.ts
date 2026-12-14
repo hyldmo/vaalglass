@@ -4,7 +4,7 @@ import { parseBuild } from '../build'
 import { MAX_CONTENT_CHARS } from '../build/codec'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
-import { compareUpgrade, exchangeHour, leagues, marketPrices, priceHistory, valueBuild } from './economy'
+import { compareUpgrade, exchangeHour, leagues, marketPrices, priceHistory, upgradePrices, valueBuild } from './economy'
 import { gameState, readClientLog, readGameConfig } from './game'
 import { categories, currencies } from './market'
 
@@ -34,6 +34,9 @@ async function upgrade(input: z.output<z.ZodObject<typeof upgradeArgs>>) {
 export const router = t.router({
 	hour: publicProcedure.input(z.object(hourArgs)).query(({ input }) => exchangeHour(input.league, input.hour)),
 	leagues: publicProcedure.query(() => leagues()),
+	upgradePrices: publicProcedure
+		.input(z.object({ league, currency }))
+		.query(({ input }) => upgradePrices(input.league, input.currency)),
 	prices: publicProcedure
 		.input(z.object({ league, category, currency }))
 		.query(({ input }) => marketPrices(input.league, input.category, input.currency)),

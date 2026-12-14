@@ -240,6 +240,16 @@ app.get('/api/pob/active.json', async c => {
 	const release = await getRelease(c.env)
 	return release?.wasm ? c.json(release) : c.notFound()
 })
+// helper.json in the latest release names the newest installer, which may belong to an earlier release.
+app.get('/api/helper/download', async c => {
+	const releases = 'https://github.com/hyldmo/vaalglass/releases'
+	const response = await fetch(`${releases}/latest/download/helper.json`, { headers: { 'User-Agent': 'Vaalglass' } })
+	const manifest = response.ok ? ((await response.json().catch(() => null)) as { url?: unknown } | null) : null
+	const setup = URL.parse(String(manifest?.url))
+	return setup?.href.startsWith(`${releases}/download/`)
+		? c.redirect(setup.href)
+		: c.text('The helper download is unavailable.', 503)
+})
 app.on(['GET', 'POST'], '/api/auth/*', c => {
 	const auth = createAuth(c.env, new URL(c.req.url))
 	return auth ? auth.handler(c.req.raw) : c.json({ error: 'Sign-in is unavailable.' }, 503)

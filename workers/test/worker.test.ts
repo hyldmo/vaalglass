@@ -17,6 +17,8 @@ const steamPlayers = new Map([
 	['76561198000000001', 'Player 1'],
 	['76561198000000002', 'Player 2']
 ])
+const releases = 'https://github.com/hyldmo/vaalglass/releases'
+let helperManifest: unknown
 let scratch: string
 let worker: Miniflare
 let url: URL
@@ -41,7 +43,7 @@ beforeAll(async () => {
 				STEAM_API_KEY: 'steam-test-key',
 				BETTER_AUTH_SECRET: randomBytes(32).toString('hex')
 			},
-			outboundService: mockSteam
+			outboundService: mockOutbound
 		})
 	)
 	url = await worker.ready
@@ -384,7 +386,7 @@ test('saves complete builds to the signed-in account, updates them in place and 
 	// Random notes keep the compressed build above D1's 2 MB value limit.
 	const large = `﻿${xml.replace('<Notes>', `<Notes>${randomBytes(2_400_000).toString('base64')}`)}`
 	const updated = await api('savedBuilds.save', 'POST', { id, name: 'Duelist v2', xml: large }, owner)
-	assert.deepEqual(updated.json.result.data, { id }, JSON.stringify(updated.json))
+	assert.equal(updated.json.result.data.id, id, JSON.stringify(updated.json))
 	for (const invalid of ['not a build', xml.replaceAll('PathOfBuilding2', 'PathOfBuilding')]) {
 		const rejected = await api('savedBuilds.save', 'POST', { id, name: 'Broken', xml: invalid }, owner)
 		assert.equal(rejected.response.status, 400)
@@ -445,7 +447,8 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 	const text = 'Show\n  BaseType == "Divine Orb"\n'
 	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
 	const filter = (await api('saved.create', 'POST', { name: 'Mine', text }, owner)).json.result.data.id
-	const build = (await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)).json.result.data.id
+	const saved = (await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)).json.result.data
+	const build = saved.id
 	const foreign = (await api('saved.create', 'POST', { name: 'Theirs', text }, other)).json.result.data.id
 
 	const files = await asHelper('files', access_token)
@@ -457,6 +460,8 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 			{ key: `build:${build}`, folder: 'pob2', name: 'Duelist' }
 		]
 	)
+	// The helper records the saved version, so it does not download a build it just uploaded.
+	assert.equal(files.json.result.data[1].version, saved.version)
 	assert.equal((await asHelper('file', access_token, { key: `filter:${filter}` })).json.result.data.content, text)
 	assert.equal((await asHelper('file', access_token, { key: `build:${build}` })).json.result.data.content, xml)
 	assert.equal((await asHelper('file', access_token, { key: `filter:${foreign}` })).status, 404)
@@ -470,8 +475,52 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 	assert.equal((await asHelper('files', access_token)).status, 401)
 })
 
-async function mockSteam(request: Request) {
+test('keeps the helper game state private to its owner and stores only known, bounded fields', async () => {
+	const owner = await signInThroughSteam('76561198000000001')
+	const other = await signInThroughSteam('76561198000000002')
+	const report = {
+		game: {
+			character: { name: 'Kalandra', class: 'Witch', level: 42 },
+			area: { name: 'The Grelwood', level: 3, entered_at: '2026-12-14 10:00:00' },
+			deaths: 1,
+			afk: false,
+			gateway: 'eu',
+			last_event_at: '2026-12-14 10:00:00',
+			lines_read: 1200,
+			events_recognized: 7
+		},
+		config: { gateway: 'Europe', language: 'en', display: { VSync: 'true' }, input: {}, omitted: 12 }
+	}
+	const send = (body: unknown, cookie?: string) => api('helper.reportGame', 'POST', body, cookie)
+	assert.equal((await send(report)).response.status, 401)
+	assert.equal((await send({ game: null, config: null }, owner)).response.status, 200)
+	const extra = { ...report, raw: 'Client.txt line', game: { ...report.game, whisper: '@Friend hi' } }
+	assert.equal((await send(extra, owner)).response.status, 200)
+	const oversized = { ...report, config: { ...report.config, display: { VSync: 'x'.repeat(1000) } } }
+	assert.equal((await send(oversized, owner)).response.status, 400)
+
+	const { updated_at, ...stored } = (await api('helper.game', 'GET', undefined, owner)).json.result.data
+	assert.deepEqual(stored, report)
+	assert.equal(typeof updated_at, 'number')
+	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
+})
+
+test('the helper download follows the latest release manifest, and only into this repository', async () => {
+	const download = () => fetch(new URL('/api/helper/download', url), { redirect: 'manual' })
+	const setup = `${releases}/download/v1.1.0/VaalglassHelperSetup.exe`
+	helperManifest = { version: '1.1.0', id: 'a', url: setup }
+	const found = await download()
+	assert.equal(found.status, 302)
+	assert.equal(found.headers.get('Location'), setup)
+	helperManifest = { version: '1.2.0', id: 'b', url: 'https://example.com/VaalglassHelperSetup.exe' }
+	assert.equal((await download()).status, 503)
+})
+
+async function mockOutbound(request: Request) {
 	const endpoint = new URL(request.url)
+	if (request.method === 'GET' && endpoint.href === `${releases}/latest/download/helper.json`) {
+		return Response.json(helperManifest)
+	}
 	if (request.method === 'POST' && endpoint.href === 'https://steamcommunity.com/openid/login') {
 		const assertion = new URLSearchParams(await request.text())
 		assert.equal(assertion.get('openid.mode'), 'check_authentication')

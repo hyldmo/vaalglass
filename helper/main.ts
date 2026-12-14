@@ -6,7 +6,10 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
-import { EXTENSIONS, type Folder, type Saved, saveFile } from './files.ts'
+import { Rejected, uploadBuilds } from './builds.ts'
+import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
+import { syncGame } from './game.ts'
+import { startTray } from './tray.ts'
 
 declare const HELPER_VERSION: string | undefined
 const VERSION = typeof HELPER_VERSION === 'string' ? HELPER_VERSION : '0.0.0-dev'
@@ -14,7 +17,7 @@ const USER_AGENT = `VaalglassHelper/${VERSION}`
 const CLIENT_ID = 'vaalglass-helper'
 const POLL = 10_000
 const MAX_BACKOFF = 5 * 60_000
-const UPDATE_EVERY = 6 * 60 * 60_000
+const UPDATE_EVERY = 60 * 60_000
 const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : join(tmpdir(), 'vaalglass-helper.sock')
 const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
 const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
@@ -31,6 +34,8 @@ const server = serverUrl.origin
 let state: State
 let documents: string
 let pairingUrl: string | undefined
+let shown = 'Starting'
+let tray: ((status: string) => void) | undefined
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -44,6 +49,14 @@ function log(line: string) {
 	} catch {
 		// A full disk or a locked log must not stop the sync.
 	}
+}
+
+/** Shows what the helper does in the tray, and logs each change once. */
+function status(text: string) {
+	if (text === shown) return
+	shown = text
+	log(text)
+	tray?.(text)
 }
 
 function load(): State {
@@ -88,18 +101,32 @@ const post = (path: string, body: object) =>
 		signal: AbortSignal.timeout(30_000)
 	})
 
-async function trpc<T>(procedure: string, input?: unknown) {
-	const query = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`
+async function call<T>(procedure: string, query: string, init: RequestInit = {}) {
 	const response = await fetch(new URL(`/api/trpc/${procedure}${query}`, server), {
-		headers: { 'User-Agent': USER_AGENT, Authorization: `Bearer ${state.token}` },
+		...init,
+		headers: {
+			'User-Agent': USER_AGENT,
+			Authorization: `Bearer ${state.token}`,
+			'Content-Type': 'application/json'
+		},
 		// A redirect could carry the token to another host.
 		redirect: 'error',
 		signal: AbortSignal.timeout(30_000)
 	})
 	if (response.status === 401) throw new Unauthorized()
+	if (response.status === 400) {
+		const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } }
+		throw new Rejected(body.error?.message ?? `${procedure} answered 400`)
+	}
 	if (!response.ok) throw new Error(`${procedure} answered ${response.status}`)
 	return ((await response.json()) as { result: { data: T } }).result.data
 }
+
+const trpc = <T>(procedure: string, input?: unknown) =>
+	call<T>(procedure, input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`)
+
+const mutate = <T>(procedure: string, input: unknown) =>
+	call<T>(procedure, '', { method: 'POST', body: JSON.stringify(input) })
 
 async function pair() {
 	for (;;) {
@@ -115,6 +142,7 @@ async function pair() {
 		if (typeof code.device_code !== 'string' || typeof code.verification_uri !== 'string' || !(code.expires_in > 0))
 			throw new Error('The device code reply is incomplete')
 		pairingUrl = code.verification_uri_complete ?? code.verification_uri
+		status('Waiting for sign-in')
 		// Open the browser once per pairing, not on every code renewal.
 		if (!state.prompted) {
 			state.prompted = true
@@ -159,7 +187,6 @@ async function folderDir(folder: Folder) {
 	return dir
 }
 
-// shortcut: never deletes files the server stops listing, add removal of unchanged helper files when players ask.
 async function sync() {
 	const listing = await trpc<unknown>('helper.files')
 	if (!Array.isArray(listing)) throw new Error('helper.files returned no list')
@@ -171,6 +198,18 @@ async function sync() {
 			Object.hasOwn(EXTENSIONS, file.folder)
 	)
 	const live = new Set(files.map(file => file.key))
+	// Only a listing where every entry is well formed may delete files.
+	if (files.length === listing.length)
+		for (const [key, record] of Object.entries(state.files)) {
+			// The player's own files keep their records, so skip them without a save.
+			if (live.has(key) || record.own) continue
+			try {
+				if (await forget(state.files, key)) log(`Deleted ${record.path}`)
+				save()
+			} catch (error) {
+				log(`Could not delete ${record.path}: ${message(error)}`)
+			}
+		}
 	for (const file of files) {
 		if (state.files[file.key]?.version === file.version) continue
 		try {
@@ -186,6 +225,12 @@ async function sync() {
 			log(`Could not write ${file.name}: ${message(error)}`)
 		}
 	}
+	return files
+}
+
+async function upload(files: Listing[]) {
+	const dir = await folderDir('pob2')
+	if (dir) await uploadBuilds(dir, files, state.files, input => mutate('savedBuilds.save', input), save, log)
 }
 
 async function loop() {
@@ -197,8 +242,17 @@ async function loop() {
 				save()
 				log('Paired')
 			}
-			await sync()
+			const files = await sync()
+			await upload(files).catch(error => {
+				if (error instanceof Unauthorized) throw error
+				log(`Could not upload builds: ${message(error)}`)
+			})
+			await syncGame(documents, report => mutate('helper.reportGame', report)).catch(error => {
+				if (error instanceof Unauthorized) throw error
+				log(`Could not send the game state: ${message(error)}`)
+			})
 			failures = 0
+			status(`In sync: ${files.length} ${files.length === 1 ? 'file' : 'files'}`)
 			await sleep(POLL)
 		} catch (error) {
 			if (error instanceof Unauthorized) {
@@ -210,6 +264,7 @@ async function loop() {
 			}
 			failures++
 			log(`Sync failed: ${message(error)}`)
+			status('Sync failed, retrying')
 			await sleep(Math.min(POLL * 2 ** failures, MAX_BACKOFF))
 		}
 	}
@@ -268,31 +323,20 @@ async function update() {
 	const self = await signer(process.execPath)
 	// Unsigned development builds never replace themselves.
 	if (!self) return
-	const response = await fetch('https://api.github.com/repos/hyldmo/vaalglass/releases?per_page=30', {
-		headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' }
-	})
-	if (!response.ok) throw new Error(`GitHub releases answered ${response.status}`)
-	const releases = (await response.json()) as {
-		tag_name: string
-		draft: boolean
-		prerelease: boolean
-		assets: { name: string; browser_download_url: string }[]
-	}[]
-	const latest = releases
-		.filter(release => !(release.draft || release.prerelease) && release.tag_name.startsWith('helper-v'))
-		.map(release => ({
-			version: release.tag_name.slice('helper-v'.length),
-			asset: release.assets.find(asset => asset.name === 'VaalglassHelperSetup.exe')
-		}))
-		.filter(release => release.asset && newer(release.version, VERSION))
-		.sort((a, b) => (newer(a.version, b.version) ? -1 : 1))[0]
-	if (!latest?.asset) return
-	const download = await fetch(latest.asset.browser_download_url, { headers: { 'User-Agent': USER_AGENT } })
+	// Every release carries helper.json. It names the newest helper build, which may belong to an earlier release.
+	const releases = 'https://github.com/hyldmo/vaalglass/releases'
+	const response = await fetch(`${releases}/latest/download/helper.json`, { headers: { 'User-Agent': USER_AGENT } })
+	if (!response.ok) throw new Error(`The release manifest answered ${response.status}`)
+	const latest = (await response.json()) as { version?: unknown; url?: unknown }
+	const url = URL.parse(String(latest.url))
+	if (!(typeof latest.version === 'string' && newer(latest.version, VERSION))) return
+	if (!url?.href.startsWith(`${releases}/download/`)) throw new Error('The release manifest names another download')
+	const download = await fetch(url, { headers: { 'User-Agent': USER_AGENT } })
 	if (!download.ok) throw new Error(`The ${latest.version} download answered ${download.status}`)
 	const setup = join(tmpdir(), `VaalglassHelperSetup-${latest.version}.exe`)
 	await writeFile(setup, new Uint8Array(await download.arrayBuffer()))
 	if ((await signer(setup)) !== self) return log(`Skipped ${latest.version}: its signer does not match this helper`)
-	log(`Updating to ${latest.version}`)
+	status(`Updating to ${latest.version}`)
 	// Setup stops this helper, replaces it and starts the new one.
 	spawn(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { detached: true, stdio: 'ignore' }).unref()
 	process.exit(0)
@@ -326,6 +370,8 @@ const listen = () =>
 		pipe.listen(PIPE, () => resolve(true))
 	})
 
+let updating: Promise<void> | undefined
+
 async function main() {
 	if (await notify()) return
 	// A Unix socket file outlives a crashed development run. Windows removes a pipe with its process.
@@ -335,17 +381,32 @@ async function main() {
 		await notify()
 		return
 	}
-	documents = await documentsDir()
 	log(`Vaalglass Helper ${VERSION} started for ${server}`)
-	const checkUpdate = () => update().catch(error => log(`Update check failed: ${message(error)}`))
+	if (process.platform === 'win32')
+		tray = startTray(
+			VERSION,
+			action => {
+				if (action === 'open') return show()
+				log('Quit from the tray')
+				process.exit(0)
+			},
+			log
+		)
+	// Check before the steps that can fail, so a broken release still installs its fix.
+	const checkUpdate = () => {
+		updating = update().catch(error => log(`Update check failed: ${message(error)}`))
+	}
 	checkUpdate()
 	setInterval(checkUpdate, UPDATE_EVERY)
+	documents = await documentsDir()
 	await loop()
 }
 
 if (args.version) console.info(VERSION)
 else
-	main().catch(error => {
+	main().catch(async error => {
 		log(`Stopped: ${message(error)}`)
+		// Exiting at once would stop an update download that could fix this error.
+		await (updating ?? update().catch(() => undefined))
 		process.exit(1)
 	})

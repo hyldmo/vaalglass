@@ -19,6 +19,7 @@
 		"12": { "x": 1500, "y": -600 },
 		"13": { "x": 1800, "y": -300 },
 		"14": { "x": 1800, "y": 200 },
+		"15": { "x": 750, "y": 150 },
 		"20": { "x": -600, "y": -600 }
 	},
 	"nodes": {
@@ -49,7 +50,7 @@
 			"group": 3,
 			"orbit": 0,
 			"orbitIndex": 0,
-			"out": ["103", "106"],
+			"out": ["103", "106", "120"],
 			"in": ["101"]
 		},
 		"103": {
@@ -218,7 +219,7 @@
 			"group": 20,
 			"orbit": 0,
 			"orbitIndex": 0,
-			"out": ["151"],
+			"out": ["151", "152", "153"],
 			"in": []
 		},
 		"151": {
@@ -227,11 +228,77 @@
 			"ascendancyName": "Ashbinder",
 			"isNotable": true,
 			"stats": ["Ignites you inflict deal Damage 25% faster"],
+			"variantEffects": [
+				{ "effect": 9151, "stats": ["<fire>{20% increased [Fire] Damage}"] },
+				{ "effect": 9152, "stats": ["20% increased Cold Damage"] }
+			],
 			"group": 20,
 			"orbit": 1,
 			"orbitIndex": 2,
 			"out": [],
 			"in": ["150"]
+		},
+		"120": {
+			"gameId": "veiled_pyre",
+			"name": "[Fire|Veiled] Pyre",
+			"isNotable": true,
+			"unlockConstraint": { "nodes": [9151, 154], "ascendancy": "Ashbinder" },
+			"stats": ["20% increased [Fire] Damage"],
+			"group": 15,
+			"orbit": 0,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["102"]
+		},
+		"152": {
+			"gameId": "cinder_gift",
+			"name": "Cinder Gift",
+			"isNotable": true,
+			"isFree": true,
+			"stats": ["+10 to maximum Life"],
+			"ascendancyName": "Ashbinder",
+			"group": 20,
+			"orbit": 1,
+			"orbitIndex": 0,
+			"out": [],
+			"in": ["150"]
+		},
+		"153": {
+			"gameId": "pyre_rites",
+			"name": "Pyre Rites",
+			"isNotable": true,
+			"isMultipleChoice": true,
+			"stats": [],
+			"ascendancyName": "Ashbinder",
+			"group": 20,
+			"orbit": 1,
+			"orbitIndex": 4,
+			"out": [],
+			"in": ["150", "154", "155"]
+		},
+		"154": {
+			"gameId": "rite_of_ash",
+			"name": "Rite of Ash",
+			"multipleChoiceParent": 153,
+			"stats": ["10% increased Fire Damage"],
+			"ascendancyName": "Ashbinder",
+			"group": 20,
+			"orbit": 2,
+			"orbitIndex": 8,
+			"out": ["153"],
+			"in": []
+		},
+		"155": {
+			"gameId": "rite_of_frost",
+			"name": "Rite of Frost",
+			"multipleChoiceParent": 153,
+			"stats": ["10% increased Cold Damage"],
+			"ascendancyName": "Ashbinder",
+			"group": 20,
+			"orbit": 2,
+			"orbitIndex": 9,
+			"out": ["153"],
+			"in": []
 		}
 	}
 }

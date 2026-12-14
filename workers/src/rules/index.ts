@@ -31,11 +31,19 @@ const treeArgs = {
 	build: content.optional().describe('Path of Building XML or share code. Optional when nodes are given.'),
 	nodes: z.array(ref).max(1000).optional().describe('Allocated passive node IDs.'),
 	class_name: z.string().max(100).optional(),
-	ascendancy: z.string().max(100).optional(),
+	ascendancy: z
+		.string()
+		.max(100)
+		.optional()
+		.describe('Ascendancy name. An alternate, such as Abyssal Lich, is allowed.'),
 	tree_version: z.string().max(40).optional(),
 	target: ref.optional().describe('Passive node ID to path to.'),
 	weapon_sets: z.record(z.string().max(40), z.array(ref).max(500)).optional().describe('Extra nodes per weapon set.'),
 	granted: z.array(ref).max(50).optional().describe('Node IDs allocated by items.'),
+	choices: z
+		.record(ref, ref)
+		.optional()
+		.describe('Chosen effect ID per variant node ID. Defaults to the choices saved in the build.'),
 	revision
 }
 
@@ -92,7 +100,8 @@ async function tree(env: Bindings, input: Args<typeof treeArgs>) {
 		ascendancy: input.ascendancy ?? player?.ascendancy,
 		target: input.target,
 		weaponSets: input.weapon_sets ?? (player && activeWeaponSets(player)),
-		granted: input.granted
+		granted: input.granted,
+		choices: input.choices ?? player?.treeSets.find(set => set.id === player.active.tree)?.overrides.variants
 	})
 	return { ...result, snapshot }
 }
@@ -209,7 +218,7 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'analyze_passive_tree',
-		'Check passive allocations for connection to the class start, ascendancy and weapon-set rules, then find the shortest legal path to a target and nearby unallocated notables. Paths never pass through keystones, masteries or nodes the catalog marks as terminal.',
+		'Check passive allocations for connection to the class start, ascendancy, weapon-set, unlock and multiple-choice rules, then find the cheapest legal path to a target and nearby unallocated notables. Paths never pass through keystones, masteries, choice options or nodes the catalog marks as terminal, never use locked nodes, and count free nodes as 0 points.',
 		treeArgs,
 		input => tree(env, input)
 	)

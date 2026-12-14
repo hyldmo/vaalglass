@@ -26,7 +26,9 @@
     "deploy": "yarn build && yarn workspace @vaalglass/workers deploy",
     "db:generate": "yarn workspace @vaalglass/db drizzle-kit generate",
     "db:migrate": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --remote"
+    "db:migrate:remote": "yarn workspace @vaalglass/workers wrangler d1 migrations apply DB --remote",
+    "postinstall": "husky",
+    "release": "semantic-release"
   },
   "dependencies": {
     "@fontsource-variable/cinzel": "^5.3.1",
@@ -47,12 +49,20 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",
+    "@commitlint/cli": "^20.4.2",
+    "@commitlint/config-conventional": "^20.4.2",
     "@react-router/dev": "7.15.0",
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "@semantic-release/github": "^12.0.9",
+    "@semantic-release/release-notes-generator": "^14.1.1",
     "@tailwindcss/vite": "^4.1.18",
     "@types/node": "^24",
     "@types/react": "^19.2.10",
     "@types/react-dom": "^19.2.3",
+    "conventional-changelog-angular": "^8.3.1",
+    "husky": "^9.1.7",
     "numux": "^2.10.3",
+    "semantic-release": "^25.0.9",
     "tailwindcss": "^4.1.18",
     "typescript": "5.9.3",
     "vite": "^7.3.1"

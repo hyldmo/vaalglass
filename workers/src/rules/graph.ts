@@ -12,23 +12,58 @@ export type PassiveNode = {
 	className: string | null
 	classes: string[]
 	ascendancy: string | null
+	/** Class name and slot, such as Shadow1. */
+	ascendancyId: string | null
 	neighbors: string[]
 	stats: string[]
+	/** Sprite key in the official tree export. */
+	icon: string | null
+	/** Centres of curved links, by neighbour ID. A link may be listed on either end. */
+	arcs: Record<string, [number, number]>
 	/** Paths may end on this node but never pass through it. */
 	terminal: boolean
 	start: boolean
+	/** Stat lines with game markup removed. */
+	text: string
+	group: string | null
+	/** Mastery background art. */
+	effectImage: string | null
+	/** Costs no passive point. */
+	free: boolean
+	/** The game hides the links into this node. */
+	hideLinks: boolean
+	blighted: boolean
+	/** Any one of these node or variant effect IDs opens the node, for this ascendancy only when set. */
+	unlock: { nodes: string[]; ascendancy: string | null } | null
+	/** A multiple-choice parent. Its options name it in choiceParent. */
+	choice: boolean
+	choiceParent: string | null
+	/** Effects to choose from. Their IDs can appear in other nodes' unlock lists. */
+	variants: { id: string; text: string }[]
+	/** Versions of this node, keyed by class name or alternate ascendancy name. */
+	overrides: Record<string, Override>
+	/** Ascendancy art slot, on ascendancy starts. */
+	artSlot: number | null
+	/** Ascendancies with no nodes of their own that override this ascendancy's nodes, on its start. */
+	alternates: { name: string; artSlot: number }[]
+	/** Shown at the spot of gated nodes until a choice reveals them, such as "Warband: Training". It does nothing. */
+	placeholder: boolean
 }
+export type Override = { name: string; icon: string | null; text: string; stats: string[] }
 export type Graph = Map<string, PassiveNode>
 
 const passiveKinds = new Set<Entry['kind']>(['keystone', 'notable', 'node'])
 const terminalTypes = new Set(['keystone', 'mastery'])
 const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
 const same = (a: string | null, b: string | undefined) => Boolean(a && b && a.toLowerCase() === b.toLowerCase())
+const list = <T>(value: unknown) => (Array.isArray(value) ? (value as T[]) : [])
+const record = <T>(value: unknown) =>
+	value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, T>) : {}
 
 export function passiveGraph(entries: Entry[]): Graph {
 	const graph: Graph = new Map()
 	for (const entry of entries) {
-		const { x, y, type, neighbors, terminal } = entry.fields
+		const { x, y, type, neighbors, terminal, arcs, unlock, choiceParent, artSlot } = entry.fields
 		if (!passiveKinds.has(entry.kind) || typeof x !== 'number' || typeof y !== 'number') continue
 		const nodeType = text(type) ?? entry.kind
 		const className = text(entry.fields.class)
@@ -47,12 +82,49 @@ export function passiveGraph(entries: Entry[]): Graph {
 					? [className]
 					: [],
 			ascendancy,
+			ascendancyId: text(entry.fields.ascendancyId),
 			neighbors: Array.isArray(neighbors) ? neighbors.filter(id => typeof id === 'string') : [],
 			stats: entry.stats,
-			terminal: terminal === true || terminalTypes.has(nodeType) || entry.kind === 'keystone',
-			start: nodeType === 'start' || nodeType === 'ascendancy-start'
+			icon: text(entry.fields.icon),
+			arcs: arcs && typeof arcs === 'object' ? (arcs as PassiveNode['arcs']) : {},
+			// Choice options end a path: the parent is their only way in.
+			terminal:
+				terminal === true || terminalTypes.has(nodeType) || entry.kind === 'keystone' || Boolean(choiceParent),
+			start: nodeType === 'start' || nodeType === 'ascendancy-start',
+			text: entry.text,
+			group: text(entry.fields.group),
+			effectImage: text(entry.fields.effectImage),
+			free: entry.fields.free === true,
+			hideLinks: entry.fields.hideLinks === true,
+			blighted: entry.fields.blighted === true,
+			unlock: unlock
+				? {
+						nodes: list<string>(record(unlock).nodes),
+						ascendancy: text(record(unlock).ascendancy)
+					}
+				: null,
+			choice: entry.fields.choice === true,
+			choiceParent: text(choiceParent),
+			variants: list(entry.fields.variants),
+			overrides: Object.fromEntries(
+				Object.entries(record<Partial<Override>>(entry.fields.overrides)).map(([key, value]) => [
+					key,
+					{
+						name: value.name ?? entry.name,
+						icon: value.icon ?? null,
+						text: value.text ?? '',
+						stats: value.stats ?? []
+					}
+				])
+			),
+			artSlot: typeof artSlot === 'number' ? artSlot : null,
+			alternates: list(entry.fields.alternates),
+			placeholder: false
 		})
 	}
+	const gated = [...graph.values()].filter(node => node.unlock)
+	for (const node of graph.values())
+		node.placeholder = !node.unlock && gated.some(other => Math.hypot(other.x - node.x, other.y - node.y) < 5)
 	for (const node of graph.values())
 		for (const id of node.neighbors) {
 			const other = graph.get(id)
@@ -78,18 +150,32 @@ export function treeVersionFinding(treeVersion: string | undefined, tree: string
 type TreeInput = {
 	nodes: string[]
 	className: string
+	/** An ascendancy or alternate ascendancy name, such as Abyssal Lich. */
 	ascendancy?: string
 	target?: string
 	/** Extra allocations per weapon set, checked together with the shared nodes. */
 	weaponSets?: Record<string, string[]>
 	/** Nodes allocated by items. They need no connection and give no path. */
 	granted?: string[]
+	/** Variant node ID to the chosen effect ID. */
+	choices?: Record<string, string>
 }
 
 export function analyzeTree(graph: Graph, input: TreeInput) {
 	const findings: Finding[] = []
 	const skipped: string[] = []
-	const ascendancy = input.ascendancy || undefined
+	const requested = input.ascendancy || undefined
+	// An alternate ascendancy uses its base ascendancy's nodes with its own overrides.
+	const base = requested
+		? [...graph.values()].find(node => node.alternates.some(a => same(a.name, requested)))?.ascendancy
+		: undefined
+	const ascendancy = base ?? requested
+	const version = (node: PassiveNode) => {
+		const keys = Object.keys(node.overrides)
+		const key = keys.find(k => base && same(k, requested)) ?? keys.find(k => same(k, input.className))
+		return key ? node.overrides[key] : undefined
+	}
+	const label = (node: PassiveNode) => version(node)?.name ?? node.name
 	const allowedClass = (node: PassiveNode) => node.classes.some(c => same(c, input.className))
 	const legal = (node: PassiveNode) =>
 		!(
@@ -100,9 +186,44 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 		node => node.start && allowedClass(node) && (!node.ascendancy || same(node.ascendancy, ascendancy))
 	)
 	const granted = new Set(input.granted ?? [])
-	const missing = [...new Set([...input.nodes, ...Object.values(input.weaponSets ?? {}).flat()])].filter(
-		id => !graph.has(id)
-	)
+	const chosen = new Set([...input.nodes, ...Object.values(input.weaponSets ?? {}).flat()])
+	const allocated = new Set([...chosen, ...granted])
+	const choices = input.choices ?? {}
+	const owners = new Map<string, PassiveNode>()
+	for (const node of graph.values()) for (const variant of node.variants) owners.set(variant.id, node)
+
+	/** Unknown when the requirement is an effect of an allocated variant node with no choice given. */
+	function unlockState(node: PassiveNode): 'met' | 'locked' | 'unknown' {
+		if (!node.unlock) return 'met'
+		if (node.unlock.ascendancy && !same(node.unlock.ascendancy, ascendancy)) return 'locked'
+		let unknown = false
+		for (const id of node.unlock.nodes) {
+			const owner = owners.get(id)
+			const pick = owner && allocated.has(owner.id) ? (choices[owner.id] ?? null) : undefined
+			if (allocated.has(id) || pick === id) return 'met'
+			if (pick === null) unknown = true
+		}
+		return unknown ? 'unknown' : 'locked'
+	}
+	const open = (node: PassiveNode) => unlockState(node) === 'met'
+	const possiblyOpen = (node: PassiveNode) => unlockState(node) !== 'locked'
+	function needs(node: PassiveNode) {
+		const options = (node.unlock?.nodes ?? []).map(id => {
+			const known = graph.get(id)
+			const owner = owners.get(id)
+			if (known) return label(known)
+			const effect = owner?.variants.find(variant => variant.id === id)?.text.split('\n')[0]
+			return owner ? `${label(owner)} set to "${effect}"` : `node ${id}`
+		})
+		return [
+			node.unlock?.ascendancy && `the ${node.unlock.ascendancy} ascendancy`,
+			options.length > 1 ? `one of ${options.join(', ')}` : options[0]
+		]
+			.filter(Boolean)
+			.join(' and ')
+	}
+
+	const missing = [...chosen].filter(id => !graph.has(id))
 	if (missing.length)
 		skipped.push(
 			`${missing.length} allocated node${missing.length === 1 ? ' is' : 's are'} not in this catalog's tree: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}.`
@@ -117,7 +238,7 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	const ascendancyRoot = roots.some(node => node.ascendancy)
 	if (ascendancy && !ascendancyRoot)
 		skipped.push(
-			`The ${ascendancy} ascendancy start is not in this catalog's tree, so its nodes were not path-checked.`
+			`The ${requested} ascendancy start is not in this catalog's tree, so its nodes were not path-checked.`
 		)
 	for (const id of input.nodes) {
 		const node = graph.get(id)
@@ -125,19 +246,44 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			findings.push({
 				severity: 'error',
 				code: 'wrong-ascendancy',
-				message: `${node.name} belongs to the ${node.ascendancy} ascendancy, not ${ascendancy ?? 'this build'}.`,
+				message: `${label(node)} belongs to the ${node.ascendancy} ascendancy, not ${requested ?? 'this build'}.`,
 				evidence: [node.id]
 			})
 	}
+	const options = new Map<string, PassiveNode[]>()
+	for (const id of chosen) {
+		const node = graph.get(id)
+		if (!node) continue
+		if (node.choiceParent) options.set(node.choiceParent, [...(options.get(node.choiceParent) ?? []), node])
+		if (!possiblyOpen(node))
+			findings.push({
+				severity: 'warning',
+				code: 'locked-node',
+				message: `${label(node)} is allocated, but it needs ${needs(node)}.`,
+				evidence: [node.id]
+			})
+	}
+	for (const [parent, picked] of options)
+		if (picked.length > 1) {
+			const owner = graph.get(parent)
+			findings.push({
+				severity: 'error',
+				code: 'multiple-choices',
+				message: `${owner ? label(owner) : `Node ${parent}`} allows one option, but ${picked.map(label).join(' and ')} are allocated.`,
+				evidence: picked.map(node => node.id)
+			})
+		}
 
-	function reach(allocated: Set<string>, strict: boolean) {
+	function reach(allocated: Set<string>, strict: boolean, unlocked: (node: PassiveNode) => boolean) {
 		const parent = new Map<string, string | null>(roots.map(node => [node.id, null]))
 		const queue = roots.map(node => node.id)
 		for (let index = 0; index < queue.length; index++) {
 			const node = graph.get(queue[index])!
 			if (strict && node.terminal && parent.get(node.id) !== null) continue
 			for (const next of node.neighbors) {
-				if (parent.has(next) || !allocated.has(next) || granted.has(next) || !legal(graph.get(next)!)) continue
+				if (parent.has(next) || !allocated.has(next) || granted.has(next)) continue
+				const candidate = graph.get(next)!
+				if (!(legal(candidate) && unlocked(candidate))) continue
 				parent.set(next, node.id)
 				queue.push(next)
 			}
@@ -145,14 +291,14 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 		return parent
 	}
 
-	function connect(nodes: string[], label: string) {
+	function connect(nodes: string[], suffix: string) {
 		const allocated = new Set(nodes)
-		const strict = reach(allocated, true)
-		const relaxed = reach(allocated, false)
+		const strict = reach(allocated, true, possiblyOpen)
+		const relaxed = reach(allocated, false, possiblyOpen)
 		const loose = nodes.filter(id => graph.has(id) && !granted.has(id) && !strict.has(id))
 		for (const id of loose) {
 			const node = graph.get(id)!
-			if (!legal(node) || (node.ascendancy && !ascendancyRoot)) continue
+			if (!(legal(node) && possiblyOpen(node)) || (node.ascendancy && !ascendancyRoot)) continue
 			let blocker: PassiveNode | undefined
 			for (let step = relaxed.get(id); step; step = relaxed.get(step)) {
 				const candidate = graph.get(step)!
@@ -162,8 +308,8 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 				severity: 'error',
 				code: blocker ? 'path-through-terminal' : 'disconnected',
 				message: blocker
-					? `${node.name}${label} connects only through ${blocker.name}. Paths cannot pass through a ${blocker.type}.`
-					: `${node.name}${label} is not connected to the ${input.className} start.`,
+					? `${label(node)}${suffix} connects only through ${label(blocker)}. Paths cannot pass through a ${blocker.type}.`
+					: `${label(node)}${suffix} is not connected to the ${input.className} start.`,
 				evidence: blocker ? [node.id, blocker.id] : [node.id]
 			})
 		}
@@ -173,28 +319,38 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	// PoB stores the union in Spec.nodes. A path may only use one weapon set at a time.
 	const exclusive = new Set(Object.values(input.weaponSets ?? {}).flat())
 	const shared = input.nodes.filter(id => !exclusive.has(id))
-	const connected = connect(shared, '')
-	const reached = new Set(connected.keys())
+	const reached = new Set(connect(shared, '').keys())
 	for (const [set, nodes] of Object.entries(input.weaponSets ?? {}))
 		for (const id of connect([...shared, ...nodes], ` (weapon set ${set})`).keys()) reached.add(id)
 
-	// Breadth-first search outward from the connected allocation through legal, passable nodes.
+	// Cheapest-first search outward from the connected allocation through legal, open, passable nodes.
+	// Free nodes cost 0, so each cost bucket can grow while it is read.
+	const connected = reach(new Set(shared), true, open)
 	const distance = new Map<string, number>()
 	const previous = new Map<string, string>()
-	const queue = [...connected.keys()].filter(id => {
-		const node = graph.get(id)!
-		return !node.terminal || connected.get(id) === null
-	})
-	for (let index = 0; index < queue.length; index++) {
-		const id = queue[index]
-		for (const next of graph.get(id)!.neighbors) {
-			const node = graph.get(next)!
-			if (connected.has(next) || distance.has(next) || granted.has(next) || !legal(node)) continue
-			distance.set(next, (distance.get(id) ?? 0) + 1)
-			previous.set(next, id)
-			if (!node.terminal) queue.push(next)
+	const buckets = [
+		[...connected.keys()].filter(id => {
+			const node = graph.get(id)!
+			return !node.terminal || connected.get(id) === null
+		})
+	]
+	for (let cost = 0; cost < buckets.length; cost++)
+		for (const id of buckets[cost]) {
+			if ((distance.get(id) ?? 0) < cost) continue
+			for (const next of graph.get(id)!.neighbors) {
+				const node = graph.get(next)!
+				const step = cost + (node.free ? 0 : 1)
+				if (connected.has(next) || granted.has(next) || node.placeholder || !legal(node) || !open(node))
+					continue
+				if (step >= (distance.get(next) ?? Number.POSITIVE_INFINITY)) continue
+				distance.set(next, step)
+				previous.set(next, id)
+				if (!node.terminal) {
+					buckets[step] ??= []
+					buckets[step].push(next)
+				}
+			}
 		}
-	}
 
 	let path: string[] | null = null
 	const target = input.target ? graph.get(input.target) : undefined
@@ -204,22 +360,36 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 		path = []
 		for (let step: string | undefined = target.id; step && !connected.has(step); step = previous.get(step))
 			path.unshift(step)
-	} else if (target)
+	} else if (target && !open(target))
+		findings.push({
+			severity: 'warning',
+			code: 'locked-target',
+			message: `${label(target)} needs ${needs(target)}.`,
+			evidence: [target.id]
+		})
+	else if (target)
 		findings.push({
 			severity: 'warning',
 			code: 'no-legal-path',
 			message: legal(target)
-				? `There is no legal path from this allocation to ${target.name}.`
-				: `${target.name} is not available to ${[input.className, ascendancy].filter(Boolean).join(' ')}.`,
+				? `There is no legal path from this allocation to ${label(target)}.`
+				: `${label(target)} is not available to ${[input.className, requested].filter(Boolean).join(' ')}.`,
 			evidence: [target.id]
 		})
 
 	const nearby = [...distance]
 		.map(([id, cost]) => ({ node: graph.get(id)!, cost }))
 		.filter(({ node }) => (node.kind === 'notable' || node.kind === 'keystone') && !input.nodes.includes(node.id))
-		.sort((a, b) => a.cost - b.cost || a.node.name.localeCompare(b.node.name))
+		.map(({ node, cost }) => ({ node, cost, name: label(node) }))
+		.sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name))
 		.slice(0, 12)
-		.map(({ node, cost }) => ({ id: node.id, name: node.name, kind: node.kind, cost, stats: node.stats }))
+		.map(({ node, cost, name }) => ({
+			id: node.id,
+			name,
+			kind: node.kind,
+			cost,
+			stats: version(node)?.stats ?? node.stats
+		}))
 
 	return {
 		connected: [...reached],
@@ -228,7 +398,7 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 				graph.has(id) && !granted.has(id) && !reached.has(id) && !(graph.get(id)!.ascendancy && !ascendancyRoot)
 		),
 		path,
-		cost: path?.length ?? null,
+		cost: path ? path.filter(id => !graph.get(id)!.free).length : null,
 		nearby,
 		findings,
 		skipped

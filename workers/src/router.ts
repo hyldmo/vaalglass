@@ -218,10 +218,16 @@ export const appRouter = t.router({
 				])
 			)
 			.mutation(async ({ ctx, input }) => {
+				const ids = 'planner' in input ? await build.nativeIds(ctx.env) : null
+				// Without the catalog every passive drops out of the copy. A 503 makes the helper try again later.
+				if ('planner' in input && !ids)
+					throw new TRPCError({
+						code: 'SERVICE_UNAVAILABLE',
+						message: 'The passive tree is not available. Try again later.'
+					})
 				let xml: string
 				try {
-					xml =
-						'planner' in input ? parseNative(input.planner, await build.nativeIds(ctx.env)).xml : input.xml
+					xml = 'planner' in input ? parseNative(input.planner, ids).xml : input.xml
 					load(xml)
 				} catch (cause) {
 					if (!(cause instanceof build.BuildError)) throw cause
@@ -263,7 +269,9 @@ export const appRouter = t.router({
 			const draft: { build?: string; baseline?: string; revision?: string; dirty?: boolean; updatedAt: number } =
 				JSON.parse(row.draft)
 			const decode = (code?: string) => (code ? decodeContent(code, { preserveBOM: true }) : undefined)
-			return { ...draft, build: await decode(draft.build), baseline: await decode(draft.baseline) }
+			// `version` is what saveDraft takes as `base`.
+			const version = row.updatedAt
+			return { ...draft, build: await decode(draft.build), baseline: await decode(draft.baseline), version }
 		}),
 		saveDraft: protectedProcedure
 			.input(
@@ -272,10 +280,12 @@ export const appRouter = t.router({
 					baseline: draftXml,
 					revision: z.string().max(100).optional(),
 					dirty: z.boolean().optional(),
-					updatedAt: z.number().int().nonnegative()
+					updatedAt: z.number().int().nonnegative(),
+					// The version of the account copy these edits start from, or null when the account had none.
+					base: z.number().int().nullable()
 				})
 			)
-			.mutation(async ({ ctx, input }) => {
+			.mutation(async ({ ctx, input: { base, ...input } }) => {
 				const encode = (xml?: string) => (xml ? encodeCode(xml) : undefined)
 				const draft = JSON.stringify({
 					...input,
@@ -289,10 +299,19 @@ export const appRouter = t.router({
 						message: 'This build is too large to keep on your account.'
 					})
 				const row = { draft, updatedAt: Date.now() }
-				await ctx.db
+				// Only edits that start from the stored copy replace it, so a tab left open cannot undo newer work.
+				const [saved] = await ctx.db
 					.insert(buildDrafts)
 					.values({ userId: ctx.user.id, ...row })
-					.onConflictDoUpdate({ target: buildDrafts.userId, set: row })
+					.onConflictDoUpdate({
+						target: buildDrafts.userId,
+						set: row,
+						setWhere: base === null ? sql`false` : eq(buildDrafts.updatedAt, base)
+					})
+					.returning({ version: buildDrafts.updatedAt })
+				if (!saved)
+					throw new TRPCError({ code: 'CONFLICT', message: 'Changed on another computer. Reload to get it.' })
+				return { version: saved.version }
 			}),
 		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
 			const [deleted] = await ctx.db

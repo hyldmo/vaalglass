@@ -263,7 +263,8 @@ async function upload(files: Listing[]) {
 			save,
 			log
 		).catch(failed('filters'))
-		// The server turns each in-game Build Planner file into PoB XML, so it also lands in PoB2.
+		// The server turns each in-game Build Planner file into PoB XML. The copy lands in PoB2 only after a web edit,
+		// or through a helper on another PC, because this helper already holds its version.
 		await uploadFiles(
 			'build',
 			[{ dir: join(poe2, 'buildplanner'), ext: '.build' }],
@@ -292,7 +293,8 @@ async function loop() {
 				log('Paired')
 			}
 			const files = await sync()
-			await upload(files)
+			// The uploads catch their own errors. This catch covers a folder the helper cannot create.
+			await upload(files).catch(failed('files'))
 			await syncGame(documents, report => mutate('helper.reportGame', report)).catch(error => {
 				if (error instanceof Unauthorized) throw error
 				log(`Could not send the game state: ${message(error)}`)

@@ -1,10 +1,19 @@
 import { TRPCError } from '@trpc/server'
 import { and, type createDb, desc, eq, like, sql } from '@vaalglass/db'
-import { gameStates, savedBuildParts, savedBuilds, savedFilters, session, tradeQuotes } from '@vaalglass/db/schema'
+import {
+	buildDrafts,
+	gameStates,
+	savedBuildParts,
+	savedBuilds,
+	savedFilters,
+	session,
+	tradeQuotes
+} from '@vaalglass/db/schema'
 import { z } from 'zod'
 import * as build from './build'
-import { decodeContent, encodeCode } from './build/codec'
+import { decodeContent, encodeCode, MAX_CONTENT_CHARS } from './build/codec'
 import { load } from './build/model'
+import { parseNative } from './build/native'
 import * as catalog from './catalog'
 import * as combat from './combat'
 import * as companion from './companion'
@@ -17,6 +26,10 @@ import { applyTheme, themeArguments } from './themes'
 import { protectedProcedure, publicProcedure, t } from './trpc'
 
 const savedId = z.object({ id: z.uuid() })
+const savedBuild = { id: z.uuid().optional(), name: z.string().trim().min(1) }
+const draftXml = z.string().max(MAX_CONTENT_CHARS).optional()
+// One D1 value holds at most 2,000,000 bytes.
+const MAX_DRAFT_CHARS = 1_900_000
 // D1 rejects values over 2,000,000 bytes, so large share codes are stored in parts.
 const PART_CHARS = 1_500_000
 
@@ -125,17 +138,21 @@ export const appRouter = t.router({
 				.where(eq(savedFilters.userId, ctx.user.id))
 				.orderBy(desc(savedFilters.createdAt))
 		),
-		create: protectedProcedure
-			.input(z.object({ name: z.string().trim().min(1), text: z.string().min(1) }))
+		save: protectedProcedure
+			.input(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1), text: z.string().min(1) }))
 			.mutation(async ({ ctx, input }) => {
-				const id = crypto.randomUUID()
-				await ctx.db.insert(savedFilters).values({
-					...input,
-					id,
-					userId: ctx.user.id,
-					createdAt: Date.now()
-				})
-				return { id }
+				const id = input.id ?? crypto.randomUUID()
+				// createdAt is the version helper.files lists, so replacing the text renews it.
+				const row = { name: input.name, text: input.text, createdAt: Date.now() }
+				if (input.id) {
+					const [updated] = await ctx.db
+						.update(savedFilters)
+						.set(row)
+						.where(and(eq(savedFilters.id, id), eq(savedFilters.userId, ctx.user.id)))
+						.returning({ id: savedFilters.id })
+					if (!updated) throw new TRPCError({ code: 'NOT_FOUND' })
+				} else await ctx.db.insert(savedFilters).values({ ...row, id, userId: ctx.user.id })
+				return { id, version: String(row.createdAt) }
 			}),
 		get: protectedProcedure.input(savedId).query(({ ctx, input }) => getFilter(ctx.db, ctx.user.id, input.id)),
 		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
@@ -157,10 +174,19 @@ export const appRouter = t.router({
 		),
 		get: protectedProcedure.input(savedId).query(({ ctx, input }) => getBuild(ctx.db, ctx.user.id, input.id)),
 		save: protectedProcedure
-			.input(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1), xml: z.string() }))
+			// The helper sends in-game Build Planner files as `planner`, and the server stores them as PoB XML.
+			.input(
+				z.union([
+					z.object({ ...savedBuild, xml: z.string() }),
+					z.object({ ...savedBuild, planner: z.string() })
+				])
+			)
 			.mutation(async ({ ctx, input }) => {
+				let xml: string
 				try {
-					load(input.xml)
+					xml =
+						'planner' in input ? parseNative(input.planner, await build.nativeIds(ctx.env)).xml : input.xml
+					load(xml)
 				} catch (cause) {
 					if (!(cause instanceof build.BuildError)) throw cause
 					// biome-ignore lint/style/useErrorCause: TRPCError accepts its cause in the first argument.
@@ -174,7 +200,7 @@ export const appRouter = t.router({
 						.where(and(eq(savedBuilds.id, id), eq(savedBuilds.userId, ctx.user.id)))
 					if (!owned) throw new TRPCError({ code: 'NOT_FOUND' })
 				}
-				const code = await encodeCode(input.xml)
+				const code = await encodeCode(xml)
 				const meta = { name: input.name, updatedAt: Date.now() }
 				// One batch runs as one transaction, so a failed update keeps the previous build.
 				await ctx.db.batch([
@@ -193,6 +219,43 @@ export const appRouter = t.router({
 				])
 				// The same version helper.files lists, so the helper skips downloading what it just uploaded.
 				return { id, version: String(meta.updatedAt) }
+			}),
+		draft: protectedProcedure.query(async ({ ctx }) => {
+			const [row] = await ctx.db.select().from(buildDrafts).where(eq(buildDrafts.userId, ctx.user.id))
+			if (!row) return null
+			const draft: { build?: string; baseline?: string; revision?: string; dirty?: boolean; updatedAt: number } =
+				JSON.parse(row.draft)
+			const decode = (code?: string) => (code ? decodeContent(code, { preserveBOM: true }) : undefined)
+			return { ...draft, build: await decode(draft.build), baseline: await decode(draft.baseline) }
+		}),
+		saveDraft: protectedProcedure
+			.input(
+				z.object({
+					build: draftXml,
+					baseline: draftXml,
+					revision: z.string().max(100).optional(),
+					dirty: z.boolean().optional(),
+					updatedAt: z.number().int().nonnegative()
+				})
+			)
+			.mutation(async ({ ctx, input }) => {
+				const encode = (xml?: string) => (xml ? encodeCode(xml) : undefined)
+				const draft = JSON.stringify({
+					...input,
+					build: await encode(input.build),
+					baseline: await encode(input.baseline)
+				})
+				// shortcut: one row holds the draft, so very large builds stay on the device; split it into parts like savedBuildParts if players hit this.
+				if (draft.length > MAX_DRAFT_CHARS)
+					throw new TRPCError({
+						code: 'BAD_REQUEST',
+						message: 'This build is too large to keep on your account.'
+					})
+				const row = { draft, updatedAt: Date.now() }
+				await ctx.db
+					.insert(buildDrafts)
+					.values({ userId: ctx.user.id, ...row })
+					.onConflictDoUpdate({ target: buildDrafts.userId, set: row })
 			}),
 		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
 			const [deleted] = await ctx.db

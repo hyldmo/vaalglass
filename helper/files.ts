@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export const EXTENSIONS = { poe2: '.filter', buildplanner: '.build', pob2: '.xml' } as const
 export type Folder = keyof typeof EXTENSIONS
@@ -56,7 +56,8 @@ export async function forget(records: Record<string, Saved>, key: string) {
  * A path is reused only when it is missing, or when it still holds exactly what the helper wrote there
  * and no other key in `live` (the keys the server still lists) or file the player made owns it.
  * Otherwise the file goes to `<name> (Vaalglass)<ext>`, then `<name> (Vaalglass 2)<ext>` and so on.
- * When the key moves to a new path, its old file goes unless the player changed it.
+ * When the key moves to a new path, its old file goes unless the player changed it. An old file in another
+ * folder, such as a planner build or an online filter the helper uploaded, always stays.
  */
 export async function saveFile(
 	dir: string,
@@ -71,6 +72,7 @@ export async function saveFile(
 		join(dir, `${base}${i ? ` (Vaalglass${i > 1 ? ` ${i}` : ''})` : ''}${ext}`)
 	)
 	const previous = records[file.key]
+	const elsewhere = previous && !same(dirname(previous.path), dir)
 	if (previous && paths.some(path => same(path, previous.path))) paths.unshift(previous.path)
 	for (const path of paths) {
 		const owners = Object.entries(records).filter(([, record]) => same(record.path, path))
@@ -87,9 +89,17 @@ export async function saveFile(
 			throw error
 		}
 		for (const [key] of owners) delete records[key]
-		records[file.key] = { version: file.version, path, sha256: sha256(content), own: previous?.own }
+		records[file.key] = {
+			version: file.version,
+			path,
+			sha256: sha256(content),
+			own: elsewhere ? undefined : previous?.own
+		}
+		// shortcut: a web edit of a build from a PoB2 subfolder lands in the top folder beside it, write it in place when players ask.
+		// Its own record keeps the file from going up again as a new build.
+		if (elsewhere) records[`source:${previous.path}`] = { ...previous, own: true }
 		// A locked old file stays behind, as every renamed file did before this cleanup.
-		if (previous && !same(previous.path, path)) await removeUnchanged(previous).catch(() => undefined)
+		else if (previous && !same(previous.path, path)) await removeUnchanged(previous).catch(() => undefined)
 		return path
 	}
 	throw new Error(`No free filename for ${base}${ext}`)

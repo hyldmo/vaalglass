@@ -20,6 +20,7 @@ import {
 	CodeXml,
 	Copy,
 	Download,
+	FolderOpen,
 	Save,
 	SlidersHorizontal,
 	Trash2,
@@ -132,7 +133,7 @@ export default function Studio() {
 	const library = trpc.saved.list.useQuery(undefined, {
 		enabled: Boolean(user)
 	})
-	const save = trpc.saved.create.useMutation({
+	const save = trpc.saved.save.useMutation({
 		onSuccess: () => utils.saved.list.invalidate()
 	})
 	const remove = trpc.saved.remove.useMutation({
@@ -178,13 +179,13 @@ export default function Studio() {
 		)
 	}
 
-	async function downloadSaved(id: string) {
+	async function withSaved(id: string, use: (text: string, filename: string) => unknown) {
 		setError('')
 		try {
 			const saved = await utils.saved.get.fetch({ id })
-			download(saved.text, filterFilename(saved.name))
+			await use(saved.text, filterFilename(saved.name))
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : 'Could not download the saved filter.')
+			setError(cause instanceof Error ? cause.message : 'Could not load the saved filter.')
 		}
 	}
 
@@ -519,8 +520,20 @@ export default function Studio() {
 											<button
 												className="quiet-button"
 												type="button"
+												aria-label={`Open ${item.name}`}
+												onClick={() =>
+													withSaved(item.id, (text, filename) =>
+														openFilter(new File([text], filename))
+													)
+												}
+											>
+												<FolderOpen size={17} aria-hidden="true" />
+											</button>
+											<button
+												className="quiet-button"
+												type="button"
 												aria-label={`Download ${item.name}`}
-												onClick={() => downloadSaved(item.id)}
+												onClick={() => withSaved(item.id, download)}
 											>
 												<ArrowDownToLine size={17} aria-hidden="true" />
 											</button>

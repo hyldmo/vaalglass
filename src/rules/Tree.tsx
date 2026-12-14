@@ -180,6 +180,7 @@ export default function Tree() {
 	const [weapon, setWeapon] = useState('')
 	const [target, setTarget] = useState('')
 	const [search, setSearch] = useState('')
+	const [showNearby, setShowNearby] = useState(false)
 	/** Chosen effect ID by variant node ID. An empty string means not chosen. */
 	const [picks, setPicks] = useState<Record<string, string>>({})
 
@@ -242,9 +243,9 @@ export default function Tree() {
 			connected: new Set(result?.connected),
 			path: new Set(result?.path),
 			loose: new Set(result?.disconnected),
-			nearby: new Set(result?.nearby.map(node => node.id))
+			nearby: new Set(showNearby ? result?.nearby.map(node => node.id) : [])
 		}),
-		[result]
+		[result, showNearby]
 	)
 	const name = (id: string) => view.byId.get(id)?.name ?? id
 
@@ -377,6 +378,14 @@ export default function Tree() {
 							] as const
 						).map(([key, label]) => (
 							<li key={key} className="flex items-center gap-1.5">
+								{key === 'nearby' && (
+									<input
+										type="checkbox"
+										aria-label="Show nearby notables on the map"
+										checked={showNearby}
+										onChange={event => setShowNearby(event.target.checked)}
+									/>
+								)}
 								<span
 									className="inline-block size-3 rounded-full"
 									style={{ background: colors[key] }}

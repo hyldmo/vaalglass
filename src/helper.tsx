@@ -23,9 +23,10 @@ export default function Helper() {
 		<main className="page">
 			<h1>Desktop helper</h1>
 			<p>
-				Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. Press F7
-				in the game to price the rewards in an open Runeshape Combinations panel. Turn this off with In-game
-				panels in the tray menu.
+				Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. It also
+				saves the filters and builds on that PC to your account, including the online filters the game synced,
+				so you can open them on any computer. Press F7 in the game to price the rewards in an open Runeshape
+				Combinations panel. Turn this off with In-game panels in the tray menu.
 			</p>
 			<div className="actions">
 				<a className="primary-button" href={DOWNLOAD}>

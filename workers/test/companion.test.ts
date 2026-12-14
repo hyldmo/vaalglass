@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
 import { compareUpgrade, marketPrices, priceHistory, valueBuild } from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
+import { readRewards } from '../src/companion/runeshape'
 
 const league = 'Test League'
 
@@ -44,7 +45,8 @@ const responses: Record<string, unknown> = {
 	]),
 	SoulCores: overview([['vitality', "Atziri's Soul Core of Vitality", 0.5]]),
 	Idols: overview([]),
-	LineageSupportGems: overview([['ahns-citadel', "Ahn's Citadel", 2]])
+	LineageSupportGems: overview([['ahns-citadel', "Ahn's Citadel", 2]]),
+	Currency: overview([['exalted', 'Exalted Orb', 0.01]])
 }
 
 beforeEach(() => {
@@ -129,6 +131,18 @@ test('values the exchange parts of a build and ranks an upgrade by its cost', as
 		]
 	)
 	assert.match(value.unpriced.find(item => item.slot === 'Helmet')?.reason ?? '', /unique/)
+	const shared = await valueBuild(baseline, league, 'divine', {
+		gems: async () => ({ Fireball: 300, 'Fire Infusion': null })
+	})
+	assert.equal(shared.total, 5.02)
+	assert.deepEqual(
+		shared.components.map(component => [component.name, component.category, component.value]),
+		[
+			['Desert Rune', 'Runes', 0.02],
+			['Fireball', 'SharedTrade', 3],
+			["Ahn's Citadel", 'LineageSupportGems', 2]
+		]
+	)
 	assert.equal(value.listings.available, false)
 
 	const upgrade = await compareUpgrade(baseline, candidate, league, 'exalted', 10)
@@ -234,4 +248,40 @@ test('log refresh handles partial lines and a longer replacement file without ca
 	const next = await readLogFile(new Blob([level.replace('Alice', 'Belinda'), '\n']), complete)
 	assert.equal(gameState(next.state).character?.name, 'Belinda')
 	assert.equal(gameState(next.state).events_recognized, 1)
+})
+
+test('reads runeshape rewards from OCR lines and skips text outside the panel', () => {
+	// Windows OCR of a real 761 px wide panel capture, plus a ground label and a stack.
+	const lines = [
+		['Zuneshape Combimttou', 493],
+		['Verisium Pile', 708],
+		['Skill: Rain of Blades', 707],
+		['Support: Runic Infusion', 706],
+		['Support: Runic Extraction', 706],
+		['Support: Fist Of Kalguur', 708],
+		['Skill: Wardbound Minions', 707],
+		['Skill:', 419],
+		['Skill: Voltaic Barrier', 709],
+		['Skill: Hollow Shell', 706],
+		['Explosive Transmutation', 707],
+		['Skill: Animus Splinters', 707],
+		['3x Greater Exalted Orb', 708],
+		['Divine Orb', 120]
+	].map(([text, right]) => ({ text: String(text), right: Number(right) / 761 }))
+	assert.deepEqual(
+		readRewards(lines).map(reward => [reward.name, reward.quantity]),
+		[
+			['Verisium Pile', 1],
+			['Rain of Blades', 1],
+			['Runic Infusion', 1],
+			['Runic Extraction', 1],
+			['Fist Of Kalguur', 1],
+			['Wardbound Minions', 1],
+			['Voltaic Barrier', 1],
+			['Hollow Shell', 1],
+			['Explosive Transmutation', 1],
+			['Animus Splinters', 1],
+			['Greater Exalted Orb', 3]
+		]
+	)
 })

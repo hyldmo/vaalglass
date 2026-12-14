@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server'
-import { and, type createDb, desc, eq, like } from '@vaalglass/db'
-import { gameStates, savedBuildParts, savedBuilds, savedFilters, session } from '@vaalglass/db/schema'
+import { and, type createDb, desc, eq, like, sql } from '@vaalglass/db'
+import { gameStates, savedBuildParts, savedBuilds, savedFilters, session, tradeQuotes } from '@vaalglass/db/schema'
 import { z } from 'zod'
 import * as build from './build'
 import { decodeContent, encodeCode } from './build/codec'
@@ -8,6 +8,8 @@ import { load } from './build/model'
 import * as catalog from './catalog'
 import * as combat from './combat'
 import * as companion from './companion'
+import { leagues } from './companion/economy'
+import { rewards } from './companion/runeshape'
 import { validateFilter } from './filter'
 import * as rules from './rules'
 import * as status from './status'
@@ -71,6 +73,15 @@ const gameReport = z.object({
 			omitted: count
 		})
 		.nullable()
+})
+
+// Trade prices that helpers share for runeshape rewards, in exalted orbs per unit. Null means no priced listings.
+const quoteReport = z.object({
+	league: z.string().trim().min(1).max(80),
+	quotes: z
+		.array(z.object({ name: z.enum(rewards), value: z.number().positive().max(1e9).nullable() }))
+		.min(1)
+		.max(20)
 })
 
 export const appRouter = t.router({
@@ -236,6 +247,21 @@ export const appRouter = t.router({
 				.insert(gameStates)
 				.values({ userId: ctx.user.id, ...row })
 				.onConflictDoUpdate({ target: gameStates.userId, set: row })
+		}),
+		reportQuotes: protectedProcedure.input(quoteReport).mutation(async ({ ctx, input }) => {
+			// Only leagues that poe.ninja lists, so reports cannot grow the table without bound.
+			if (!(await leagues()).leagues.some(({ id }) => id === input.league))
+				throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unknown league.' })
+			const observedAt = Date.now()
+			await ctx.db
+				.insert(tradeQuotes)
+				.values(
+					input.quotes.map(quote => ({ ...quote, league: input.league, userId: ctx.user.id, observedAt }))
+				)
+				.onConflictDoUpdate({
+					target: [tradeQuotes.league, tradeQuotes.name, tradeQuotes.userId],
+					set: { value: sql`excluded.value`, observedAt: sql`excluded.observed_at` }
+				})
 		}),
 		game: protectedProcedure.query(async ({ ctx }) => {
 			const [row] = await ctx.db.select().from(gameStates).where(eq(gameStates.userId, ctx.user.id))

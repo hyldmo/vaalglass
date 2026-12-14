@@ -1,0 +1,33 @@
+import { and, type createDb, eq, gt, inArray } from '@vaalglass/db'
+import { tradeQuotes } from '@vaalglass/db/schema'
+import { rewards } from './runeshape'
+
+const QUOTE_AGE = 60 * 60_000
+const known = new Set<string>(rewards)
+
+/**
+ * Trade prices that helpers share for runeshape rewards, in exalted orbs per unit. Null means no priced listings.
+ * Each price is the median of each player's latest report, so one wrong report cannot set a price that several players saw.
+ */
+export async function sharedQuotes(db: ReturnType<typeof createDb>, league: string, names: string[]) {
+	// shortcut: reads at most 90 names, under the D1 limit of 100 bound parameters. Read in chunks if a feature needs more.
+	const wanted = [...new Set(names)].filter(name => known.has(name)).slice(0, 90)
+	const found: Record<string, number | null> = {}
+	if (!wanted.length) return found
+	const rows = await db
+		.select({ name: tradeQuotes.name, value: tradeQuotes.value })
+		.from(tradeQuotes)
+		.where(
+			and(
+				eq(tradeQuotes.league, league),
+				inArray(tradeQuotes.name, wanted),
+				gt(tradeQuotes.observedAt, Date.now() - QUOTE_AGE)
+			)
+		)
+	for (const { name } of rows) {
+		const values = rows.flatMap(row => (row.name === name && row.value !== null ? [row.value] : []))
+		values.sort((a, b) => a - b)
+		found[name] = values.length ? values[Math.floor((values.length - 1) / 2)] : null
+	}
+	return found
+}

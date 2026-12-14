@@ -1,4 +1,4 @@
-import { customType, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { customType, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 const authDate = customType<{ data: string }>({ dataType: () => 'date' })
 
@@ -132,6 +132,24 @@ export const savedBuildParts = sqliteTable(
 		code: text().notNull()
 	},
 	table => [primaryKey({ columns: [table.buildId, table.part] })]
+)
+
+/**
+ * The latest trade price each player's helper found for a runeshape reward, in exalted orbs per unit.
+ * Null means the search found no priced listings. Helpers share these, so most rewards need no trade search.
+ */
+export const tradeQuotes = sqliteTable(
+	'trade_quotes',
+	{
+		league: text().notNull(),
+		name: text().notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		value: real(),
+		observedAt: integer('observed_at').notNull()
+	},
+	table => [primaryKey({ columns: [table.league, table.name, table.userId] })]
 )
 
 /** The latest redacted game state the Vaalglass Helper sent, one row per user. */

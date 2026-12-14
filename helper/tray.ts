@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-type Action = 'open' | 'quit'
+const ACTIONS = ['open', 'quit', 'panels on', 'panels off'] as const
+type Action = (typeof ACTIONS)[number]
 
 // Console.In reads synchronously in Windows PowerShell 5.1, so read standard input with a StreamReader instead.
 // End of input means the helper is gone, so the icon goes too.
@@ -19,6 +20,11 @@ $null = $menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
 $open = $menu.Items.Add('Open Vaalglass')
 $open.Font = New-Object Drawing.Font($open.Font, [Drawing.FontStyle]::Bold)
 $open.add_Click({ [Console]::Out.WriteLine('open') })
+$panels = New-Object Windows.Forms.ToolStripMenuItem 'In-game panels (F7)'
+$panels.CheckOnClick = $true
+$panels.Checked = $env:VAALGLASS_PANELS -eq 'on'
+$panels.add_Click({ [Console]::Out.WriteLine($(if ($panels.Checked) { 'panels on' } else { 'panels off' })) })
+$null = $menu.Items.Add($panels)
 $menu.Items.Add('Quit').add_Click({ [Console]::Out.WriteLine('quit') })
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ [Console]::Out.WriteLine('open') })
@@ -48,8 +54,14 @@ $timer.Start()
 /**
  * Shows the helper in the Windows notification area. A hidden PowerShell child owns the icon, so the helper needs
  * no native module. Returns a function that sets the status line in the menu and the tooltip.
+ * The In-game panels item starts checked when `panels` is true and reports each change.
  */
-export function startTray(version: string, onAction: (action: Action) => void, log: (line: string) => void) {
+export function startTray(
+	version: string,
+	panels: boolean,
+	onAction: (action: Action) => void,
+	log: (line: string) => void
+) {
 	const child = spawn(
 		'powershell.exe',
 		[
@@ -61,7 +73,15 @@ export function startTray(version: string, onAction: (action: Action) => void, l
 			'-EncodedCommand',
 			Buffer.from(SCRIPT, 'utf16le').toString('base64')
 		],
-		{ windowsHide: true, env: { ...process.env, VAALGLASS_EXE: process.execPath, VAALGLASS_VERSION: version } }
+		{
+			windowsHide: true,
+			env: {
+				...process.env,
+				VAALGLASS_EXE: process.execPath,
+				VAALGLASS_VERSION: version,
+				VAALGLASS_PANELS: panels ? 'on' : 'off'
+			}
+		}
 	)
 	let errors = ''
 	child.stderr.setEncoding('utf8').on('data', chunk => {
@@ -72,7 +92,8 @@ export function startTray(version: string, onAction: (action: Action) => void, l
 	// The tray can exit first. A write to its closed input must not stop the helper.
 	child.stdin.on('error', () => undefined)
 	createInterface({ input: child.stdout }).on('line', line => {
-		if (line === 'open' || line === 'quit') onAction(line)
+		const action = ACTIONS.find(name => name === line)
+		if (action) onAction(action)
 	})
 	return (status: string) => {
 		child.stdin.write(`${status}\n`)

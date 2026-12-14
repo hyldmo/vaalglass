@@ -1,5 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { createDb } from '@vaalglass/db'
 import { z } from 'zod'
+import type { Bindings } from '../auth'
 import { parseBuild } from '../build'
 import { MAX_CONTENT_CHARS } from '../build/codec'
 import { addTool } from '../tools'
@@ -7,6 +9,7 @@ import { publicProcedure, t } from '../trpc'
 import { compareUpgrade, exchangeHour, leagues, marketPrices, priceHistory, valueBuild } from './economy'
 import { gameState, readClientLog, readGameConfig } from './game'
 import { categories, currencies } from './market'
+import { sharedQuotes } from './quotes'
 
 const league = z
 	.string()
@@ -26,10 +29,12 @@ const hourArgs = {
 	hour: z.number().int().positive().describe('Unix seconds at the start of a completed UTC hour.')
 }
 const upgradeArgs = { league, currency, baseline: build, candidate: build, cost }
-async function upgrade(input: z.output<z.ZodObject<typeof upgradeArgs>>) {
+type Db = ReturnType<typeof createDb>
+async function upgrade(input: z.output<z.ZodObject<typeof upgradeArgs>>, db: Db) {
 	const [baseline, candidate] = await Promise.all([parseBuild(input.baseline), parseBuild(input.candidate)])
-	return compareUpgrade(baseline, candidate, input.league, input.currency, input.cost)
+	return compareUpgrade(baseline, candidate, input.league, input.currency, input.cost, { gems: gems(db) })
 }
+const gems = (db: Db) => (league: string, names: string[]) => sharedQuotes(db, league, names)
 
 export const router = t.router({
 	hour: publicProcedure.input(z.object(hourArgs)).query(({ input }) => exchangeHour(input.league, input.hour)),
@@ -40,13 +45,25 @@ export const router = t.router({
 	history: publicProcedure
 		.input(z.object({ league, category, item }))
 		.query(({ input }) => priceHistory(input.league, input.category, input.item)),
+	// A POST, like value, so a build's gem names stay out of URLs.
+	quotes: publicProcedure
+		.input(
+			z.object({
+				league: z.string().trim().min(1).max(80),
+				names: z.array(z.string().trim().min(1).max(100)).min(1).max(300)
+			})
+		)
+		.mutation(({ ctx, input }) => sharedQuotes(ctx.db, input.league, input.names)),
 	value: publicProcedure
 		.input(z.object({ league, currency, build }))
-		.mutation(async ({ input }) => valueBuild(await parseBuild(input.build), input.league, input.currency)),
-	upgrade: publicProcedure.input(z.object(upgradeArgs)).mutation(({ input }) => upgrade(input))
+		.mutation(async ({ ctx, input }) =>
+			valueBuild(await parseBuild(input.build), input.league, input.currency, { gems: gems(ctx.db) })
+		),
+	upgrade: publicProcedure.input(z.object(upgradeArgs)).mutation(({ ctx, input }) => upgrade(input, ctx.db))
 })
 
-export function register(mcp: McpServer) {
+export function register(mcp: McpServer, env: Bindings) {
+	const db = createDb(env.DB)
 	addTool(
 		mcp,
 		'get_exchange_hour',
@@ -84,16 +101,16 @@ export function register(mcp: McpServer) {
 	addTool(
 		mcp,
 		'estimate_build_value',
-		'Estimate prices for exchange goods and matched unique variants. Lists unpriced items.',
+		'Estimate prices for exchange goods, matched unique variants, and gems that Vaalglass Helper players priced on trade in the last hour. Lists unpriced items.',
 		{ build, league, currency },
-		async input => valueBuild(await parseBuild(input.build), input.league, input.currency)
+		async input => valueBuild(await parseBuild(input.build), input.league, input.currency, { gems: gems(db) })
 	)
 	addTool(
 		mcp,
 		'compare_upgrade_value',
 		'Estimate improvement per currency, using saved stats. For a fresh calculation use the browser Market page.',
 		upgradeArgs,
-		input => upgrade(input)
+		input => upgrade(input, db)
 	)
 	addTool(
 		mcp,

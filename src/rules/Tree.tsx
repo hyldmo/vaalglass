@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -7,6 +8,15 @@ import { describeBuild } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { Findings, Snapshot } from './shared'
+import {
+	loadSprites,
+	MasteryArt,
+	type SocketedJewels,
+	Sprite,
+	TreeBackground,
+	TreeLinks,
+	useSocketArt
+} from './TreeArt'
 
 export function meta() {
 	return [
@@ -24,25 +34,118 @@ const colors = {
 	allocated: '#dcc7fa',
 	path: '#f5b84b',
 	loose: '#ff7b84',
-	nearby: '#6ee7b7'
+	nearby: '#6ee7b7',
+	line: '#3d362b'
 }
 
 type GraphNode = inferRouterOutputs<AppRouter>['rules']['graph']['nodes'][number]
 /** Square view box: left, top, side, in tree coordinates. */
 type Box = [number, number, number]
 type Marks = { connected: Set<string>; path: Set<string>; loose: Set<string>; nearby: Set<string> }
+type State = 'Unallocated' | 'CanAllocate' | 'Allocated'
 
-function layout(list: GraphNode[]) {
-	const byId = new Map(list.map(node => [node.id, node]))
-	const xs = list.map(node => node.x)
-	const ys = list.map(node => node.y)
-	const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+function frameName(node: GraphNode, state: State) {
+	if (node.type === 'ascendancy-start') return 'frame:AscendancyStartNode'
+	if (node.type === 'socket')
+		return node.blighted
+			? `frame:JewelSocketAlt${{ Unallocated: 'Normal', CanAllocate: 'CanAllocate', Allocated: 'Active' }[state]}`
+			: `frame:JewelFrame${state}`
+	if (node.kind === 'keystone') return `frame:KeystoneFrame${state}`
+	if (node.choice) return `frame:AscendancyFrameMultichoice${state}`
+	if (node.unlock?.ascendancy) return `frame:OracleFrame${node.kind === 'notable' ? 'Notable' : ''}${state}`
+	if (node.ascendancy) return `frame:AscendancyFrame${node.kind === 'notable' ? 'Notable' : 'Normal'}${state}`
+	if (node.kind === 'notable') return `frame:${node.blighted ? 'Blighted' : ''}NotableFrame${state}`
+	return `frame:PSSkillFrame${{ Unallocated: '', CanAllocate: 'Highlighted', Allocated: 'Active' }[state]}`
+}
+
+/** A straight link, or the short way round its arc centre. */
+function linkPath(a: GraphNode, b: GraphNode) {
+	const centre = a.arcs[b.id] ?? b.arcs[a.id]
+	if (!centre) return `M${a.x} ${a.y}L${b.x} ${b.y}`
+	const [cx, cy] = centre
+	const r = Math.hypot(a.x - cx, a.y - cy)
+	// shortcut: assumes every arc spans less than half a circle, upgrade if an export links nodes farther round.
+	const sweep = (a.x - cx) * (b.y - cy) - (a.y - cy) * (b.x - cx) > 0 ? 1 : 0
+	return `M${a.x} ${a.y}A${r} ${r} 0 0 ${sweep} ${b.x} ${b.y}`
+}
+
+const bounds = (nodes: GraphNode[]) => {
+	const xs = nodes.map(node => node.x)
+	const ys = nodes.map(node => node.y)
+	return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const
+}
+
+/** Classes, and the released ascendancies. Unreleased ones are placeholders with no stats. */
+function choices(all: GraphNode[]) {
+	const released = new Set(all.flatMap(node => (node.ascendancy && node.stats.length ? [node.ascendancy] : [])))
+	return {
+		classes: [...new Set(all.flatMap(node => (node.start && !node.ascendancy ? node.classes : [])))],
+		ascendancies: all.filter(node => node.type === 'ascendancy-start' && released.has(node.ascendancy ?? ''))
+	}
+}
+
+/** What a locked node needs, such as "Oracle and The Unseen Path". */
+function needs(node: GraphNode, view: ReturnType<typeof layout>) {
+	const names = node.unlock?.nodes.map(id => view.effects.get(id) || view.byId.get(id)?.name || id) ?? []
+	return [node.unlock?.ascendancy, names.join(' or ')].filter(Boolean).join(' and ')
+}
+
+/** An alternate ascendancy, such as Abyssal Lich, shows its base's nodes with its own overrides and art. */
+function layout(all: GraphNode[], ascendancy: string, className: string) {
+	const key = ascendancy.toLowerCase()
+	const start = all.find(
+		node =>
+			node.type === 'ascendancy-start' &&
+			(node.ascendancy?.toLowerCase() === key || node.alternates.some(item => item.name.toLowerCase() === key))
+	)
+	const alternate = start?.alternates.find(item => item.name.toLowerCase() === key)
+	const base = start?.ascendancy ?? ascendancy
+	const shown = (node: GraphNode) => {
+		const swap = (alternate && node.overrides[alternate.name]) ?? node.overrides[className]
+		return swap
+			? { ...node, name: swap.name, icon: swap.icon ?? node.icon, text: swap.text, stats: swap.stats }
+			: node
+	}
+	// PoE 2 masteries only light group backgrounds. They are not drawn as nodes.
+	const main = all.filter(node => node.type !== 'mastery' && !node.ascendancy).map(shown)
+	const starts = main.filter(node => node.start)
+	const centre = [
+		starts.reduce((sum, node) => sum + node.x, 0) / (starts.length || 1),
+		starts.reduce((sum, node) => sum + node.y, 0) / (starts.length || 1)
+	] as const
+	// The export parks every ascendancy outside the main tree. The game shows the chosen one in the centre circle.
+	const own = all
+		.filter(node => node.type !== 'mastery' && node.ascendancy?.toLowerCase() === base.toLowerCase())
+		.map(shown)
+	const [ax, bx, ay, by] = own.length ? bounds(own) : [0, 0, 0, 0]
+	// shortcut: centres the ascendancy's bounding box, upgrade if the export ever publishes the game's own offset.
+	const [dx, dy] = [centre[0] - (ax + bx) / 2, centre[1] - (ay + by) / 2]
+	const list = [
+		...main,
+		...own.map(node => ({
+			...node,
+			x: node.x + dx,
+			y: node.y + dy,
+			arcs: Object.fromEntries(
+				Object.entries(node.arcs).map(([id, [x, y]]) => [id, [x + dx, y + dy] as [number, number]])
+			)
+		}))
+	]
+	const byId = new Map([...all, ...list].map(node => [node.id, node]))
+	const [minX, maxX, minY, maxY] = bounds(main.length ? main : list)
 	const side = Math.max(maxX - minX, maxY - minY, 1) * 1.1
-	// Ascendancy trees sit outside the main tree, so links to their class start would cross the whole map.
+	// The ascendancy floats in the centre circle, apart from its class start. The game hides links into hideLinks nodes.
 	const edges = list.flatMap(node =>
 		node.neighbors.flatMap(id => {
 			const other = byId.get(id)
-			return id > node.id && other && !other.ascendancy === !node.ascendancy ? [[node, other] as const] : []
+			return id > node.id &&
+				other &&
+				!node.hideLinks &&
+				!other.hideLinks &&
+				other.type !== 'mastery' &&
+				!other.ascendancy === !node.ascendancy
+				? [[node, other, linkPath(node, other)] as const]
+				: []
 		})
 	)
 	const lengths = edges.map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)).sort((a, b) => a - b)
@@ -53,8 +156,16 @@ function layout(list: GraphNode[]) {
 		unit: (lengths[lengths.length >> 1] || side / 30) / 10,
 		full: [(minX + maxX - side) / 2, (minY + maxY - side) / 2, side] as Box,
 		edges,
-		classes: [...new Set(list.flatMap(node => (node.start && !node.ascendancy ? node.classes : [])))],
-		named: list.filter(node => node.kind !== 'node' || node.type === 'socket')
+		/** The class starts ring the centre of the tree. */
+		centre,
+		art: list.some(node => node.icon),
+		named: list.filter(node => node.kind !== 'node' || node.type === 'socket'),
+		/** Slot of the class art: 0 is the base class, and Shadow1 is slot 1. */
+		slot: alternate?.artSlot ?? start?.artSlot ?? 0,
+		/** The ascendancy whose nodes and rules apply. An alternate resolves to its base. */
+		base,
+		/** Variant effect labels by effect ID, for unlock requirements. */
+		effects: new Map(all.flatMap(node => node.variants.map(item => [item.id, item.text.split('\n')[0]] as const)))
 	}
 }
 
@@ -64,14 +175,47 @@ export default function Tree() {
 	const analysis = trpc.rules.tree.useMutation()
 	const { mutate } = analysis
 	const [chosenClass, setChosenClass] = useState('')
+	/** Null until the user picks one. An empty string means None. */
+	const [chosenAscendancy, setChosenAscendancy] = useState<string | null>(null)
 	const [weapon, setWeapon] = useState('')
 	const [target, setTarget] = useState('')
 	const [search, setSearch] = useState('')
+	/** Chosen effect ID by variant node ID. An empty string means not chosen. */
+	const [picks, setPicks] = useState<Record<string, string>>({})
 
 	const nodes = graph.data?.nodes
-	const view = useMemo(() => layout(nodes ?? []), [nodes])
+	const jewels = build?.treeSets.find(set => set.id === build.active.tree)?.jewels
+	const options = useMemo(() => choices(nodes ?? []), [nodes])
+	const className = build?.className ?? (chosenClass || options.classes[0] || '')
+	// Alternates, such as Abyssal Lich, follow their base.
+	const ascendancies = options.ascendancies.flatMap(({ className: owner, ascendancy, alternates }) =>
+		owner === className && ascendancy ? [ascendancy, ...alternates.map(item => item.name)] : []
+	)
+	const ascendancy = build
+		? (build.ascendancy ?? '')
+		: chosenAscendancy !== null && ['', ...ascendancies].includes(chosenAscendancy)
+			? chosenAscendancy
+			: (ascendancies[0] ?? '')
+	const view = useMemo(() => layout(nodes ?? [], ascendancy, className), [nodes, ascendancy, className])
+	// A build saves its choices as PoB variant overrides. A pick on this page replaces them.
+	const saved = build?.treeSets.find(set => set.id === build.active.tree)?.overrides.variants
+	const chosen = useMemo(
+		() => Object.fromEntries(Object.entries({ ...saved, ...picks }).filter(([, id]) => id)),
+		[saved, picks]
+	)
+	// An unlock is met by one allocated node in its list, or by the chosen effect of an allocated variant node.
+	const locked = useMemo(() => {
+		const have = new Set(build?.nodes)
+		const met = ({ unlock }: GraphNode) =>
+			!unlock ||
+			((!unlock.ascendancy || unlock.ascendancy.toLowerCase() === view.base.toLowerCase()) &&
+				unlock.nodes.some(
+					id =>
+						have.has(id) || Object.entries(chosen).some(([node, effect]) => effect === id && have.has(node))
+				))
+		return new Set(view.list.flatMap(node => (met(node) ? [] : [node.id])))
+	}, [build, view, chosen])
 
-	const className = build?.className ?? (chosenClass || view.classes[0] || '')
 	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
 
 	useEffect(() => {
@@ -83,13 +227,14 @@ export default function Tree() {
 			nodes:
 				weapon && sets ? allocated.filter(id => !exclusive.has(id) || sets[weapon]?.includes(id)) : allocated,
 			class_name: className,
-			ascendancy: build?.ascendancy || undefined,
+			ascendancy: ascendancy || undefined,
 			tree_version: build?.treeVersion || undefined,
 			weapon_sets: weapon ? undefined : (sets ?? undefined),
 			revision: graph.data?.snapshot.revision,
-			target: target || undefined
+			target: target || undefined,
+			choices: chosen
 		})
-	}, [build, className, target, mutate, weapon, graph.data?.snapshot.revision])
+	}, [build, className, ascendancy, target, mutate, weapon, graph.data?.snapshot.revision, chosen])
 
 	const result = analysis.data
 	const marks = useMemo(
@@ -142,12 +287,41 @@ export default function Tree() {
 							<label>
 								Class
 								<select value={className} onChange={event => setChosenClass(event.target.value)}>
-									{view.classes.map(item => (
+									{options.classes.map(item => (
 										<option key={item}>{item}</option>
 									))}
 								</select>
 							</label>
 						)}
+						{!build && ascendancies.length > 0 && (
+							<label>
+								Ascendancy
+								<select value={ascendancy} onChange={event => setChosenAscendancy(event.target.value)}>
+									<option value="">None</option>
+									{ascendancies.map(item => (
+										<option key={item}>{item}</option>
+									))}
+								</select>
+							</label>
+						)}
+						{view.list
+							.filter(node => node.variants.length)
+							.map(node => (
+								<label key={node.id}>
+									{node.name}
+									<select
+										value={chosen[node.id] ?? ''}
+										onChange={event => setPicks({ ...picks, [node.id]: event.target.value })}
+									>
+										<option value="">Not chosen</option>
+										{node.variants.map(item => (
+											<option key={item.id} value={item.id}>
+												{view.effects.get(item.id)}
+											</option>
+										))}
+									</select>
+								</label>
+							))}
 						{weaponSetKeys.length > 0 && (
 							<label>
 								Weapon set
@@ -180,8 +354,15 @@ export default function Tree() {
 					{nodes && nodes.length > 0 && (
 						<PassiveMap
 							view={view}
+							tree={graph.data?.snapshot.tree ?? ''}
+							// Only classes with ascendancies have an art sheet.
+							artClass={ascendancies.length ? className : ''}
 							marks={marks}
 							allocated={build?.nodes}
+							jewels={
+								jewels?.length ? { items: jewels, revision: graph.data?.snapshot.revision } : undefined
+							}
+							locked={locked}
 							target={target}
 							onSelect={selectTarget}
 						/>
@@ -289,9 +470,46 @@ export default function Tree() {
 	)
 }
 
-function show(svg: SVGSVGElement | null, camera: { current: Box }, box: Box) {
-	camera.current = box
-	svg?.setAttribute('viewBox', `${box[0]} ${box[1]} ${box[2]} ${box[2]}`)
+/** The box the map shows, and the box the svg last drew. They differ while a drag or zoom moves. */
+type Camera = { live: Box; drawn: Box; timer?: ReturnType<typeof setTimeout> }
+
+/** Tree units per screen pixel. The square box fits the map's shorter side, and a wide map shows more tree. */
+function unitsPerPixel(frame: HTMLElement, side: number) {
+	const rect = frame.getBoundingClientRect()
+	return side / (Math.min(rect.width, rect.height) || 1)
+}
+
+/**
+ * Draw the tree at a box. This repaints thousands of sprites, so a drag or zoom only calls it when it rests.
+ * The svg is three frames wide and high, so it also draws one spare frame of tree on every side of the box.
+ */
+function show(svg: SVGSVGElement | null, frame: HTMLElement | null, camera: Camera, box: Box) {
+	clearTimeout(camera.timer)
+	Object.assign(camera, { live: box, drawn: box })
+	if (!(svg && frame)) return
+	const [x, y, side] = box
+	svg.setAttribute('viewBox', `${x - side} ${y - side} ${side * 3} ${side * 3}`)
+	svg.style.transform = ''
+	// Links keep a visible minimum width when zoomed out.
+	svg.style.setProperty('--zoom', String(unitsPerPixel(frame, side)))
+}
+
+/** Slide and scale the last drawing on the GPU, which repaints nothing, and redraw once the gesture rests. */
+function move(svg: SVGSVGElement | null, frame: HTMLElement | null, camera: Camera, box: Box) {
+	if (!(svg && frame)) return
+	camera.live = box
+	const [x, y, side] = camera.drawn
+	const { width, height } = frame.getBoundingClientRect()
+	const k = side / box[2]
+	const perUnit = Math.min(width, height) / box[2]
+	const tx = (x + side / 2 - box[0] - box[2] / 2) * perUnit
+	const ty = (y + side / 2 - box[1] - box[2] / 2) * perUnit
+	// Redraw early, before an edge of the spare tree comes into view or a zoom in turns the drawing blurry.
+	const margin = 1.5 * k - 0.75
+	if (k > 3 || Math.abs(tx) > margin * width || Math.abs(ty) > margin * height) return show(svg, frame, camera, box)
+	svg.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`
+	clearTimeout(camera.timer)
+	camera.timer = setTimeout(() => show(svg, frame, camera, camera.live), 150)
 }
 
 /** Scale a box around a point and keep its side between min and max. */
@@ -301,35 +519,61 @@ function zoom([x, y, side]: Box, factor: number, [px, py]: [number, number], min
 	return [px - (px - x) * k, py - (py - y) * k, next]
 }
 
-/** Closest zoom shows a few dozen nodes. Farthest shows the whole tree with a margin. */
-const limits = (view: ReturnType<typeof layout>) => [view.unit * 60, view.full[2] * 1.5] as const
+/** Closest zoom shows about a dozen nodes, near the sprites' own size. Farthest shows the whole tree with a margin. */
+const limits = (view: ReturnType<typeof layout>) => [view.unit * 24, view.full[2] * 1.5] as const
 
-function point(svg: SVGSVGElement, [x, y, side]: Box, event: { clientX: number; clientY: number }): [number, number] {
-	const rect = svg.getBoundingClientRect()
+function point(frame: HTMLElement, [x, y, side]: Box, event: { clientX: number; clientY: number }): [number, number] {
+	const rect = frame.getBoundingClientRect()
+	const scale = unitsPerPixel(frame, side)
 	return [
-		x + ((event.clientX - rect.left) / rect.width) * side,
-		y + ((event.clientY - rect.top) / rect.height) * side
+		x + side / 2 + (event.clientX - rect.left - rect.width / 2) * scale,
+		y + side / 2 + (event.clientY - rect.top - rect.height / 2) * scale
 	]
 }
 
 const PassiveMap = memo(function PassiveMap({
 	view,
+	tree,
+	artClass,
 	marks,
 	allocated,
+	jewels,
+	locked,
 	target,
 	onSelect
 }: {
 	view: ReturnType<typeof layout>
+	tree: string
+	artClass: string
 	marks: Marks
 	allocated?: string[]
+	jewels?: SocketedJewels
+	/** Nodes whose unlock is not met. */
+	locked: Set<string>
 	target: string
 	onSelect: (id: string) => void
 }) {
 	const svg = useRef<SVGSVGElement>(null)
-	const camera = useRef<Box>(view.full)
+	const viewport = useRef<HTMLDivElement>(null)
+	const camera = useRef<Camera>({ live: view.full, drawn: view.full })
 	const drag = useRef({ x: 0, y: 0, box: view.full, moved: false })
+	const { data: sprites } = useQuery({
+		queryKey: ['tree-sprites', tree],
+		queryFn: () => loadSprites(tree, ['skills', 'skills-disabled', 'frame', 'group-background']),
+		enabled: view.art && Boolean(tree),
+		staleTime: Number.POSITIVE_INFINITY
+	})
+	const { data: classArt } = useQuery({
+		queryKey: ['tree-class-art', tree, artClass],
+		queryFn: () => loadSprites(tree, [`background-${artClass.toLowerCase()}`]),
+		enabled: view.art && Boolean(tree && artClass),
+		staleTime: Number.POSITIVE_INFINITY
+	})
 
-	useLayoutEffect(() => show(svg.current, camera, view.full), [view])
+	const allocation = useMemo(() => new Set([...(allocated ?? []), ...marks.connected]), [allocated, marks.connected])
+	const { socketed, rings } = useSocketArt(view.art ? tree : '', view.list, jewels)
+
+	useLayoutEffect(() => show(svg.current, viewport.current, camera.current, view.full), [view])
 
 	// Frame the highlighted nodes whenever the analysis changes.
 	useEffect(() => {
@@ -341,25 +585,52 @@ const PassiveMap = memo(function PassiveMap({
 		const ys = points.map(node => node.y)
 		const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
 		const side = Math.min(view.full[2], Math.max(maxX - minX, maxY - minY, view.unit * 200) * 1.2)
-		show(svg.current, camera, [(minX + maxX - side) / 2, (minY + maxY - side) / 2, side])
+		show(svg.current, viewport.current, camera.current, [(minX + maxX - side) / 2, (minY + maxY - side) / 2, side])
 	}, [marks, view])
 
 	// React registers wheel listeners as passive, so preventDefault needs a native listener.
 	useEffect(() => {
-		const element = svg.current
+		const element = viewport.current
 		if (!element) return
 		const onWheel = (event: WheelEvent) => {
 			event.preventDefault()
-			const at = point(element, camera.current, event)
-			show(element, camera, zoom(camera.current, Math.exp(event.deltaY * 0.002), at, ...limits(view)))
+			const { live } = camera.current
+			const at = point(element, live, event)
+			const box = zoom(live, Math.exp(event.deltaY * 0.002), at, ...limits(view))
+			move(svg.current, element, camera.current, box)
 		}
 		element.addEventListener('wheel', onWheel, { passive: false })
 		return () => element.removeEventListener('wheel', onWheel)
 	}, [view])
 
+	const root = useRef<HTMLDivElement>(null)
+	const [full, setFull] = useState(false)
+	useEffect(() => {
+		// Escape leaves the browser's full screen, so leave the full-window view with it.
+		const onChange = () => document.fullscreenElement || setFull(false)
+		document.addEventListener('fullscreenchange', onChange)
+		return () => document.removeEventListener('fullscreenchange', onChange)
+	}, [])
+	// Refresh the link widths when the map changes size, such as in full screen.
+	useEffect(() => {
+		const element = viewport.current
+		if (!element) return
+		const observer = new ResizeObserver(() => show(svg.current, element, camera.current, camera.current.live))
+		observer.observe(element)
+		return () => observer.disconnect()
+	}, [])
+	const toggleFull = () => {
+		setFull(!full)
+		if (full) return void (document.fullscreenElement && document.exitFullscreen())
+		// The map fills the window first. Browsers that refuse element full screen, such as iPhone Safari, stop there.
+		root.current?.requestFullscreen?.().catch(() => undefined)
+	}
+
 	const step = (factor: number) => {
-		const [x, y, side] = camera.current
-		show(svg.current, camera, zoom(camera.current, factor, [x + side / 2, y + side / 2], ...limits(view)))
+		const { live } = camera.current
+		const [x, y, side] = live
+		const box = zoom(live, factor, [x + side / 2, y + side / 2], ...limits(view))
+		show(svg.current, viewport.current, camera.current, box)
 	}
 	const fill = (id: string) =>
 		marks.path.has(id)
@@ -371,9 +642,15 @@ const PassiveMap = memo(function PassiveMap({
 					: marks.nearby.has(id)
 						? colors.nearby
 						: colors.node
+	// Some nodes share a spot, such as Master at Arms' Warband placeholders and the sets a choice reveals there.
+	// Later nodes draw on top: locked ones first, then plain nodes, then nodes whose unlock is met.
+	const ordered = useMemo(() => {
+		const rank = (node: GraphNode) => (locked.has(node.id) ? 0 : node.unlock ? 2 : 1)
+		return [...view.list].sort((a, b) => rank(a) - rank(b))
+	}, [view, locked])
 
 	return (
-		<div className="grid gap-2">
+		<div ref={root} className={full ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0907] p-3' : 'grid gap-2'}>
 			<div className="flex justify-end gap-3">
 				<button type="button" className="quiet-button" aria-label="Zoom in" onClick={() => step(0.6)}>
 					+
@@ -381,89 +658,146 @@ const PassiveMap = memo(function PassiveMap({
 				<button type="button" className="quiet-button" aria-label="Zoom out" onClick={() => step(1 / 0.6)}>
 					−
 				</button>
-				<button type="button" className="quiet-button" onClick={() => show(svg.current, camera, view.full)}>
+				<button
+					type="button"
+					className="quiet-button"
+					onClick={() => show(svg.current, viewport.current, camera.current, view.full)}
+				>
 					Whole tree
 				</button>
+				<button type="button" className="quiet-button" onClick={toggleFull}>
+					{full ? 'Exit full screen' : 'Full screen'}
+				</button>
 			</div>
-			<svg
-				ref={svg}
-				className="aspect-square w-full cursor-grab select-none border border-(--outline) bg-[#0c0907] active:cursor-grabbing"
-				role="group"
-				aria-label="Passive tree map"
-				onPointerDown={event => {
-					drag.current = { x: event.clientX, y: event.clientY, box: camera.current, moved: false }
-				}}
-				onPointerMove={event => {
-					const start = drag.current
-					const element = svg.current
-					if (event.buttons !== 1 || !element) return
-					const [dx, dy] = [event.clientX - start.x, event.clientY - start.y]
-					if (!start.moved && Math.hypot(dx, dy) < 4) return
-					start.moved = true
-					const scale = start.box[2] / element.getBoundingClientRect().width
-					show(element, camera, [start.box[0] - dx * scale, start.box[1] - dy * scale, start.box[2]])
-				}}
-				onClickCapture={event => {
-					if (drag.current.moved) event.stopPropagation()
-				}}
+			<div
+				ref={viewport}
+				className={`${full ? 'min-h-0 w-full flex-1' : 'aspect-square w-full'} relative overflow-hidden border border-(--outline) bg-[#0c0907]`}
 			>
-				{view.edges.map(([a, b]) => {
-					// A path edge joins two path nodes, or a path node to the allocated node it starts from.
-					const onPath =
-						(marks.path.has(a.id) || marks.path.has(b.id)) &&
-						[a.id, b.id].every(
-							id => marks.path.has(id) || marks.connected.has(id) || allocated?.includes(id)
-						)
-					return (
-						<line
-							key={`${a.id}-${b.id}`}
-							x1={a.x}
-							y1={a.y}
-							x2={b.x}
-							y2={b.y}
-							stroke={
-								onPath
-									? colors.path
-									: marks.connected.has(a.id) && marks.connected.has(b.id)
-										? colors.allocated
-										: colors.edge
-							}
-							strokeWidth={onPath ? 2 : 1}
-							vectorEffect="non-scaling-stroke"
+				<svg
+					ref={svg}
+					// Three frames wide and high round the visible frame. See show().
+					className="absolute -top-full -left-full size-[300%] origin-center cursor-grab select-none will-change-transform active:cursor-grabbing"
+					role="group"
+					aria-label="Passive tree map"
+					onPointerDown={event => {
+						drag.current = { x: event.clientX, y: event.clientY, box: camera.current.live, moved: false }
+					}}
+					onPointerMove={event => {
+						const start = drag.current
+						const element = viewport.current
+						if (event.buttons !== 1 || !element) return
+						const [dx, dy] = [event.clientX - start.x, event.clientY - start.y]
+						if (!start.moved && Math.hypot(dx, dy) < 4) return
+						start.moved = true
+						const scale = unitsPerPixel(element, start.box[2])
+						const box: Box = [start.box[0] - dx * scale, start.box[1] - dy * scale, start.box[2]]
+						move(svg.current, element, camera.current, box)
+					}}
+					onClickCapture={event => {
+						if (drag.current.moved) event.stopPropagation()
+					}}
+				>
+					{view.art && <TreeBackground tree={tree} full={view.full} />}
+					{view.art && <MasteryArt tree={tree} byId={view.byId} allocated={allocation} />}
+					{classArt && (
+						<Sprite
+							art={classArt.get(`class${artClass}:Class${view.slot}`)}
+							x={view.centre[0]}
+							y={view.centre[1]}
 						/>
-					)
-				})}
-				{view.list.map(node => {
-					const major = node.kind !== 'node' || node.type === 'socket'
-					const color = fill(node.id)
-					return (
-						<circle
-							key={node.id}
-							cx={node.x}
-							cy={node.y}
-							r={view.unit * (node.kind === 'keystone' ? 3 : major ? 2.2 : 1.3)}
-							fill={color}
-							stroke={node.id === target ? '#fff' : color}
-							strokeWidth={node.id === target ? 3 : 2}
-							vectorEffect="non-scaling-stroke"
-							role="button"
-							// A full tree has over a thousand named nodes. The target field selects them by keyboard.
-							tabIndex={-1}
-							aria-label={`${node.name}, ${node.type}`}
-							className="cursor-pointer"
-							onClick={() => onSelect(node.id)}
-							onKeyDown={event => {
-								if (event.key === 'Enter' || event.key === ' ') {
-									event.preventDefault()
-									onSelect(node.id)
-								}
-							}}
-						>
-							<title>{[node.name, ...node.stats].join('\n')}</title>
-						</circle>
-					)
-				})}
-			</svg>
+					)}
+					{sprites && (
+						<Sprite art={sprites.get('startNode:MainCircle')} x={view.centre[0]} y={view.centre[1]} />
+					)}
+					<TreeLinks
+						tree={view.art ? tree : ''}
+						edges={view.edges}
+						allocated={allocation}
+						connected={marks.connected}
+						path={marks.path}
+						colors={colors}
+					/>
+					{rings}
+					{ordered.map(node => {
+						const major = node.kind !== 'node' || node.type === 'socket'
+						const color = fill(node.id)
+						// Hidden connectors have no icon. Class starts sit under the centre art.
+						if (sprites && !socketed.has(node.id) && (!node.icon || (node.start && !node.ascendancy)))
+							return null
+						// Sinister sockets and anoint-only notables have no links, so the game never shows them on the tree.
+						if (
+							!node.neighbors.length &&
+							node.id !== target &&
+							!allocated?.includes(node.id) &&
+							!socketed.has(node.id)
+						)
+							return null
+						const dim = locked.has(node.id) ? 0.35 : undefined
+						const state: State =
+							color === colors.allocated || color === colors.loose
+								? 'Allocated'
+								: color === colors.node
+									? 'Unallocated'
+									: 'CanAllocate'
+						const frame = sprites?.get(frameName(node, state))
+						const ring = color === colors.node || color === colors.allocated ? 'none' : color
+						const circle = (
+							<circle
+								key={node.id}
+								cx={node.x}
+								cy={node.y}
+								r={frame ? frame.w / 2 : view.unit * (node.kind === 'keystone' ? 3 : major ? 2.2 : 1.3)}
+								fill={frame ? 'transparent' : color}
+								stroke={node.id === target ? '#fff' : frame ? ring : color}
+								strokeWidth={node.id === target ? 3 : 2}
+								vectorEffect="non-scaling-stroke"
+								opacity={frame ? undefined : dim}
+								role="button"
+								// A full tree has over a thousand named nodes. The target field selects them by keyboard.
+								tabIndex={-1}
+								aria-label={`${node.name}, ${node.type}`}
+								className="cursor-pointer"
+								onClick={() => onSelect(node.id)}
+								onKeyDown={event => {
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault()
+										onSelect(node.id)
+									}
+								}}
+							>
+								<title>
+									{[
+										node.name,
+										node.text,
+										...node.variants.map(item => `• ${item.text}`),
+										locked.has(node.id) && `Locked: needs ${needs(node, view)}`
+									]
+										.filter(Boolean)
+										.join('\n')}
+								</title>
+							</circle>
+						)
+						if (!(sprites && frame)) return circle
+						const kind = node.kind === 'node' ? 'normal' : node.kind
+						return (
+							<g key={node.id} opacity={dim}>
+								{node.type !== 'socket' && node.type !== 'ascendancy-start' && (
+									<Sprite
+										art={sprites.get(
+											`${kind}${state === 'Unallocated' ? 'Inactive' : 'Active'}:${node.icon}`
+										)}
+										x={node.x}
+										y={node.y}
+									/>
+								)}
+								<Sprite art={frame} x={node.x} y={node.y} />
+								<Sprite art={socketed.get(node.id)} x={node.x} y={node.y} />
+								{circle}
+							</g>
+						)
+					})}
+				</svg>
+			</div>
 		</div>
 	)
 })

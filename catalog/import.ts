@@ -72,9 +72,20 @@ const sourceOf = (file: string) => manifest.sources.find(source => source.files.
 
 const translations = await read<{ ids: string[]; English: { string: string }[] }[]>('stat_translations.json')
 const number = String.raw`\(?[+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)?`
-const plain = (line: string) =>
-	line
+/** Removes game markup: [Id|Shown] and [Shown] become Shown, <tag>{X} becomes X, <<Prefix>> goes. */
+function clean(text: string) {
+	let out = text
+		.replace(/\r\n/g, '\n')
+		.replace(/<<[^<>]*>>/g, '')
 		.replace(/\[(?:[^|\]]+\|)?([^\]]+)\]/g, '$1')
+	for (let last = ''; last !== out; ) {
+		last = out
+		out = out.replace(/<[^<>{}]*>\{([^{}]*)\}/g, '$1')
+	}
+	return out
+}
+const plain = (line: string) =>
+	clean(line)
 		.replace(/\{(?:variant|range|tags):[^}]+\}/gi, '')
 		.trim()
 const key = (line: string) => line.toLowerCase().replace(/[^a-z]/g, '')
@@ -133,7 +144,7 @@ for (const [
 			id,
 			kind: type,
 			name,
-			text: description,
+			text: clean(description),
 			tags,
 			stats,
 			fields: {
@@ -152,6 +163,7 @@ type TreeNode = {
 	name: string
 	gameId?: string
 	stats: string[]
+	icon?: string
 	group: string | number
 	orbit: number
 	orbitIndex: number
@@ -162,17 +174,64 @@ type TreeNode = {
 	isJewelSocket?: boolean
 	isMastery?: boolean
 	isAscendancyStart?: boolean
+	isFree?: boolean
+	isBlighted?: boolean
+	hideConnection?: boolean
+	isMultipleChoice?: boolean
+	multipleChoiceParent?: number
+	activeEffectImage?: string
+	/** Any one of these node or variant effect IDs opens the node, for this ascendancy ID only when set. */
+	unlockConstraint?: { nodes: number[]; ascendancy?: string }
+	variantEffects?: { effect: number; stats: string[] }[]
 	ascendancyName?: string
+	/** Class name and slot, such as Shadow1. The slot picks the ascendancy's art. */
+	ascendancyId?: string
 	x?: number
 	y?: number
 	classStartIndex?: number | number[]
+	/** A non-zero orbit curves the link around orbitX, orbitY. */
+	connections?: { to: string; orbit: number; orbitX?: number; orbitY?: number }[]
 }
+/** Node ID to override ID. */
+type Pairs = Record<string, number> | never[]
 const tree = await read<{
-	classes: { name: string; ascendancies: { id: string; name: string }[] }[]
+	classes: {
+		name: string
+		overridePairs?: Pairs
+		ascendancies: { id: string; name: string | null; overridePairs?: Pairs }[]
+	}[]
 	constants?: { orbitRadii: number[]; skillsPerOrbit: number[] }
 	groups: Record<string, { x: number; y: number }>
 	nodes: Record<string, TreeNode>
+	skillOverrides?: Record<string, { name: string; icon?: string; stats: string[] }>
 }>('tree.json')
+const ascendancyName = (id: string) =>
+	tree.classes.flatMap(({ ascendancies }) => ascendancies).find(a => a.id === id)?.name ?? id
+// Class and alternate-ascendancy versions of shared nodes, keyed by class or ascendancy name.
+const overridesOf = new Map<string, [string, { name: string; icon?: string; stats: string[] }][]>()
+// Ascendancy start art slots, and alternate ascendancies (no nodes of their own) by the base ascendancy ID.
+const artSlots = new Map<string, number>()
+const alternatesOf = new Map<string, { name: string; artSlot: number }[]>()
+const owned = new Set(Object.values(tree.nodes).map(node => node.ascendancyId))
+for (const { name, overridePairs, ascendancies } of tree.classes) {
+	for (const [key, pairs] of [
+		[name, overridePairs],
+		...ascendancies.map(a => [a.name ?? a.id, a.overridePairs] as const)
+	] as const)
+		for (const [from, to] of Object.entries(pairs ?? {})) {
+			const override = tree.skillOverrides?.[to]
+			if (!override) errors.push(`${key} override pair ${from} references missing skill override ${to}.`)
+			else overridesOf.set(from, [...(overridesOf.get(from) ?? []), [key, override]])
+		}
+	ascendancies.forEach((a, index) => {
+		artSlots.set(a.id, index + 1)
+		if (a.name) artSlots.set(a.name, index + 1)
+		const bases = new Set(Object.keys(a.overridePairs ?? {}).map(id => tree.nodes[id]?.ascendancyId))
+		const [base] = bases
+		if (!owned.has(a.id) && bases.size === 1 && base)
+			alternatesOf.set(base, [...(alternatesOf.get(base) ?? []), { name: a.name ?? a.id, artSlot: index + 1 }])
+	})
+}
 const neighbors = new Map<string, Set<string>>()
 for (const [id, node] of Object.entries(tree.nodes)) {
 	for (const other of [...node.out, ...node.in]) {
@@ -213,12 +272,25 @@ for (const [id, node] of Object.entries(tree.nodes)) {
 			: null) ??
 		null
 	const kind = node.isKeystone ? 'keystone' : node.isNotable ? 'notable' : 'node'
+	const arcs: Record<string, [number, number]> = {}
+	for (const to of node.out) {
+		const peer = tree.nodes[to]
+		const link = node.connections?.find(c => c.to === to) ?? peer?.connections?.find(c => c.to === id)
+		// An explicit link sets its own shape. Otherwise two nodes on one orbit of a group follow that orbit.
+		if (link) {
+			if (link.orbit && link.orbitX !== undefined && link.orbitY !== undefined)
+				arcs[to] = [link.orbitX, link.orbitY]
+		} else if (group && peer?.group === node.group && peer.orbit === node.orbit && node.orbit > 0)
+			arcs[to] = [group.x, group.y]
+	}
+	const start = node.isAscendancyStart && (node.ascendancyId ?? node.ascendancyName)
+	const unlock = node.unlockConstraint
 	add(
 		{
 			id,
 			kind,
-			name: node.name || node.gameId || `Node ${id}`,
-			text: node.stats.join('\n'),
+			name: clean(node.name || node.gameId || `Node ${id}`),
+			text: node.stats.map(clean).join('\n'),
 			tags: ascendancy ? [type, 'ascendancy'] : [type],
 			stats: statIds(kind, id, node.stats),
 			fields: {
@@ -229,7 +301,55 @@ for (const [id, node] of Object.entries(tree.nodes)) {
 				class: className,
 				...(classes.length > 1 ? { classes } : {}),
 				ascendancy,
-				...(node.gameId ? { gameId: node.gameId } : {})
+				...(node.ascendancyId ? { ascendancyId: node.ascendancyId } : {}),
+				...(node.gameId ? { gameId: node.gameId } : {}),
+				...(node.icon ? { icon: node.icon } : {}),
+				...(Object.keys(arcs).length ? { arcs } : {}),
+				group: String(node.group),
+				...(node.activeEffectImage ? { effectImage: node.activeEffectImage } : {}),
+				...(node.isFree ? { free: true } : {}),
+				...(node.hideConnection ? { hideLinks: true } : {}),
+				...(node.isBlighted ? { blighted: true } : {}),
+				...(unlock
+					? {
+							unlock: {
+								nodes: unlock.nodes.map(String),
+								...(unlock.ascendancy ? { ascendancy: ascendancyName(unlock.ascendancy) } : {})
+							}
+						}
+					: {}),
+				...(node.isMultipleChoice ? { choice: true } : {}),
+				...(node.multipleChoiceParent !== undefined ? { choiceParent: String(node.multipleChoiceParent) } : {}),
+				...(node.variantEffects
+					? {
+							variants: node.variantEffects.map(({ effect, stats }) => ({
+								id: String(effect),
+								text: stats.map(clean).join('\n')
+							}))
+						}
+					: {}),
+				...(overridesOf.has(id)
+					? {
+							overrides: Object.fromEntries(
+								(overridesOf.get(id) ?? []).map(([key, { name, icon, stats }]) => [
+									key,
+									{
+										name: clean(name),
+										...(icon ? { icon } : {}),
+										text: stats.map(clean).join('\n'),
+										stats: statIds(kind, `${id} (${key})`, stats)
+									}
+								])
+							)
+						}
+					: {}),
+				...(start
+					? {
+							// Ascendancies missing from the class list keep the slot digit of their ID, as in Templar1.
+							artSlot: artSlots.get(start) ?? (Number(/\d+$/.exec(start)?.[0]) || 1),
+							...(alternatesOf.has(start) ? { alternates: alternatesOf.get(start) } : {})
+						}
+					: {})
 			}
 		},
 		'tree.json'
@@ -254,7 +374,7 @@ for (const [id, mod] of Object.entries(mods)) {
 			id,
 			kind: 'mod',
 			name: mod.name || id,
-			text: mod.text,
+			text: clean(mod.text),
 			tags: [mod.generation_type, mod.domain],
 			stats: mod.stats.map(stat => stat.id),
 			fields: {
@@ -304,7 +424,7 @@ for (const [id, base] of Object.entries(bases)) {
 			id,
 			kind: 'base',
 			name: base.name,
-			text: [base.item_class, ...base.implicits.map(mod => mods[mod]?.text ?? mod)].join('\n'),
+			text: [base.item_class, ...base.implicits.map(mod => clean(mods[mod]?.text ?? mod))].join('\n'),
 			tags: base.tags,
 			stats: base.implicits.flatMap(mod => mods[mod]?.stats.map(stat => stat.id) ?? []),
 			fields: {
@@ -345,7 +465,7 @@ for (const [id, unique] of Object.entries(await read<Record<string, Unique>>('un
 			id,
 			kind: 'unique',
 			name: unique.name,
-			text: unique.mods.join('\n'),
+			text: unique.mods.map(clean).join('\n'),
 			tags: ['unique', String(base?.fields.slot ?? 'unknown')],
 			stats: statIds('unique', id, unique.mods),
 			fields: {

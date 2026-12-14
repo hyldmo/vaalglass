@@ -64,7 +64,7 @@ export async function uploadFiles(
 	const prefix = `${kind}:`
 	const live = new Map(listing.filter(file => file.key.startsWith(prefix)).map(file => [file.key, file]))
 	let sent = 0
-	// shortcut: reads only the top level and hashes every file on each pass, add subfolders or an mtime cache when players ask.
+	// shortcut: hashes every file on each pass, add an mtime cache when players ask.
 	for (const source of sources)
 		for (const path of await list(source.dir, 'ext' in source && !!source.deep)) {
 			if (sent >= PER_PASS) return

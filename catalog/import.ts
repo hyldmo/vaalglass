@@ -662,10 +662,13 @@ if (errors.length) {
 	process.exit(1)
 }
 
+const checksum = sha256(JSON.stringify(entries))
+// The revision names this catalog, not the sources behind it: a changed importer publishes under a new name.
+const revision = `${manifest.revision}-${checksum.slice(0, 8)}`
 const release = {
 	snapshot: {
 		engine: manifest.engine,
-		revision: manifest.revision,
+		revision,
 		game: manifest.game,
 		tree: manifest.tree,
 		retrievedAt:
@@ -673,7 +676,7 @@ const release = {
 				.map(source => source.retrievedAt)
 				.sort()
 				.at(-1) ?? '',
-		checksum: sha256(JSON.stringify(entries)),
+		checksum,
 		counts,
 		coverage,
 		sources,

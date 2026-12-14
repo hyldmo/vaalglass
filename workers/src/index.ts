@@ -262,7 +262,7 @@ app.use(
 				steamSignInAvailable: Boolean(auth && c.env.STEAM_API_KEY),
 				getUser: () =>
 					(user ??= (async () => {
-						if (!(auth && c.req.header('Cookie'))) return null
+						if (!(auth && (c.req.header('Cookie') || c.req.header('Authorization')))) return null
 						const { headers, response } = await auth.api.getSession({
 							headers: c.req.raw.headers,
 							returnHeaders: true

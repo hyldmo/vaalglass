@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server'
-import { and, desc, eq } from '@vaalglass/db'
-import { savedBuildParts, savedBuilds, savedFilters } from '@vaalglass/db/schema'
+import { and, type createDb, desc, eq, like } from '@vaalglass/db'
+import { savedBuildParts, savedBuilds, savedFilters, session } from '@vaalglass/db/schema'
 import { z } from 'zod'
 import * as build from './build'
 import { decodeContent, encodeCode } from './build/codec'
@@ -17,6 +17,32 @@ import { protectedProcedure, publicProcedure, t } from './trpc'
 const savedId = z.object({ id: z.uuid() })
 // D1 rejects values over 2,000,000 bytes, so large share codes are stored in parts.
 const PART_CHARS = 1_500_000
+
+type Db = ReturnType<typeof createDb>
+
+async function getFilter(db: Db, userId: string, id: string) {
+	const [saved] = await db
+		.select({ name: savedFilters.name, text: savedFilters.text })
+		.from(savedFilters)
+		.where(and(eq(savedFilters.id, id), eq(savedFilters.userId, userId)))
+	if (!saved) throw new TRPCError({ code: 'NOT_FOUND' })
+	return saved
+}
+
+async function getBuild(db: Db, userId: string, id: string) {
+	const parts = await db
+		.select({ name: savedBuilds.name, code: savedBuildParts.code })
+		.from(savedBuilds)
+		.innerJoin(savedBuildParts, eq(savedBuildParts.buildId, savedBuilds.id))
+		.where(and(eq(savedBuilds.id, id), eq(savedBuilds.userId, userId)))
+		.orderBy(savedBuildParts.part)
+	if (!parts.length) throw new TRPCError({ code: 'NOT_FOUND' })
+	const code = parts.map(({ code }) => code).join('')
+	return { name: parts[0].name, xml: await decodeContent(code, { preserveBOM: true }) }
+}
+
+// The Vaalglass Helper sends this User-Agent when it signs in, so its sessions can be listed and revoked.
+const helperSessions = (userId: string) => and(eq(session.userId, userId), like(session.userAgent, 'VaalglassHelper/%'))
 
 export const appRouter = t.router({
 	build: build.router,
@@ -71,14 +97,7 @@ export const appRouter = t.router({
 				})
 				return { id }
 			}),
-		get: protectedProcedure.input(savedId).query(async ({ ctx, input }) => {
-			const [saved] = await ctx.db
-				.select({ name: savedFilters.name, text: savedFilters.text })
-				.from(savedFilters)
-				.where(and(eq(savedFilters.id, input.id), eq(savedFilters.userId, ctx.user.id)))
-			if (!saved) throw new TRPCError({ code: 'NOT_FOUND' })
-			return saved
-		}),
+		get: protectedProcedure.input(savedId).query(({ ctx, input }) => getFilter(ctx.db, ctx.user.id, input.id)),
 		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
 			const [deleted] = await ctx.db
 				.delete(savedFilters)
@@ -96,17 +115,7 @@ export const appRouter = t.router({
 				.where(eq(savedBuilds.userId, ctx.user.id))
 				.orderBy(desc(savedBuilds.updatedAt))
 		),
-		get: protectedProcedure.input(savedId).query(async ({ ctx, input }) => {
-			const parts = await ctx.db
-				.select({ name: savedBuilds.name, code: savedBuildParts.code })
-				.from(savedBuilds)
-				.innerJoin(savedBuildParts, eq(savedBuildParts.buildId, savedBuilds.id))
-				.where(and(eq(savedBuilds.id, input.id), eq(savedBuilds.userId, ctx.user.id)))
-				.orderBy(savedBuildParts.part)
-			if (!parts.length) throw new TRPCError({ code: 'NOT_FOUND' })
-			const code = parts.map(({ code }) => code).join('')
-			return { name: parts[0].name, xml: await decodeContent(code, { preserveBOM: true }) }
-		}),
+		get: protectedProcedure.input(savedId).query(({ ctx, input }) => getBuild(ctx.db, ctx.user.id, input.id)),
 		save: protectedProcedure
 			.input(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1), xml: z.string() }))
 			.mutation(async ({ ctx, input }) => {
@@ -149,6 +158,60 @@ export const appRouter = t.router({
 				.delete(savedBuilds)
 				.where(and(eq(savedBuilds.id, input.id), eq(savedBuilds.userId, ctx.user.id)))
 				.returning({ id: savedBuilds.id })
+			if (!deleted) throw new TRPCError({ code: 'NOT_FOUND' })
+			return deleted
+		})
+	}),
+	helper: t.router({
+		files: protectedProcedure.query(async ({ ctx }) => {
+			const [filters, builds] = await Promise.all([
+				ctx.db
+					.select({ id: savedFilters.id, name: savedFilters.name, version: savedFilters.createdAt })
+					.from(savedFilters)
+					.where(eq(savedFilters.userId, ctx.user.id)),
+				ctx.db
+					.select({ id: savedBuilds.id, name: savedBuilds.name, version: savedBuilds.updatedAt })
+					.from(savedBuilds)
+					.where(eq(savedBuilds.userId, ctx.user.id))
+			])
+			return [
+				...filters.map(({ id, name, version }) => ({
+					key: `filter:${id}`,
+					folder: 'poe2' as const,
+					name,
+					version: String(version)
+				})),
+				...builds.map(({ id, name, version }) => ({
+					key: `build:${id}`,
+					folder: 'pob2' as const,
+					name,
+					version: String(version)
+				}))
+			]
+		}),
+		file: protectedProcedure
+			.input(z.object({ key: z.string().regex(/^(filter|build):[0-9a-f-]{36}$/i) }))
+			.query(async ({ ctx, input }) => {
+				const [kind, id] = input.key.split(':')
+				return {
+					content:
+						kind === 'filter'
+							? (await getFilter(ctx.db, ctx.user.id, id)).text
+							: (await getBuild(ctx.db, ctx.user.id, id)).xml
+				}
+			}),
+		sessions: protectedProcedure.query(({ ctx }) =>
+			ctx.db
+				.select({ id: session.id, createdAt: session.createdAt, updatedAt: session.updatedAt })
+				.from(session)
+				.where(helperSessions(ctx.user.id))
+				.orderBy(desc(session.createdAt))
+		),
+		disconnect: protectedProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ ctx, input }) => {
+			const [deleted] = await ctx.db
+				.delete(session)
+				.where(and(eq(session.id, input.id), helperSessions(ctx.user.id)))
+				.returning({ id: session.id })
 			if (!deleted) throw new TRPCError({ code: 'NOT_FOUND' })
 			return deleted
 		})

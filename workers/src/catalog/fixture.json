@@ -4,7 +4,7 @@
 		"game": "fixture",
 		"tree": "fixture-tree-1",
 		"retrievedAt": "2026-12-13T00:00:00Z",
-		"checksum": "6acae0ff94d3425033dde0e950b714fa5cae9cc5a0b035a902829c7a4090a9a5",
+		"checksum": "fd18ea971664e160a1185c3bb4e364f3538301a0912dfba7664ca0dfebfb6b48",
 		"counts": {
 			"spell": 6,
 			"support": 10,
@@ -43,7 +43,7 @@
 					"mods.json": "62af2ec9630827cfa2bf021491379160689a4fb1be75e17c3ce8e6572a289228",
 					"base_items.json": "3ec57e23747c551ec1904c38a995e7375fd68e585f58dc6b6b27d29a3c9ee2dc",
 					"uniques.json": "c4a180d2c07019bd50b8adb6c808f1f9a1363ec2dd930fd99475841179646416",
-					"effects.json": "120283fa6eb5e1873ac37c9e06fdbb038be25bfc11569a28f59f58cf33a40b8a",
+					"effects.json": "41aeb1b4b1be4082b7b3a5c021d2abeec434f10da5c870352c998485fbd53cbb",
 					"stat_translations.json": "bc7d9bc8112faa7b587780400819947372da6dc6b23388f75f35fd3e4759cfc0"
 				}
 			}
@@ -1806,7 +1806,7 @@
 			"stats": ["critical_strike_chance_+%"],
 			"fields": {
 				"interpretation": "Increases to Critical Hit Chance scale the base chance, so a low base chance gains little from them.",
-				"formula": "critical-hit",
+				"formula": "critical_hit_chance",
 				"verified": false
 			},
 			"source": "vaalglass-fixtures"
@@ -1820,7 +1820,7 @@
 			"stats": ["base_fire_damage_to_deal_per_minute"],
 			"fields": {
 				"interpretation": "Hit-based supports do nothing for a skill that only deals damage over time.",
-				"formula": "damage-over-time",
+				"formula": "damage_over_time",
 				"verified": false
 			},
 			"source": "vaalglass-fixtures"
@@ -1848,7 +1848,7 @@
 			"stats": ["base_evasion_rating", "cannot_evade_attacks"],
 			"fields": {
 				"interpretation": "Evasion does not help against spells unless another effect says so.",
-				"formula": "evasion",
+				"formula": "evade_chance",
 				"verified": false
 			},
 			"source": "vaalglass-fixtures"
@@ -1923,7 +1923,7 @@
 			"stats": ["base_fire_damage_resistance_%", "base_cold_damage_resistance_%"],
 			"fields": {
 				"interpretation": "Reach the maximum for the elements you face before you add other defences.",
-				"formula": "resistances",
+				"formula": "resistance",
 				"verified": false
 			},
 			"source": "vaalglass-fixtures"

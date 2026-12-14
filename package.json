@@ -18,7 +18,7 @@
     "fix": "biome check . --fix --unsafe",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "yarn generate && tsc --noEmit && yarn workspace @vaalglass/workers typecheck",
+    "typecheck": "yarn generate && tsc --noEmit && tsc -p helper && yarn workspace @vaalglass/workers typecheck",
     "generate": "numux -p 'generate:*'",
     "generate:react-router": "react-router typegen",
     "generate:wrangler": "yarn workspace @vaalglass/workers generate:wrangler",

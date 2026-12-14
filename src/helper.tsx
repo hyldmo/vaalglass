@@ -1,0 +1,139 @@
+import { Check, Download, Unlink, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useAccount } from './lib/account'
+import { authClient } from './lib/auth'
+import { trpc } from './lib/trpc'
+
+export function meta() {
+	return [{ title: 'Desktop helper · Vaalglass' }]
+}
+
+const DOWNLOAD = 'https://github.com/hyldmo/vaalglass/releases/latest/download/VaalglassHelperSetup.exe'
+
+function describe(error: { message?: string; error_description?: string } | null, fallback: string) {
+	return error?.error_description || error?.message || fallback
+}
+
+export default function Helper() {
+	const { user, button, form, error } = useAccount()
+	const [userCode] = useState(() =>
+		typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('user_code')
+	)
+	return (
+		<main className="page">
+			<h1>Desktop helper</h1>
+			<p>Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows.</p>
+			<div className="actions">
+				<a className="primary-button" href={DOWNLOAD}>
+					<Download size={15} aria-hidden="true" /> Download for Windows
+				</a>
+				{user && <span className="muted">{user.name}</span>}
+				{button}
+			</div>
+			{error && (
+				<p className="error" role="alert">
+					{error}
+				</p>
+			)}
+			{form}
+			{userCode && <Approve key={user?.id} userCode={userCode} signedIn={Boolean(user)} />}
+			{user && <Connected key={user.id} />}
+		</main>
+	)
+}
+
+function Approve({ userCode, signedIn }: { userCode: string; signedIn: boolean }) {
+	const [status, setStatus] = useState('')
+	const [error, setError] = useState('')
+	const [busy, setBusy] = useState(false)
+
+	useEffect(() => {
+		if (!signedIn) return
+		// Opening the code while signed in claims it for this account, which approval requires.
+		authClient
+			.$fetch<{ status: string }>('/device', { query: { user_code: userCode } })
+			.then(({ data, error }) =>
+				error ? setError(describe(error, 'This code is not valid.')) : setStatus(data.status)
+			)
+	}, [signedIn, userCode])
+
+	async function decide(action: 'approve' | 'deny') {
+		setBusy(true)
+		setError('')
+		const { error } = await authClient.$fetch(`/device/${action}`, { method: 'POST', body: { userCode } })
+		setBusy(false)
+		if (error) setError(describe(error, 'Could not answer the helper.'))
+		else setStatus(action === 'approve' ? 'approved' : 'denied')
+	}
+
+	return (
+		<section className="panel">
+			<div className="table-head">
+				<h2>Connect this PC</h2>
+				<code className="badge num">{userCode}</code>
+			</div>
+			{error ? (
+				<p className="error" role="alert">
+					{error}
+				</p>
+			) : !signedIn ? (
+				<p>Sign in to connect the helper.</p>
+			) : status === 'pending' ? (
+				<>
+					<p>Approve only if you just started Vaalglass Helper on your own PC.</p>
+					<div className="actions">
+						<button
+							type="button"
+							className="primary-button"
+							disabled={busy}
+							onClick={() => decide('approve')}
+						>
+							<Check size={15} aria-hidden="true" /> Approve
+						</button>
+						<button type="button" className="quiet-button" disabled={busy} onClick={() => decide('deny')}>
+							<X size={15} aria-hidden="true" /> Deny
+						</button>
+					</div>
+				</>
+			) : status === 'approved' ? (
+				<p role="status">Connected. Your saved filters and builds reach the PC within a few seconds.</p>
+			) : status === 'denied' ? (
+				<p role="status">Denied.</p>
+			) : null}
+		</section>
+	)
+}
+
+function Connected() {
+	const sessions = trpc.helper.sessions.useQuery(undefined, { refetchInterval: 10_000 })
+	const disconnect = trpc.helper.disconnect.useMutation({ onSuccess: () => sessions.refetch() })
+	return (
+		<section className="panel">
+			<h2>Connected PCs</h2>
+			{sessions.error && (
+				<p className="error" role="alert">
+					{sessions.error.message}
+				</p>
+			)}
+			{disconnect.error && (
+				<p className="error" role="alert">
+					{disconnect.error.message}
+				</p>
+			)}
+			{sessions.data?.length === 0 && <p className="muted">None yet.</p>}
+			{sessions.data?.map(session => (
+				<div key={session.id} className="table-head">
+					<span>Connected {new Date(session.createdAt).toLocaleString()}</span>
+					<button
+						type="button"
+						className="quiet-button"
+						disabled={disconnect.isPending}
+						onClick={() => disconnect.mutate({ id: session.id })}
+					>
+						<Unlink size={15} aria-hidden="true" /> Disconnect
+					</button>
+				</div>
+			))}
+		</section>
+	)
+}

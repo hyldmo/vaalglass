@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { formulas } from '../../workers/src/combat/formulas'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { CatalogNotice, Chip, catalogLink, type Kind, kindLabels } from './shared'
@@ -63,6 +64,7 @@ export default function Mechanics() {
 		})
 	}
 	const result = explanation.data
+	const formula = formulas.find(entry => entry.id === result?.formula)
 
 	return (
 		<main className="page">
@@ -118,7 +120,11 @@ export default function Mechanics() {
 								<div className="table-head">
 									<h3>{result.match.name}</h3>
 									<span className={result.verified ? 'badge badge-pos' : 'badge'}>
-										{result.verified ? 'Verified' : 'Unverified'}
+										{result.verified
+											? 'Verified'
+											: formula
+												? 'Based on Path of Building'
+												: 'Unverified'}
 									</span>
 								</div>
 								<p>{result.explanation}</p>
@@ -128,9 +134,9 @@ export default function Mechanics() {
 										<p>{result.interpretation}</p>
 									</div>
 								)}
-								{result.formula && (
+								{formula && (
 									<p>
-										<Link to={`/combat#${encodeURIComponent(result.formula)}`}>
+										<Link to={`/combat#${encodeURIComponent(formula.id)}`}>
 											Open {result.match.name.toLowerCase()} formula →
 										</Link>
 									</p>

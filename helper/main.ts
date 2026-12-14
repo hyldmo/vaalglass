@@ -1,0 +1,351 @@
+import { execFile, spawn } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { access, mkdir, writeFile } from 'node:fs/promises'
+import { connect, createServer } from 'node:net'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { parseArgs, promisify } from 'node:util'
+import { EXTENSIONS, type Folder, type Saved, saveFile } from './files.ts'
+
+declare const HELPER_VERSION: string | undefined
+const VERSION = typeof HELPER_VERSION === 'string' ? HELPER_VERSION : '0.0.0-dev'
+const USER_AGENT = `VaalglassHelper/${VERSION}`
+const CLIENT_ID = 'vaalglass-helper'
+const POLL = 10_000
+const MAX_BACKOFF = 5 * 60_000
+const UPDATE_EVERY = 6 * 60 * 60_000
+const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : join(tmpdir(), 'vaalglass-helper.sock')
+const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
+const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
+
+type State = { server: string; token?: string; prompted?: boolean; files: Record<string, Saved> }
+type Listing = { key: string; folder: Folder; name: string; version: string }
+class Unauthorized extends Error {}
+
+const run = promisify(execFile)
+const { values: args } = parseArgs({ options: { version: { type: 'boolean' }, server: { type: 'string' } } })
+const serverUrl = new URL(args.server ?? process.env.VAALGLASS_URL ?? 'https://vaalglass.hyldmo.workers.dev')
+if (!/^https?:$/.test(serverUrl.protocol)) throw new Error('The server must be an http or https URL')
+const server = serverUrl.origin
+let state: State
+let documents: string
+let pairingUrl: string | undefined
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+// Never pass the token here.
+function log(line: string) {
+	try {
+		mkdirSync(dirname(LOG_FILE), { recursive: true })
+		if ((statSync(LOG_FILE, { throwIfNoEntry: false })?.size ?? 0) > 1_000_000)
+			renameSync(LOG_FILE, `${LOG_FILE}.1`)
+		appendFileSync(LOG_FILE, `${new Date().toISOString()} ${line}\n`)
+	} catch {
+		// A full disk or a locked log must not stop the sync.
+	}
+}
+
+function load(): State {
+	// A null prototype keeps server-chosen keys such as __proto__ ordinary entries.
+	const files = Object.create(null) as Record<string, Saved>
+	try {
+		const saved = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as State
+		// A token and file records belong to the server that issued them.
+		if (saved.server === server) return { ...saved, files: Object.assign(files, saved.files) }
+	} catch {
+		// No state yet, or unreadable state: pair again.
+	}
+	return { server, files }
+}
+
+function save() {
+	mkdirSync(dirname(STATE_FILE), { recursive: true })
+	writeFileSync(`${STATE_FILE}.tmp`, JSON.stringify(state))
+	renameSync(`${STATE_FILE}.tmp`, STATE_FILE)
+}
+
+function open(url: string) {
+	const target = new URL(url, server)
+	if (!/^https?:$/.test(target.protocol) || target.origin !== server) return log(`Refused to open ${target.origin}`)
+	// rundll32 passes its own show state to the browser, so it must not start hidden.
+	const [command, ...rest] =
+		process.platform === 'win32'
+			? ['rundll32.exe', 'url.dll,FileProtocolHandler']
+			: [process.platform === 'darwin' ? 'open' : 'xdg-open']
+	execFile(command, [...rest, target.href], error => error && log(`Could not open the browser: ${error.message}`))
+}
+
+function show() {
+	open(state.token ? `${server}/helper` : (pairingUrl ?? `${server}/helper`))
+}
+
+const post = (path: string, body: object) =>
+	fetch(new URL(path, server), {
+		method: 'POST',
+		headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' },
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(30_000)
+	})
+
+async function trpc<T>(procedure: string, input?: unknown) {
+	const query = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`
+	const response = await fetch(new URL(`/api/trpc/${procedure}${query}`, server), {
+		headers: { 'User-Agent': USER_AGENT, Authorization: `Bearer ${state.token}` },
+		// A redirect could carry the token to another host.
+		redirect: 'error',
+		signal: AbortSignal.timeout(30_000)
+	})
+	if (response.status === 401) throw new Unauthorized()
+	if (!response.ok) throw new Error(`${procedure} answered ${response.status}`)
+	return ((await response.json()) as { result: { data: T } }).result.data
+}
+
+async function pair() {
+	for (;;) {
+		const response = await post('/api/auth/device/code', { client_id: CLIENT_ID })
+		if (!response.ok) throw new Error(`The device code request answered ${response.status}`)
+		const code = (await response.json()) as {
+			device_code: string
+			verification_uri: string
+			verification_uri_complete?: string
+			expires_in: number
+			interval?: number
+		}
+		if (typeof code.device_code !== 'string' || typeof code.verification_uri !== 'string' || !(code.expires_in > 0))
+			throw new Error('The device code reply is incomplete')
+		pairingUrl = code.verification_uri_complete ?? code.verification_uri
+		// Open the browser once per pairing, not on every code renewal.
+		if (!state.prompted) {
+			state.prompted = true
+			save()
+			open(pairingUrl)
+		}
+		let wait = (code.interval || 5) * 1000
+		const deadline = Date.now() + code.expires_in * 1000
+		while (Date.now() < deadline) {
+			await sleep(wait)
+			const reply = await post('/api/auth/device/token', {
+				grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+				device_code: code.device_code,
+				client_id: CLIENT_ID
+			})
+			const body = (await reply.json()) as { access_token?: string; error?: string }
+			if (reply.ok && body.access_token) {
+				pairingUrl = undefined
+				return body.access_token
+			}
+			if (body.error === 'slow_down') wait += 5000
+			else if (body.error === 'expired_token' || body.error === 'access_denied') break
+			else if (body.error !== 'authorization_pending') throw new Error(`Pairing failed: ${body.error}`)
+		}
+	}
+}
+
+const exists = (path: string) =>
+	access(path).then(
+		() => true,
+		() => false
+	)
+
+// Skips a folder until the game or PoB2 has created its root.
+async function folderDir(folder: Folder) {
+	const poe2 = join(documents, 'My Games', 'Path of Exile 2')
+	const pob2 = join(documents, 'Path of Building (PoE2)')
+	const [root, dir] =
+		folder === 'pob2' ? [pob2, join(pob2, 'Builds')] : [poe2, folder === 'poe2' ? poe2 : join(poe2, 'buildplanner')]
+	if (!(await exists(root))) return undefined
+	await mkdir(dir, { recursive: true })
+	return dir
+}
+
+// shortcut: never deletes files the server stops listing, add removal of unchanged helper files when players ask.
+async function sync() {
+	const listing = await trpc<unknown>('helper.files')
+	if (!Array.isArray(listing)) throw new Error('helper.files returned no list')
+	const files = listing.filter(
+		(file): file is Listing =>
+			typeof file?.key === 'string' &&
+			typeof file.name === 'string' &&
+			typeof file.version === 'string' &&
+			Object.hasOwn(EXTENSIONS, file.folder)
+	)
+	const live = new Set(files.map(file => file.key))
+	for (const file of files) {
+		if (state.files[file.key]?.version === file.version) continue
+		try {
+			const dir = await folderDir(file.folder)
+			if (!dir) continue
+			const { content } = await trpc<{ content: unknown }>('helper.file', { key: file.key })
+			if (typeof content !== 'string') throw new Error('helper.file returned no content')
+			const path = await saveFile(dir, EXTENSIONS[file.folder], file, content, state.files, live)
+			save()
+			log(`Wrote ${path}`)
+		} catch (error) {
+			if (error instanceof Unauthorized) throw error
+			log(`Could not write ${file.name}: ${message(error)}`)
+		}
+	}
+}
+
+async function loop() {
+	let failures = 0
+	for (;;) {
+		try {
+			if (!state.token) {
+				state.token = await pair()
+				save()
+				log('Paired')
+			}
+			await sync()
+			failures = 0
+			await sleep(POLL)
+		} catch (error) {
+			if (error instanceof Unauthorized) {
+				log('The server no longer accepts this helper, pairing again')
+				state.token = undefined
+				state.prompted = false
+				save()
+				continue
+			}
+			failures++
+			log(`Sync failed: ${message(error)}`)
+			await sleep(Math.min(POLL * 2 ** failures, MAX_BACKOFF))
+		}
+	}
+}
+
+const powershell = async (script: string, env: Record<string, string> = {}) =>
+	(
+		await run(
+			'powershell.exe',
+			[
+				'-NoProfile',
+				'-NonInteractive',
+				'-ExecutionPolicy',
+				'Bypass',
+				'-Command',
+				`[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`
+			],
+			{ windowsHide: true, env: { ...process.env, ...env } }
+		)
+	).stdout.trim()
+
+async function documentsDir() {
+	if (process.platform !== 'win32') return join(homedir(), 'Documents')
+	try {
+		// Get-ItemProperty expands the variables in this value. OneDrive often moves Documents.
+		const path = await powershell(
+			"(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders').Personal"
+		)
+		if (path) return path
+	} catch (error) {
+		log(`Could not read the Documents folder: ${message(error)}`)
+	}
+	return join(process.env.USERPROFILE ?? homedir(), 'Documents')
+}
+
+/** The signer subject when Windows trusts the file's signature. */
+async function signer(file: string) {
+	const json = await powershell(
+		'Get-AuthenticodeSignature -LiteralPath $env:VAALGLASS_FILE | ForEach-Object { @{ status = [string]$_.Status; subject = [string]$_.SignerCertificate.Subject } } | ConvertTo-Json -Compress',
+		{ VAALGLASS_FILE: file }
+	)
+	const { status, subject } = JSON.parse(json) as { status: string; subject: string }
+	return status === 'Valid' && subject ? subject : undefined
+}
+
+const semver = (version: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number)
+function newer(a: string, b: string) {
+	const [x, y] = [semver(a), semver(b)]
+	if (!(x && y)) return false
+	const i = x.findIndex((part, index) => part !== y[index])
+	return i >= 0 && x[i]! > y[i]!
+}
+
+async function update() {
+	if (process.platform !== 'win32' || !semver(VERSION)) return
+	const self = await signer(process.execPath)
+	// Unsigned development builds never replace themselves.
+	if (!self) return
+	const response = await fetch('https://api.github.com/repos/hyldmo/vaalglass/releases?per_page=30', {
+		headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' }
+	})
+	if (!response.ok) throw new Error(`GitHub releases answered ${response.status}`)
+	const releases = (await response.json()) as {
+		tag_name: string
+		draft: boolean
+		prerelease: boolean
+		assets: { name: string; browser_download_url: string }[]
+	}[]
+	const latest = releases
+		.filter(release => !(release.draft || release.prerelease) && release.tag_name.startsWith('helper-v'))
+		.map(release => ({
+			version: release.tag_name.slice('helper-v'.length),
+			asset: release.assets.find(asset => asset.name === 'VaalglassHelperSetup.exe')
+		}))
+		.filter(release => release.asset && newer(release.version, VERSION))
+		.sort((a, b) => (newer(a.version, b.version) ? -1 : 1))[0]
+	if (!latest?.asset) return
+	const download = await fetch(latest.asset.browser_download_url, { headers: { 'User-Agent': USER_AGENT } })
+	if (!download.ok) throw new Error(`The ${latest.version} download answered ${download.status}`)
+	const setup = join(tmpdir(), `VaalglassHelperSetup-${latest.version}.exe`)
+	await writeFile(setup, new Uint8Array(await download.arrayBuffer()))
+	if ((await signer(setup)) !== self) return log(`Skipped ${latest.version}: its signer does not match this helper`)
+	log(`Updating to ${latest.version}`)
+	// Setup stops this helper, replaces it and starts the new one.
+	spawn(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { detached: true, stdio: 'ignore' }).unref()
+	process.exit(0)
+}
+
+/** Asks a running helper to show itself. False when none answers. */
+const notify = () =>
+	new Promise<boolean>(resolve => {
+		const socket = connect(PIPE, () => socket.end('show\n', () => resolve(true)))
+		socket.on('error', () => resolve(false))
+	})
+
+/** False when another helper already owns the pipe. */
+const listen = () =>
+	new Promise<boolean>((resolve, reject) => {
+		const pipe = createServer(socket => {
+			let text = ''
+			socket.setEncoding('utf8')
+			socket.on('data', chunk => {
+				text += chunk
+				if (text.length > 16) socket.destroy()
+			})
+			socket.on('end', () => {
+				if (text === 'show\n') show()
+			})
+			socket.on('error', () => undefined)
+		})
+		pipe.on('error', error =>
+			(error as NodeJS.ErrnoException).code === 'EADDRINUSE' ? resolve(false) : reject(error)
+		)
+		pipe.listen(PIPE, () => resolve(true))
+	})
+
+async function main() {
+	if (await notify()) return
+	// A Unix socket file outlives a crashed development run. Windows removes a pipe with its process.
+	if (process.platform !== 'win32') rmSync(PIPE, { force: true })
+	state = load()
+	if (!(await listen())) {
+		await notify()
+		return
+	}
+	documents = await documentsDir()
+	log(`Vaalglass Helper ${VERSION} started for ${server}`)
+	const checkUpdate = () => update().catch(error => log(`Update check failed: ${message(error)}`))
+	checkUpdate()
+	setInterval(checkUpdate, UPDATE_EVERY)
+	await loop()
+}
+
+if (args.version) console.info(VERSION)
+else
+	main().catch(error => {
+		log(`Stopped: ${message(error)}`)
+		process.exit(1)
+	})

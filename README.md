@@ -28,7 +28,7 @@ For older builds, select **Catalog revision** on the Catalog or Mechanics page. 
 
 **Service status** shows which data and calculations are available. An installation with example records has incomplete game coverage. Import, edits, export and PoB calculations run in your browser. The optional build validation check sends the build to Vaalglass. Without a reviewed calculator bundle you can still use formulas and compare saved stats. Stats saved by PoB can predate your edits.
 
-**Game files** reads files you select in your browser. **Market** uses price observations for estimates. Live seller search and GGG account syncing are unavailable. Never paste session cookies. The jewel explorer awaits release approval.
+**Game files** reads files you select in your browser. **Market** uses price observations for estimates. Live seller search and GGG account syncing are unavailable. Never paste session cookies. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
 
 ## Use Vaalglass with an MCP client
 

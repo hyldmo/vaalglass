@@ -399,6 +399,77 @@ test('saves complete builds to the signed-in account, updates them in place and 
 	assert.equal((await api('savedBuilds.get', 'GET', { id }, owner)).response.status, 404)
 })
 
+test('pairs the desktop helper with a device code, syncs only its owner files and stops after disconnect', async () => {
+	const userAgent = 'VaalglassHelper/1.0.0'
+	const device = (path: string, body: Record<string, string>) =>
+		fetch(new URL(`/api/auth/device/${path}`, url), {
+			method: 'POST',
+			headers: { 'User-Agent': userAgent, 'Content-Type': 'application/json' },
+			body: JSON.stringify(body)
+		})
+	const asHelper = async (procedure: string, token: string, input?: unknown) => {
+		const route = new URL(`/api/trpc/helper.${procedure}`, url)
+		if (input !== undefined) route.searchParams.set('input', JSON.stringify(input))
+		const response = await fetch(route, { headers: { 'User-Agent': userAgent, Authorization: `Bearer ${token}` } })
+		return { status: response.status, json: await response.json() }
+	}
+
+	assert.equal((await device('code', { client_id: 'someone-else' })).status, 400)
+	const code = await device('code', { client_id: 'vaalglass-helper' })
+	assert.equal(code.status, 200, await code.clone().text())
+	const { device_code, user_code, verification_uri_complete } = await code.json()
+	assert.equal(new URL(verification_uri_complete).pathname, '/helper')
+
+	const owner = await signInThroughSteam('76561198000000001')
+	const other = await signInThroughSteam('76561198000000002')
+	const review = (cookie: string, action?: 'approve') =>
+		action
+			? fetch(new URL(`/api/auth/device/${action}`, url), {
+					method: 'POST',
+					headers: { Cookie: cookie, Origin: url.origin, 'Content-Type': 'application/json' },
+					body: JSON.stringify({ userCode: user_code })
+				})
+			: fetch(new URL(`/api/auth/device?user_code=${user_code}`, url), { headers: { Cookie: cookie } })
+	assert.equal((await (await review(owner)).json()).status, 'pending')
+	assert.notEqual((await review(other, 'approve')).status, 200)
+	assert.equal((await review(owner, 'approve')).status, 200)
+
+	const granted = await device('token', {
+		grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+		device_code,
+		client_id: 'vaalglass-helper'
+	})
+	assert.equal(granted.status, 200, await granted.clone().text())
+	const { access_token } = await granted.json()
+
+	const text = 'Show\n  BaseType == "Divine Orb"\n'
+	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+	const filter = (await api('saved.create', 'POST', { name: 'Mine', text }, owner)).json.result.data.id
+	const build = (await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)).json.result.data.id
+	const foreign = (await api('saved.create', 'POST', { name: 'Theirs', text }, other)).json.result.data.id
+
+	const files = await asHelper('files', access_token)
+	assert.equal(files.status, 200, JSON.stringify(files.json))
+	assert.deepEqual(
+		files.json.result.data.map(({ key, folder, name }: Record<string, string>) => ({ key, folder, name })),
+		[
+			{ key: `filter:${filter}`, folder: 'poe2', name: 'Mine' },
+			{ key: `build:${build}`, folder: 'pob2', name: 'Duelist' }
+		]
+	)
+	assert.equal((await asHelper('file', access_token, { key: `filter:${filter}` })).json.result.data.content, text)
+	assert.equal((await asHelper('file', access_token, { key: `build:${build}` })).json.result.data.content, xml)
+	assert.equal((await asHelper('file', access_token, { key: `filter:${foreign}` })).status, 404)
+
+	const sessions = await api('helper.sessions', 'GET', undefined, owner)
+	assert.equal(sessions.json.result.data.length, 1)
+	assert.deepEqual((await api('helper.sessions', 'GET', undefined, other)).json.result.data, [])
+	const [{ id }] = sessions.json.result.data
+	assert.equal((await api('helper.disconnect', 'POST', { id }, other)).response.status, 404)
+	assert.equal((await api('helper.disconnect', 'POST', { id }, owner)).response.status, 200)
+	assert.equal((await asHelper('files', access_token)).status, 401)
+})
+
 async function mockSteam(request: Request) {
 	const endpoint = new URL(request.url)
 	if (request.method === 'POST' && endpoint.href === 'https://steamcommunity.com/openid/login') {

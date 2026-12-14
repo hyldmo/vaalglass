@@ -51,11 +51,17 @@ const usernameSignUp = {
 	}
 } satisfies BetterAuthPlugin
 
-export function createAuth(env: Bindings, request: URL) {
+/** The URL Better Auth runs at, or null when sign-in is off for this request. Cheaper than createAuth. */
+export function authURL(env: Bindings, request: URL) {
 	const local = ['localhost', '127.0.0.1', '[::1]'].includes(request.hostname)
 	const baseURL = env.BETTER_AUTH_URL || (local ? request.origin : undefined)
 	if (!(baseURL && env.BETTER_AUTH_SECRET)) return null
-	if (URL.parse(baseURL)?.origin !== request.origin) return null
+	return URL.parse(baseURL)?.origin === request.origin ? baseURL : null
+}
+
+export function createAuth(env: Bindings, request: URL) {
+	const baseURL = authURL(env, request)
+	if (!baseURL) return null
 
 	return betterAuth({
 		appName: 'Vaalglass',

@@ -170,17 +170,13 @@ export const buildDrafts = sqliteTable('build_drafts', {
 	updatedAt: integer('updated_at').notNull()
 })
 
+/** One row per catalog record and revision. The status page counts them, and R2 holds the records themselves. */
 export const catalogIndex = sqliteTable(
 	'catalog_index',
 	{
 		revision: text().notNull(),
 		kind: text().notNull(),
-		id: text().notNull(),
-		name: text().notNull(),
-		entry: text().notNull()
+		id: text().notNull()
 	},
-	table => [
-		uniqueIndex('catalog_revision_kind_id').on(table.revision, table.kind, table.id),
-		index('catalog_revision_name').on(table.revision, table.name)
-	]
+	table => [uniqueIndex('catalog_revision_kind_id').on(table.revision, table.kind, table.id)]
 )

@@ -252,7 +252,7 @@ function trade<T>(policy: string, path: string, userAgent: string, body?: object
 		rules.forEach((rule, index) => {
 			const [max, period] = rule.split(':').map(Number)
 			const [hits = 0, , penalty = 0] = (state[index] ?? '').split(':').map(Number)
-			pause = Math.max(pause, penalty, hits >= Math.ceil(max / 2) ? period : 0)
+			pause = Math.max(pause, penalty, hits >= Math.floor(max / 2) ? period : 0)
 		})
 		if (pause > 0) resume[policy] = Date.now() + pause * 1000
 		if (!response.ok) throw new Error(`The trade ${policy} answered ${response.status}`)

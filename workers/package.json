@@ -8,7 +8,6 @@
     "generate:wrangler": "wrangler types --env-file .dev.vars.template",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "tsc --noEmit",
     "deploy": "wrangler deploy --env production"
   },
   "dependencies": {

@@ -310,7 +310,7 @@ test('serves the web app and keeps saved filters private to the signed-in Steam 
 	assert.deepEqual((await api('saved.list', 'GET', undefined, owner)).json.result.data, [])
 })
 
-test('registers with a username and password and keeps its filters private from Steam accounts', async () => {
+test('registers with a username and password, keeps its filters private from Steam accounts and caps what one account stores', async () => {
 	const credentials = {
 		username: 'FilterBuilder',
 		password: randomBytes(24).toString('hex')
@@ -364,7 +364,29 @@ test('registers with a username and password and keeps its filters private from 
 	const steam = await signInThroughSteam('76561198000000001')
 	assert.equal((await api('saved.get', 'GET', { id }, steam)).response.status, 404)
 	assert.equal((await api('saved.remove', 'POST', { id }, steam)).response.status, 404)
-})
+
+	// One account holds at most 50 MB, so 26 filters of 1.9 MB fit beside the small one and a 27th does not.
+	const large = 'x'.repeat(1_900_000)
+	const save = (input: object) => api('saved.save', 'POST', input, owner)
+	assert.equal((await save({ name: 'Huge', text: `${large}x` })).response.status, 400)
+	let last = ''
+	for (let index = 0; index < 26; index++) {
+		const filled = await save({ name: `Full ${index}`, text: large })
+		assert.equal(filled.response.status, 200)
+		last = filled.json.result.data.id
+	}
+	const full = await save({ name: 'One more', text: large })
+	assert.equal(full.response.status, 400)
+	assert.match(full.json.error.message, /account is full/)
+	// A replaced filter frees its old space.
+	assert.equal((await save({ id: last, name: 'Replaced', text: large })).response.status, 200)
+	// The account holds 27 filters. Small ones fill it to 100, the most one account may keep.
+	for (let index = 27; index < 100; index++)
+		assert.equal((await save({ name: `Small ${index}`, text: 'Show\n' })).response.status, 200)
+	const crowded = await save({ name: 'Small 100', text: 'Show\n' })
+	assert.equal(crowded.response.status, 400)
+	assert.match(crowded.json.error.message, /100 filters/)
+}, 60_000)
 
 test('saves complete builds and planner builds to the signed-in account, updates them in place and keeps them and the active build private', async () => {
 	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
@@ -531,15 +553,23 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
 })
 
-test('helpers share runeshape trade prices per league, and one high report does not set the price', async () => {
-	// A username account as the second player keeps this test under the Steam sign-in rate limit.
-	const registration = await fetch(new URL('/api/auth/sign-up/username', url), {
-		method: 'POST',
-		headers: { Origin: url.origin, 'Content-Type': 'application/json' },
-		body: JSON.stringify({ username: 'RuneTrader', password: randomBytes(24).toString('hex') })
-	})
-	assert.equal(registration.status, 200, await registration.clone().text())
-	const players = [await signInThroughSteam('76561198000000001'), cookies(registration)]
+test('helpers share runeshape trade prices per league once three players report them, and one report does not set the price', async () => {
+	// Username accounts as the other players keep this test under the Steam sign-in rate limit. Players sign up
+	// from their own addresses, which also keeps the sign-ups under the per-address sign-up limit.
+	const register = async (username: string, address: string) => {
+		const registration = await fetch(new URL('/api/auth/sign-up/username', url), {
+			method: 'POST',
+			headers: { Origin: url.origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': address },
+			body: JSON.stringify({ username, password: randomBytes(24).toString('hex') })
+		})
+		assert.equal(registration.status, 200, await registration.clone().text())
+		return cookies(registration)
+	}
+	const players = [
+		await signInThroughSteam('76561198000000001'),
+		await register('RuneTrader', '198.51.100.2'),
+		await register('GemSeller', '198.51.100.3')
+	]
 	const report = (quotes: unknown, cookie?: string, league = 'Test League') =>
 		api('helper.reportQuotes', 'POST', { league, quotes }, cookie)
 	const read = (names: string[], league = 'Test League') =>
@@ -550,7 +580,9 @@ test('helpers share runeshape trade prices per league, and one high report does 
 		(await report([{ name: 'Rain of Blades', value: 5 }], players[0], 'Made Up League')).response.status,
 		400
 	)
-	for (const [index, value] of [5, 900].entries()) {
+	for (const [index, value] of [900, 5, 7].entries()) {
+		// Until three players report a name, helpers keep searching it.
+		assert.deepEqual(await read(['Rain of Blades', 'Hollow Shell']), {})
 		const quotes = [
 			{ name: 'Rain of Blades', value },
 			{ name: 'Hollow Shell', value: null }
@@ -558,7 +590,7 @@ test('helpers share runeshape trade prices per league, and one high report does 
 		assert.equal((await report(quotes, players[index])).response.status, 200)
 	}
 	assert.deepEqual(await read(['Rain of Blades', 'Hollow Shell', 'Voltaic Barrier', 'Not a reward']), {
-		'Rain of Blades': 5,
+		'Rain of Blades': 7,
 		'Hollow Shell': null
 	})
 	assert.deepEqual(await read(['Rain of Blades'], 'Standard'), {})

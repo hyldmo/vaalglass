@@ -5,6 +5,7 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	// shortcut: the Cache API stores nothing on workers.dev, so production fetches NeverSink and poe.ninja on every request. Add a custom domain route when GitHub or poe.ninja start to limit the Worker, and keep workers.dev for paired helpers.
 	"workers_dev": true,
 	"assets": {
 		"directory": "./dist/client",

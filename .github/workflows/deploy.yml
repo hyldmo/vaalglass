@@ -23,7 +23,14 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - run: corepack enable
       - run: yarn install --immutable
+      # main has no branch protection, so nothing reaches the production database before these pass.
+      - run: yarn biome ci
+      - run: yarn typecheck
+      - run: yarn test
       - run: yarn db:migrate:remote
       - run: yarn deploy

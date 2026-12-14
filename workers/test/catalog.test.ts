@@ -139,7 +139,16 @@ test('tRPC pins catalog releases from R2 and reports missing revisions', async (
 	next.snapshot.revision = 'next-1'
 	for (const entry of next.entries) if (entry.name === 'Ember Bolt') entry.name = 'Ember Bolt II'
 	objects.set('releases/next-1/catalog.json', next)
-	objects.set('active.json', { revision: 'next-1', engine: 'engine-1' })
+	const release = (revision: string, engine: string) => ({
+		revision,
+		engine: engine.repeat(40),
+		game: '0.4.0',
+		tree: '0.4',
+		patchRevision: 'test',
+		fixes: [],
+		published: '2026-12-13'
+	})
+	objects.set('active.json', release('next-1', '1'))
 
 	const env = { CATALOG: bucket } as unknown as Bindings
 	const caller = t.createCallerFactory(router)({ env } as never)
@@ -147,13 +156,13 @@ test('tRPC pins catalog releases from R2 and reports missing revisions', async (
 	assert.equal(active.catalog.revision, 'next-1')
 	assert.equal(active.results[0].name, 'Ember Bolt II')
 
-	objects.set('active.json', { revision: bundled, engine: 'engine-0' })
+	objects.set('active.json', release(bundled, '0'))
 	const pinned = await caller.get({ id: 'Metadata/Items/Gems/SkillGemEmberBolt', revision: 'next-1' })
 	assert.equal(pinned.entry.name, 'Ember Bolt II')
 	assert.equal((await caller.get({ id: 'Ember Bolt' })).catalog.revision, bundled)
 
 	const freshness = await caller.freshness()
-	assert.equal(freshness.active?.engine, 'engine-0')
+	assert.equal(freshness.active?.engine, '0'.repeat(40))
 	assert.equal(freshness.coverage.unique, 'partial')
 	assert.ok(freshness.gaps.some(gap => gap.includes('unique/emberwake')))
 	const tree = await caller.tree({ revision: 'next-1' })

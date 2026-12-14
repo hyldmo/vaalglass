@@ -6,6 +6,12 @@
 			"name": "Studio",
 			"command": "API_PORT=$((PORT + 1)) yarn dev",
 			"previews": [{ "name": "Studio", "url": "http://localhost:$PORT" }, { "url": "http://localhost:$PORT+1" }]
+		},
+		{
+			"id": "studio-catalog",
+			"name": "Studio (real catalog)",
+			"command": "API_PORT=$((PORT + 1)) CLOUDFLARE_ENV=production yarn dev",
+			"previews": [{ "name": "Studio", "url": "http://localhost:$PORT" }, { "url": "http://localhost:$PORT+1" }]
 		}
 	]
 }

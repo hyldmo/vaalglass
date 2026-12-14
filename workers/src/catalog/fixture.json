@@ -4,13 +4,13 @@
 		"game": "fixture",
 		"tree": "fixture-tree-1",
 		"retrievedAt": "2026-12-13T00:00:00Z",
-		"checksum": "fd18ea971664e160a1185c3bb4e364f3538301a0912dfba7664ca0dfebfb6b48",
+		"checksum": "52b2d3e7e8904f3a2b9972809428ff5fdb77dbac0246dfb4f37e2f8ecd281af1",
 		"counts": {
 			"spell": 6,
 			"support": 10,
 			"keystone": 2,
-			"notable": 6,
-			"node": 12,
+			"notable": 9,
+			"node": 14,
 			"unique": 5,
 			"base": 9,
 			"mod": 25,
@@ -39,7 +39,7 @@
 				"permittedUses": ["hosted-processing", "public-display", "redistribution"],
 				"checksums": {
 					"gems.json": "c64f25b773d8328c7a17d01b0a08ec65980a726d7a23a20738ee68ec8f22936d",
-					"tree.json": "363c9e3f244512257798c515c02f04f42c1f8f33b19c0da3003811592ba28b88",
+					"tree.json": "850640183ef3be5b86a1926a12039aeeb3dd8ff2c33436537e0fae35206bb876",
 					"mods.json": "62af2ec9630827cfa2bf021491379160689a4fb1be75e17c3ce8e6572a289228",
 					"base_items.json": "3ec57e23747c551ec1904c38a995e7375fd68e585f58dc6b6b27d29a3c9ee2dc",
 					"uniques.json": "c4a180d2c07019bd50b8adb6c808f1f9a1363ec2dd930fd99475841179646416",
@@ -435,7 +435,8 @@
 				"type": "keystone",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "ember_covenant"
+				"gameId": "ember_covenant",
+				"group": "8"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -453,7 +454,8 @@
 				"type": "keystone",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "iron_patience"
+				"gameId": "iron_patience",
+				"group": "13"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -471,7 +473,8 @@
 				"type": "notable",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "kindled_mind"
+				"gameId": "kindled_mind",
+				"group": "4"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -489,7 +492,8 @@
 				"type": "notable",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "quiet_reservoir"
+				"gameId": "quiet_reservoir",
+				"group": "5"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -507,7 +511,31 @@
 				"type": "notable",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "rime_lattice"
+				"gameId": "rime_lattice",
+				"group": "7"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "120",
+			"kind": "notable",
+			"name": "Veiled Pyre",
+			"text": "20% increased Fire Damage",
+			"tags": ["notable"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"x": 750,
+				"y": 150,
+				"neighbors": ["102"],
+				"type": "notable",
+				"class": null,
+				"ascendancy": null,
+				"gameId": "veiled_pyre",
+				"group": "15",
+				"unlock": {
+					"nodes": ["9151", "154"],
+					"ascendancy": "Ashbinder"
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -525,7 +553,58 @@
 				"type": "notable",
 				"class": "Witch",
 				"ascendancy": "Ashbinder",
-				"gameId": "pyre_oath"
+				"gameId": "pyre_oath",
+				"group": "20",
+				"variants": [
+					{
+						"id": "9151",
+						"text": "20% increased Fire Damage"
+					},
+					{
+						"id": "9152",
+						"text": "20% increased Cold Damage"
+					}
+				]
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "152",
+			"kind": "notable",
+			"name": "Cinder Gift",
+			"text": "+10 to maximum Life",
+			"tags": ["notable", "ascendancy"],
+			"stats": ["base_maximum_life"],
+			"fields": {
+				"x": -600,
+				"y": -682,
+				"neighbors": ["150"],
+				"type": "notable",
+				"class": "Witch",
+				"ascendancy": "Ashbinder",
+				"gameId": "cinder_gift",
+				"group": "20",
+				"free": true
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "153",
+			"kind": "notable",
+			"name": "Pyre Rites",
+			"text": "",
+			"tags": ["notable", "ascendancy"],
+			"stats": [],
+			"fields": {
+				"x": -671,
+				"y": -559,
+				"neighbors": ["150", "154", "155"],
+				"type": "notable",
+				"class": "Witch",
+				"ascendancy": "Ashbinder",
+				"gameId": "pyre_rites",
+				"group": "20",
+				"choice": true
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -543,7 +622,8 @@
 				"type": "notable",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "bulwark_doctrine"
+				"gameId": "bulwark_doctrine",
+				"group": "12"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -561,7 +641,8 @@
 				"type": "notable",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "battle_rhythm"
+				"gameId": "battle_rhythm",
+				"group": "14"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -578,7 +659,8 @@
 				"neighbors": ["101", "104"],
 				"type": "start",
 				"class": "Witch",
-				"ascendancy": null
+				"ascendancy": null,
+				"group": "1"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -596,7 +678,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "spell_damage_small1"
+				"gameId": "spell_damage_small1",
+				"group": "2"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -610,11 +693,12 @@
 			"fields": {
 				"x": 600,
 				"y": 0,
-				"neighbors": ["101", "103", "106"],
+				"neighbors": ["101", "103", "106", "120"],
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "fire_damage_small1"
+				"gameId": "fire_damage_small1",
+				"group": "3"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -632,7 +716,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "energy_shield_small1"
+				"gameId": "energy_shield_small1",
+				"group": "2"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -650,7 +735,8 @@
 				"type": "socket",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "jewel_socket_1"
+				"gameId": "jewel_socket_1",
+				"group": "6"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -668,7 +754,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "cold_damage_small1"
+				"gameId": "cold_damage_small1",
+				"group": "6"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -686,7 +773,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "life_small1"
+				"gameId": "life_small1",
+				"group": "6"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -700,10 +788,52 @@
 			"fields": {
 				"x": -600,
 				"y": -600,
-				"neighbors": ["151"],
+				"neighbors": ["151", "152", "153"],
 				"type": "ascendancy-start",
 				"class": "Witch",
-				"ascendancy": "Ashbinder"
+				"ascendancy": "Ashbinder",
+				"group": "20",
+				"artSlot": 1
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "154",
+			"kind": "node",
+			"name": "Rite of Ash",
+			"text": "10% increased Fire Damage",
+			"tags": ["small", "ascendancy"],
+			"stats": ["fire_damage_+%"],
+			"fields": {
+				"x": -740,
+				"y": -519,
+				"neighbors": ["153"],
+				"type": "small",
+				"class": "Witch",
+				"ascendancy": "Ashbinder",
+				"gameId": "rite_of_ash",
+				"group": "20",
+				"choiceParent": "153"
+			},
+			"source": "vaalglass-fixtures"
+		},
+		{
+			"id": "155",
+			"kind": "node",
+			"name": "Rite of Frost",
+			"text": "10% increased Cold Damage",
+			"tags": ["small", "ascendancy"],
+			"stats": ["cold_damage_+%"],
+			"fields": {
+				"x": -762,
+				"y": -600,
+				"neighbors": ["153"],
+				"type": "small",
+				"class": "Witch",
+				"ascendancy": "Ashbinder",
+				"gameId": "rite_of_frost",
+				"group": "20",
+				"choiceParent": "153"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -720,7 +850,8 @@
 				"neighbors": ["201", "202", "205"],
 				"type": "start",
 				"class": "Warrior",
-				"ascendancy": null
+				"ascendancy": null,
+				"group": "10"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -738,7 +869,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "life_small2"
+				"gameId": "life_small2",
+				"group": "9"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -756,7 +888,8 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "armour_small1"
+				"gameId": "armour_small1",
+				"group": "11"
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -774,7 +907,11 @@
 				"type": "small",
 				"class": null,
 				"ascendancy": null,
-				"gameId": "attack_speed_small1"
+				"gameId": "attack_speed_small1",
+				"arcs": {
+					"206": [1800, 200]
+				},
+				"group": "14"
 			},
 			"source": "vaalglass-fixtures"
 		},

@@ -116,6 +116,8 @@ node --experimental-transform-types workers/scripts/fetch-catalog.ts .context/re
 node --experimental-transform-types catalog/import.ts .context/sources .context/catalog.json
 ```
 
+To try the imported catalog in local dev, run `node --experimental-transform-types workers/scripts/local-catalog.ts .context/catalog.json`. It writes only to the local R2 state. Then start the studio with `CLOUDFLARE_ENV=production yarn dev`, or the "Studio (real catalog)" run in Farero. The passive tree art needs this catalog. The bundled fixtures have no icons.
+
 Use a fresh directory for each fetch. Keep the [source bundle](catalog/README.md) private. The importer records unknown rights and partial coverage. Review data rights for hosting, display and redistribution separately. Keep the dated discovery report independent of active versions. After importing a candidate, compare its linked records and counts against the previous snapshot. Attach the clean, patched and desktop comparisons, evidence for every correction, and explanations for changes to the review.
 
 ```sh

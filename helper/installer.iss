@@ -26,6 +26,8 @@ OutputBaseFilename=VaalglassHelperSetup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+; build.ts exe writes helper.ico from the logo.
+SetupIconFile={#SourceDir}\helper.ico
 ; PrepareToInstall stops the helper itself, so Restart Manager has nothing to ask about.
 CloseApplications=no
 UninstallDisplayIcon={app}\VaalglassHelper.exe

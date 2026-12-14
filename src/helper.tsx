@@ -8,7 +8,7 @@ export function meta() {
 	return [{ title: 'Desktop helper · Vaalglass' }]
 }
 
-const DOWNLOAD = 'https://github.com/hyldmo/vaalglass/releases/latest/download/VaalglassHelperSetup.exe'
+const DOWNLOAD = '/api/helper/download'
 
 function describe(error: { message?: string; error_description?: string } | null, fallback: string) {
 	return error?.error_description || error?.message || fallback

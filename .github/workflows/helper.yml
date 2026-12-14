@@ -3,19 +3,16 @@ name: Helper
 on:
   pull_request:
     branches: [main]
-    paths: ['helper/**', '.github/workflows/helper.yml']
-  push:
-    branches: [main]
-    paths: ['helper/**', '.github/workflows/helper.yml']
-  workflow_dispatch:
+    paths: ['helper/**', 'workers/src/companion/game.ts', 'public/logo.png', '.github/workflows/helper.yml']
+  # release.yml calls this with the next version when the helper identity changed.
+  workflow_call:
     inputs:
       version:
-        description: Version to sign and release as helper-v<version> (MAJOR.MINOR.PATCH)
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
 
 jobs:
@@ -24,6 +21,7 @@ jobs:
     timeout-minutes: 30
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
+      RELEASE: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,13 +42,13 @@ jobs:
           PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
         # The federated credential trusts only main, so branch builds stay unsigned.
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && -n "$TENANT" && -n "$CLIENT" && -n "$ENDPOINT" && -n "$ACCOUNT" && -n "$PROFILE" ]]; then
-            echo 'available=true' >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo '::error::Releases must be signed. Dispatch from main with the Azure signing secrets set.'
-            exit 1
-          else
+          if [[ -z "$RELEASE" ]]; then
             echo 'available=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/heads/main && -n "$TENANT" && -n "$CLIENT" && -n "$ENDPOINT" && -n "$ACCOUNT" && -n "$PROFILE" ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::error::Releases must be signed. Release from main with the Azure signing secrets set.'
+            exit 1
           fi
       - name: Build helper
         run: node --experimental-transform-types helper/build.ts exe $env:VERSION
@@ -116,13 +114,7 @@ jobs:
         run: ./helper/smoke.ps1 -Setup helper\dist\VaalglassHelperSetup.exe -Version $env:VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: vaalglass-helper-${{ env.VERSION }}
+          name: vaalglass-helper
           path: |
             helper/dist/VaalglassHelper.exe
             helper/dist/VaalglassHelperSetup.exe
-      # The web app links releases/latest/download/VaalglassHelperSetup.exe, so keep the name and mark it latest.
-      - name: Publish release
-        if: steps.signing.outputs.available == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "helper-v$env:VERSION" helper\dist\VaalglassHelperSetup.exe --target $env:GITHUB_SHA --title "Vaalglass Helper $env:VERSION" --notes "Keeps your saved Vaalglass loot filters and builds in your game folders. Download VaalglassHelperSetup.exe and run it." --latest

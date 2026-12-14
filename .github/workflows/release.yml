@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      id: ${{ steps.plan.outputs.id }}
+      helper: ${{ steps.plan.outputs.helper }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: corepack enable
+      - run: yarn install --immutable
+      # Every release carries helper.json. A helper with the same identity as the latest one is reused, not rebuilt.
+      - name: Plan release
+        id: plan
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANIFEST: https://github.com/${{ github.repository }}/releases/latest/download/helper.json
+        run: |
+          status=0
+          plan="$(yarn semantic-release --dry-run 2>&1)" || status=$?
+          echo "$plan"
+          [[ $status == 0 ]] || exit "$status"
+          version="$(grep -oiE 'the next release version is [0-9]+\.[0-9]+\.[0-9]+' <<< "$plan" | tail -n 1 | awk '{print $NF}' || true)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [[ -n "$version" ]] || exit 0
+          id="$(node --experimental-transform-types helper/build.ts identity)"
+          latest="$(curl -fsSL "$MANIFEST" | jq -r '.id // empty' || true)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          if [[ "$id" == "$latest" ]]; then echo 'helper=reuse' >> "$GITHUB_OUTPUT"; else echo 'helper=build' >> "$GITHUB_OUTPUT"; fi
+
+  # main has no branch protection, so a release never trusts that the PR checks passed.
+  check:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn biome ci
+      - run: yarn typecheck
+      - run: yarn test
+
+  helper:
+    needs: [plan, check]
+    if: needs.plan.outputs.helper == 'build'
+    uses: ./.github/workflows/helper.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
+  release:
+    needs: [plan, check, helper]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.helper.result == 'success' || needs.helper.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: corepack enable
+      - run: yarn install --immutable
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.helper == 'build'
+        with:
+          name: vaalglass-helper
+          path: release
+      - name: Write helper manifest
+        shell: bash
+        env:
+          HELPER: ${{ needs.plan.outputs.helper }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          ID: ${{ needs.plan.outputs.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release
+          if [[ "$HELPER" == build ]]; then
+            jq -n --arg version "$VERSION" --arg id "$ID" --arg url "https://github.com/$REPO/releases/download/v$VERSION/VaalglassHelperSetup.exe" \
+              '{version: $version, id: $id, url: $url}' > release/helper.json
+          else
+            curl -fsSL "https://github.com/$REPO/releases/latest/download/helper.json" -o release/helper.json
+            [[ "$(jq -r .id release/helper.json)" == "$ID" ]] || { echo '::error::The latest helper manifest changed during this run.'; exit 1; }
+          fi
+          cat release/helper.json
+      # semantic-release declines, and exits 0, when main moved after this run started. The next run ships these commits.
+      - name: Publish release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          yarn semantic-release
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null || status=$?
+          if [[ $status == 0 ]]; then exit 0; fi
+          if [[ $status == 2 ]] && head="$(git ls-remote --exit-code origin refs/heads/main)" && [[ "${head%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo "::notice::main moved during this run, so semantic-release did not tag v$VERSION. The next release run ships these commits."
+          else
+            echo "::error::semantic-release did not tag v$VERSION, and main has not moved past this run's commit."
+            exit 1
+          fi
+
+  # semantic-release pushes the tag and its note before the draft release gets its files.
+  # A failed run removes them, so the next push releases the same commits under the same version.
+  rollback:
+    needs: [plan, release]
+    if: ${{ always() && needs.plan.outputs.version != '' && needs.release.result != 'success' && needs.release.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove the unpublished release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          releases="$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv")"
+          if grep -q $'\tfalse$' <<< "$releases"; then
+            echo "::notice::$TAG is published, so it stays."
+            exit 0
+          fi
+          while IFS=$'\t' read -r id _; do
+            if [[ -n "$id" ]]; then gh api -X DELETE "repos/$REPO/releases/$id"; fi
+          done <<< "$releases"
+          for ref in "tags/$TAG" "notes/semantic-release-$TAG"; do
+            gh api -X DELETE "repos/$REPO/git/refs/$ref" 2>/dev/null && echo "Deleted $ref" || true
+          done

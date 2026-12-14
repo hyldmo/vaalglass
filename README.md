@@ -8,7 +8,7 @@ Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in you
 2. Pick a built-in theme or provide your own using JSON or an HTTPS URL. Turn on **Console-compatible sounds** to replace PC-only audio with built-in game sounds.
 3. Build the filter, preview the result, and review any syntax errors or warnings. Save the filter to your linked PoE2 folder or download it, then refresh the item filter in the game.
 
-Sign in with Steam or a username and password to save, download, and delete filters in your private library. Username accounts have no email-based password recovery.
+Sign in with Steam or a username and password to save, download, and delete filters in your private library. Username accounts have no email-based password recovery. Each account holds up to 100 filters and 100 builds, 50 MB in total.
 
 ## Link local folders
 
@@ -40,7 +40,7 @@ Prices are poe.ninja estimates. The search uses mid-range rolls and skips items 
 
 ## Price runeshape rewards
 
-Install the desktop helper from the **Desktop helper** page on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
+Install the desktop helper from the **Desktop helper** page on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. A shared price appears once three players' helpers found it. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
 
 ## Use Vaalglass with an MCP client
 

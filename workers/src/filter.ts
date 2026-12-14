@@ -1,6 +1,7 @@
 import keywords from './data/poe2-keywords.json'
 
-export const blockStart = /^(Show|Hide|Minimal)(?=\s|#|$)/m
+// Leading spaces and tabs are allowed, as validateFilter allows them.
+export const blockStart = /^[ \t]*(Show|Hide|Minimal)(?=\s|#|$)/m
 const colorKeys = ['SetTextColor', 'SetBorderColor', 'SetBackgroundColor']
 const styleKeys = [...colorKeys, 'SetFontSize', 'MinimapIcon', 'PlayEffect']
 const sampleKeys = [
@@ -31,7 +32,7 @@ export function filterLines(text: string) {
 }
 
 export function filterSections(text: string) {
-	return text.split(/(?=^(?:Show|Hide|Minimal|Import)(?=\s|#|$))/m)
+	return text.split(/(?=^[ \t]*(?:Show|Hide|Minimal|Import)(?=\s|#|$))/m)
 }
 
 function parseBlocks(text: string) {

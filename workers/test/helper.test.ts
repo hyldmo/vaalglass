@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { forget, type Saved, safeFilename, saveFile } from '../../helper/files'
+import { forget, type Saved, saveFile } from '../../helper/files'
 import { onlineFilterName, uploadFiles } from '../../helper/upload'
+import { safeFilename } from '../../src/lib/filename'
 
 test('helper filenames follow Windows rules', () => {
 	expect(safeFilename('con', '.filter')).toBe('_con.filter')

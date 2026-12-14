@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Bindings } from '../auth'
+import { getRelease } from '../engine'
 import fixture from './fixture.json'
 
 export const kinds = ['spell', 'support', 'keystone', 'notable', 'node', 'unique', 'base', 'mod', 'effect'] as const
@@ -62,11 +63,13 @@ const bundled = indexed(releaseSchema.parse(fixture))
 /** Original fixture entries bundled with the Worker. They work without R2. */
 export const entries = bundled.entries
 
+/** The release in R2's active.json, read with the same rules as the status page and the browser calculator. */
 export async function activeRelease(env: Bindings) {
-	const object = await env.CATALOG?.get('active.json')
-	if (!env.CATALOG) return null
-	if (!object) throw new CatalogGap('No catalog release is active.')
-	return z.looseObject({ revision: revisionSchema, engine: z.string() }).parse(await object.json())
+	try {
+		return await getRelease(env)
+	} catch (cause) {
+		throw new CatalogGap('No valid catalog release is active.', { cause })
+	}
 }
 
 let last: Catalog | undefined

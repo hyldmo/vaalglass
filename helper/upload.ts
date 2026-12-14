@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Saved } from './files.ts'
+import { type Saved, same, sha256 } from './files.ts'
 
 /** The server refused the input as invalid. The same input fails again. */
 export class Rejected extends Error {}
@@ -19,9 +18,6 @@ export type Source =
 
 // Spreads a first run with hundreds of files over many passes. Every file still uploads.
 const PER_PASS = 10
-const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
-// Windows paths ignore case.
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 // Contents the server refused. A restart tries each one once more.
 const rejected = new Set<string>()
 
@@ -64,7 +60,7 @@ export async function uploadFiles(
 	const prefix = `${kind}:`
 	const live = new Map(listing.filter(file => file.key.startsWith(prefix)).map(file => [file.key, file]))
 	let sent = 0
-	// shortcut: hashes every file on each pass, add an mtime cache when players ask.
+	// shortcut: hashes every file on each pass, add an mtime cache when players with large folders ask.
 	for (const source of sources)
 		for (const path of await list(source.dir, 'ext' in source && !!source.deep)) {
 			if (sent >= PER_PASS) return

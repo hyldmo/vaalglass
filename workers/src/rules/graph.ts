@@ -60,7 +60,12 @@ const list = <T>(value: unknown) => (Array.isArray(value) ? (value as T[]) : [])
 const record = <T>(value: unknown) =>
 	value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, T>) : {}
 
+// Catalogs stay loaded per isolate, so each one builds its graph once. Callers must not change the graph.
+const graphs = new WeakMap<Entry[], Graph>()
+
 export function passiveGraph(entries: Entry[]): Graph {
+	const cached = graphs.get(entries)
+	if (cached) return cached
 	const graph: Graph = new Map()
 	for (const entry of entries) {
 		const { x, y, type, neighbors, terminal, arcs, unlock, choiceParent, artSlot } = entry.fields
@@ -131,6 +136,7 @@ export function passiveGraph(entries: Entry[]): Graph {
 			if (other && !other.neighbors.includes(node.id)) other.neighbors.push(node.id)
 		}
 	for (const node of graph.values()) node.neighbors = node.neighbors.filter(id => graph.has(id))
+	graphs.set(entries, graph)
 	return graph
 }
 

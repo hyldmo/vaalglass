@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { safeFilename } from '../src/lib/filename.ts'
 
 export const EXTENSIONS = { poe2: '.filter', buildplanner: '.build', pob2: '.xml' } as const
 export type Folder = keyof typeof EXTENSIONS
@@ -10,17 +11,9 @@ export type Folder = keyof typeof EXTENSIONS
  */
 export type Saved = { version: string; path: string; sha256: string; own?: true }
 
-// Ported from src/lib/FolderFiles.tsx. Windows rules, since that is where the game and PoB2 run.
-export function safeFilename(name: string, ext: string) {
-	let base = name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').replace(/[\s.]+$/, '')
-	if (base.toLowerCase().endsWith(ext)) base = base.slice(0, -ext.length)
-	base = base.replace(/^[\s.]+|[\s.]+$/g, '') || 'vaalglass'
-	return `${/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base) ? '_' : ''}${base}${ext}`
-}
-
-const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
+export const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 // Windows paths ignore case.
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 async function hashAt(path: string) {
 	try {

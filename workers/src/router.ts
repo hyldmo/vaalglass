@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, type createDb, desc, eq, like, sql } from '@vaalglass/db'
+import { and, type createDb, desc, eq, like, ne, sql } from '@vaalglass/db'
 import {
 	buildDrafts,
 	gameStates,
@@ -29,11 +29,40 @@ const savedId = z.object({ id: z.uuid() })
 const savedBuild = { id: z.uuid().optional(), name: z.string().trim().min(1) }
 const draftXml = z.string().max(MAX_CONTENT_CHARS).optional()
 // One D1 value holds at most 2,000,000 bytes.
-const MAX_DRAFT_CHARS = 1_900_000
+const MAX_VALUE_CHARS = 1_900_000
 // D1 rejects values over 2,000,000 bytes, so large share codes are stored in parts.
 const PART_CHARS = 1_500_000
+// Every account shares one database, so one account must not fill it.
+const MAX_SAVED = 100
+const MAX_ACCOUNT_CHARS = 50_000_000
 
 type Db = ReturnType<typeof createDb>
+
+/** Refuses a save that would take the account past its limits. `id` is the row it replaces, if any. */
+async function checkSpace(db: Db, userId: string, kind: 'filters' | 'builds', id: string, chars: number) {
+	const [[filters], [builds]] = await Promise.all([
+		db
+			.select({ rows: sql<number>`count(*)`, chars: sql<number>`coalesce(sum(length(${savedFilters.text})), 0)` })
+			.from(savedFilters)
+			.where(and(eq(savedFilters.userId, userId), ne(savedFilters.id, id))),
+		db
+			.select({
+				rows: sql<number>`count(distinct ${savedBuilds.id})`,
+				chars: sql<number>`coalesce(sum(length(${savedBuildParts.code})), 0)`
+			})
+			.from(savedBuildParts)
+			.innerJoin(savedBuilds, eq(savedBuilds.id, savedBuildParts.buildId))
+			.where(and(eq(savedBuilds.userId, userId), ne(savedBuilds.id, id)))
+	])
+	if (
+		(kind === 'filters' ? filters : builds).rows >= MAX_SAVED ||
+		filters.chars + builds.chars + chars > MAX_ACCOUNT_CHARS
+	)
+		throw new TRPCError({
+			code: 'BAD_REQUEST',
+			message: 'Your account is full. It holds 100 filters and 100 builds, 50 MB in total.'
+		})
+}
 
 async function getFilter(db: Db, userId: string, id: string) {
 	const [saved] = await db
@@ -139,9 +168,16 @@ export const appRouter = t.router({
 				.orderBy(desc(savedFilters.createdAt))
 		),
 		save: protectedProcedure
-			.input(z.object({ id: z.uuid().optional(), name: z.string().trim().min(1), text: z.string().min(1) }))
+			.input(
+				z.object({
+					id: z.uuid().optional(),
+					name: z.string().trim().min(1),
+					text: z.string().min(1).max(MAX_VALUE_CHARS)
+				})
+			)
 			.mutation(async ({ ctx, input }) => {
 				const id = input.id ?? crypto.randomUUID()
+				await checkSpace(ctx.db, ctx.user.id, 'filters', id, input.text.length)
 				// createdAt is the version helper.files lists, so replacing the text renews it.
 				const row = { name: input.name, text: input.text, createdAt: Date.now() }
 				if (input.id) {
@@ -207,6 +243,7 @@ export const appRouter = t.router({
 					if (!owned) throw new TRPCError({ code: 'NOT_FOUND' })
 				}
 				const code = await encodeCode(xml)
+				await checkSpace(ctx.db, ctx.user.id, 'builds', id, code.length)
 				const meta = { name: input.name, updatedAt: Date.now() }
 				// One batch runs as one transaction, so a failed update keeps the previous build.
 				await ctx.db.batch([
@@ -256,7 +293,7 @@ export const appRouter = t.router({
 					baseline: await encode(input.baseline)
 				})
 				// shortcut: one row holds the draft, so very large builds stay on the device; split it into parts like savedBuildParts if players hit this.
-				if (draft.length > MAX_DRAFT_CHARS)
+				if (draft.length > MAX_VALUE_CHARS)
 					throw new TRPCError({
 						code: 'BAD_REQUEST',
 						message: 'This build is too large to keep on your account.'

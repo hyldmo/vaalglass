@@ -1,5 +1,5 @@
 // biome-ignore assist/source/organizeImports: The Worker bundle needs Better Auth to initialize Zod before the MCP SDK.
-import { type Bindings, createAuth } from './auth'
+import { authURL, type Bindings, createAuth } from './auth'
 import { trpcServer } from '@hono/trpc-server'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
@@ -262,17 +262,20 @@ app.use(
 		router: appRouter,
 		createContext: ({ resHeaders }, c) => {
 			const url = new URL(c.req.url)
-			const auth = createAuth(c.env, url)
+			const signIn = Boolean(authURL(c.env, url))
 			let user: Promise<{ id: string; name: string } | null> | undefined
 			return {
 				env: c.env,
 				upstream: neverSink(url.origin, c.executionCtx, c.env.GITHUB_TOKEN, c.env.CACHE_REVISION),
 				db: createDb(c.env.DB),
-				passwordSignInAvailable: Boolean(auth),
-				steamSignInAvailable: Boolean(auth && c.env.STEAM_API_KEY),
+				passwordSignInAvailable: signIn,
+				steamSignInAvailable: signIn && Boolean(c.env.STEAM_API_KEY),
 				getUser: () =>
 					(user ??= (async () => {
-						if (!(auth && (c.req.header('Cookie') || c.req.header('Authorization')))) return null
+						// Only requests that carry a session build Better Auth.
+						const auth =
+							c.req.header('Cookie') || c.req.header('Authorization') ? createAuth(c.env, url) : null
+						if (!auth) return null
 						const { headers, response } = await auth.api.getSession({
 							headers: c.req.raw.headers,
 							returnHeaders: true

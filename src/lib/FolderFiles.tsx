@@ -1,5 +1,6 @@
 import { FolderOpen, FolderSync, RefreshCw, Save, Unlink } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { safeFilename } from './filename'
 import { idb } from './storage'
 
 type Kind = 'filter' | 'native' | 'xml'
@@ -63,14 +64,6 @@ async function readFiles(folder: Folder, kind: Kind) {
 			if (name) entries.push({ handle, name, modified: file.lastModified, online: true })
 		}
 	return entries.sort((a, b) => b.modified - a.modified)
-}
-
-// Windows rules, since that is where the game and PoB2 run.
-function safeFilename(name: string, ext: string) {
-	let base = name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').replace(/[\s.]+$/, '')
-	if (base.toLowerCase().endsWith(ext)) base = base.slice(0, -ext.length)
-	base = base.replace(/^[\s.]+|[\s.]+$/g, '') || 'vaalglass'
-	return `${/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base) ? '_' : ''}${base}${ext}`
 }
 
 function describe(error: unknown) {

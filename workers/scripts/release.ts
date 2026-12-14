@@ -135,8 +135,8 @@ if (activating) {
 	writeFileSync(join(temp, 'comparison.json'), JSON.stringify(comparison, null, 2))
 	const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 	const sql = entries.map(item => {
-		const row = [revision, item.kind, item.id, item.name, JSON.stringify(item)].map(quote).join(',')
-		return `INSERT INTO catalog_index (revision,kind,id,name,entry) VALUES (${row});`
+		const row = [revision, item.kind, item.id].map(quote).join(',')
+		return `INSERT INTO catalog_index (revision,kind,id) VALUES (${row});`
 	})
 	writeFileSync(join(temp, 'index.sql'), sql.join('\n'))
 	renameSync(temp, join(root, 'releases', revision))

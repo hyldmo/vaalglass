@@ -7,8 +7,9 @@ export type Kind = (typeof kinds)[number]
 
 /**
  * Gems: fields.requires (every tag must be on the skill), excludes (no tag may be on the skill), family.
- * Passives: fields.x, y, neighbors, type, class, ascendancy. Mods: fields.group, level, weights (ordered, first
- * matching base tag wins), generation, values. All references are entry IDs.
+ * Passives: fields.x, y, neighbors, type, class, ascendancy, ascendancyId, icon, arcs, group, effectImage, free,
+ * hideLinks, blighted, unlock, choice, choiceParent, variants, overrides, artSlot, alternates. Mods: fields.group, level,
+ * weights (ordered, first matching base tag wins), generation, values. All references are entry IDs.
  */
 const entrySchema = z.object({
 	id: z.string().min(1),

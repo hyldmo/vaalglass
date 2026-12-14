@@ -165,6 +165,51 @@ test('serves support, modifier, path and jewel answers for the bundled catalog t
 	await assert.rejects(rules.gems({ revision: 'missing-revision' }), /not available/)
 })
 
+test('rules.tree excludes locked passives and uses the active build tree’s saved variant choices', async () => {
+	const rules = t.createCallerFactory(router)({ env: {} } as never)
+	const input = { nodes: ['101', '102', '151'], class_name: 'Witch', ascendancy: 'Ashbinder', target: '120' }
+	const locked = await rules.tree(input)
+	assert.equal(locked.path, null)
+	assert.ok(!locked.nearby.some(node => node.id === '120'))
+	assert.match(
+		locked.findings.find(f => f.code === 'locked-target')?.message ?? '',
+		/Veiled Pyre.*Pyre Oath.*Fire Damage/
+	)
+
+	const allocated = { ...input, nodes: [...input.nodes, '120'] }
+	const unknown = await rules.tree(allocated)
+	assert.ok(!unknown.findings.some(f => f.code === 'locked-node'))
+	const wrongChoice = await rules.tree({ ...allocated, choices: { 151: '9152' } })
+	assert.equal(wrongChoice.path, null)
+	assert.ok(wrongChoice.findings.some(f => f.code === 'locked-node'))
+
+	const unlocked = await rules.tree({
+		target: '120',
+		build: `<PathOfBuilding2>
+			<Build className="Witch" ascendClassName="Ashbinder"/>
+			<Tree activeSpec="2">
+				<Spec nodes="101,102,151"/>
+				<Spec nodes="101,102,151"><Overrides><VariantOverride nodeId="151" effectId="9151"/></Overrides></Spec>
+			</Tree>
+		</PathOfBuilding2>`
+	})
+	assert.deepEqual(unlocked.path, ['120'])
+	assert.equal(unlocked.nearby.find(node => node.id === '120')?.name, 'Veiled Pyre')
+})
+
+test('rules.tree charges no point for a free passive and rejects competing choice options', async () => {
+	const rules = t.createCallerFactory(router)({ env: {} } as never)
+	const result = await rules.tree({
+		class_name: 'Witch',
+		ascendancy: 'Ashbinder',
+		nodes: ['153', '154', '155'],
+		target: '152'
+	})
+	assert.deepEqual([result.path, result.cost], [['152'], 0])
+	assert.equal(result.nearby.find(node => node.id === '152')?.cost, 0)
+	assert.deepEqual(result.findings.find(f => f.code === 'multiple-choices')?.evidence, ['154', '155'])
+})
+
 test('skill type expressions include minions for requirements and check exclusions against the caster', () => {
 	const gems = [
 		entry('a', 'spell', 'Summon', { skillTypes: [2], minionTypes: [1] }),

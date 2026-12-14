@@ -32,7 +32,13 @@ if ($Exe) {
   if (!$second.WaitForExit(15000)) { throw 'A second helper kept running' }
   if ($second.ExitCode -ne 0) { throw "The second helper exited with $($second.ExitCode)" }
   if ($first.HasExited) { throw 'The running helper exited' }
+  # The tray icon lives in a PowerShell child, and it leaves with the helper.
+  $tray = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($first.Id) AND Name = 'powershell.exe'" |
+    Where-Object { $_.CommandLine -like '*-EncodedCommand*' }
+  if (!$tray) { throw 'The helper did not start its tray icon' }
+  $trayProcess = Get-Process -Id $tray.ProcessId
   Stop-Process -Id $first.Id
+  if (!$trayProcess.WaitForExit(15000)) { throw 'The tray icon outlived the helper' }
 }
 
 if ($Setup) {

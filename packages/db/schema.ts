@@ -134,6 +134,15 @@ export const savedBuildParts = sqliteTable(
 	table => [primaryKey({ columns: [table.buildId, table.part] })]
 )
 
+/** The latest redacted game state the Vaalglass Helper sent, one row per user. */
+export const gameStates = sqliteTable('game_states', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	state: text().notNull(),
+	updatedAt: integer('updated_at').notNull()
+})
+
 export const catalogIndex = sqliteTable(
 	'catalog_index',
 	{

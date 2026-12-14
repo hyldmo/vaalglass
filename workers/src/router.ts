@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { and, type createDb, desc, eq, like } from '@vaalglass/db'
-import { savedBuildParts, savedBuilds, savedFilters, session } from '@vaalglass/db/schema'
+import { gameStates, savedBuildParts, savedBuilds, savedFilters, session } from '@vaalglass/db/schema'
 import { z } from 'zod'
 import * as build from './build'
 import { decodeContent, encodeCode } from './build/codec'
@@ -43,6 +43,35 @@ async function getBuild(db: Db, userId: string, id: string) {
 
 // The Vaalglass Helper sends this User-Agent when it signs in, so its sessions can be listed and revoked.
 const helperSessions = (userId: string) => and(eq(session.userId, userId), like(session.userAgent, 'VaalglassHelper/%'))
+
+// The gameState and readGameConfig summaries the helper sends, capped. Unknown keys are dropped, so no raw lines get stored.
+const count = z.number().int().nonnegative()
+const label = z.string().max(100)
+const stamp = z.string().max(32)
+const settings = z.record(z.string().max(100), z.string().max(48)).refine(group => Object.keys(group).length <= 500)
+const gameReport = z.object({
+	game: z
+		.object({
+			character: z.object({ name: label, class: label, level: count }).nullable(),
+			area: z.object({ name: label, level: count.nullable(), entered_at: stamp }).nullable(),
+			deaths: count.nullable(),
+			afk: z.boolean().nullable(),
+			gateway: label.nullable(),
+			last_event_at: stamp.nullable(),
+			lines_read: count,
+			events_recognized: count
+		})
+		.nullable(),
+	config: z
+		.object({
+			gateway: label.nullable(),
+			language: label.nullable(),
+			display: settings,
+			input: settings,
+			omitted: count
+		})
+		.nullable()
+})
 
 export const appRouter = t.router({
 	build: build.router,
@@ -151,7 +180,8 @@ export const appRouter = t.router({
 							.values({ buildId: id, part, code: code.slice(part * PART_CHARS, (part + 1) * PART_CHARS) })
 					)
 				])
-				return { id }
+				// The same version helper.files lists, so the helper skips downloading what it just uploaded.
+				return { id, version: String(meta.updatedAt) }
 			}),
 		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
 			const [deleted] = await ctx.db
@@ -200,6 +230,17 @@ export const appRouter = t.router({
 							: (await getBuild(ctx.db, ctx.user.id, id)).xml
 				}
 			}),
+		reportGame: protectedProcedure.input(gameReport).mutation(async ({ ctx, input }) => {
+			const row = { state: JSON.stringify(input), updatedAt: Date.now() }
+			await ctx.db
+				.insert(gameStates)
+				.values({ userId: ctx.user.id, ...row })
+				.onConflictDoUpdate({ target: gameStates.userId, set: row })
+		}),
+		game: protectedProcedure.query(async ({ ctx }) => {
+			const [row] = await ctx.db.select().from(gameStates).where(eq(gameStates.userId, ctx.user.id))
+			return row ? { ...(JSON.parse(row.state) as z.output<typeof gameReport>), updated_at: row.updatedAt } : null
+		}),
 		sessions: protectedProcedure.query(({ ctx }) =>
 			ctx.db
 				.select({ id: session.id, createdAt: session.createdAt, updatedAt: session.updatedAt })

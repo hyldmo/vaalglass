@@ -17,6 +17,8 @@ const steamPlayers = new Map([
 	['76561198000000001', 'Player 1'],
 	['76561198000000002', 'Player 2']
 ])
+const releases = 'https://github.com/hyldmo/vaalglass/releases'
+let helperManifest: unknown
 let scratch: string
 let worker: Miniflare
 let url: URL
@@ -41,7 +43,7 @@ beforeAll(async () => {
 				STEAM_API_KEY: 'steam-test-key',
 				BETTER_AUTH_SECRET: randomBytes(32).toString('hex')
 			},
-			outboundService: mockSteam
+			outboundService: mockOutbound
 		})
 	)
 	url = await worker.ready
@@ -503,8 +505,22 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
 })
 
-async function mockSteam(request: Request) {
+test('the helper download follows the latest release manifest, and only into this repository', async () => {
+	const download = () => fetch(new URL('/api/helper/download', url), { redirect: 'manual' })
+	const setup = `${releases}/download/v1.1.0/VaalglassHelperSetup.exe`
+	helperManifest = { version: '1.1.0', id: 'a', url: setup }
+	const found = await download()
+	assert.equal(found.status, 302)
+	assert.equal(found.headers.get('Location'), setup)
+	helperManifest = { version: '1.2.0', id: 'b', url: 'https://example.com/VaalglassHelperSetup.exe' }
+	assert.equal((await download()).status, 503)
+})
+
+async function mockOutbound(request: Request) {
 	const endpoint = new URL(request.url)
+	if (request.method === 'GET' && endpoint.href === `${releases}/latest/download/helper.json`) {
+		return Response.json(helperManifest)
+	}
 	if (request.method === 'POST' && endpoint.href === 'https://steamcommunity.com/openid/login') {
 		const assertion = new URLSearchParams(await request.text())
 		assert.equal(assertion.get('openid.mode'), 'check_authentication')

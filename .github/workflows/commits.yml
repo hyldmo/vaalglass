@@ -1,0 +1,32 @@
+name: Commits
+
+# Its own workflow, so a title edit reruns only this check and never replaces the test results in pr.yml.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  # semantic-release reads these commits, or the PR title when the PR is squash-merged.
+  commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Lint commits and PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          yarn commitlint --from="origin/$BASE" --to=HEAD --verbose
+          printf '%s\n' "$PR_TITLE" | VAALGLASS_COMMITLINT_PR_TITLE=1 yarn commitlint --verbose

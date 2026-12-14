@@ -1,16 +1,44 @@
 // Builds the Vaalglass Helper into helper/dist. Bun is only the compiler; the helper uses node: APIs.
 //   node --experimental-transform-types helper/build.ts exe <version>
 //   node --experimental-transform-types helper/build.ts installer <version>   (Windows, Inno Setup's iscc on PATH)
+//   node --experimental-transform-types helper/build.ts identity   (prints the helper's content identity)
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const [step, version = ''] = process.argv.slice(2)
-if ((step !== 'exe' && step !== 'installer') || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
-	throw new Error('Usage: build.ts exe|installer <MAJOR.MINOR.PATCH>')
+if (
+	step !== 'identity' &&
+	((step !== 'exe' && step !== 'installer') || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+)
+	throw new Error('Usage: build.ts exe|installer <MAJOR.MINOR.PATCH> | identity')
 const here = import.meta.dirname
 const dist = join(here, 'dist')
 mkdirSync(dist, { recursive: true })
+
+// Like Farero's component identities: a release rebuilds the helper only when the bytes that make it change.
+// The bundle holds exactly the code the exe runs, including files it imports from outside helper/.
+if (step === 'identity') {
+	const bundle = join(dist, 'identity.js')
+	const define = '--define=HELPER_VERSION="0.0.0"'
+	execFileSync('bun', ['build', join(here, 'main.ts'), '--target=bun', define, `--outfile=${bundle}`], {
+		stdio: 'ignore'
+	})
+	const hash = createHash('sha256').update(execFileSync('bun', ['--version']))
+	// helper.yml pins Bun and Inno Setup and holds the signing steps.
+	const inputs = [
+		bundle,
+		import.meta.filename,
+		join(here, 'installer.iss'),
+		join(here, 'sign.ps1'),
+		join(here, '..', 'public', 'logo.png'),
+		join(here, '..', '.github', 'workflows', 'helper.yml')
+	]
+	for (const file of inputs) hash.update(readFileSync(file))
+	process.stdout.write(`${hash.digest('hex')}\n`)
+	process.exit(0)
+}
 
 // An .ico entry may hold a PNG as is, so the logo needs no image tools.
 function icon(png: Buffer) {

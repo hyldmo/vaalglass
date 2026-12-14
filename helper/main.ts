@@ -309,26 +309,15 @@ async function update() {
 	const self = await signer(process.execPath)
 	// Unsigned development builds never replace themselves.
 	if (!self) return
-	const response = await fetch('https://api.github.com/repos/hyldmo/vaalglass/releases?per_page=30', {
-		headers: { 'User-Agent': USER_AGENT, Accept: 'application/vnd.github+json' }
-	})
-	if (!response.ok) throw new Error(`GitHub releases answered ${response.status}`)
-	const releases = (await response.json()) as {
-		tag_name: string
-		draft: boolean
-		prerelease: boolean
-		assets: { name: string; browser_download_url: string }[]
-	}[]
-	const latest = releases
-		.filter(release => !(release.draft || release.prerelease) && release.tag_name.startsWith('helper-v'))
-		.map(release => ({
-			version: release.tag_name.slice('helper-v'.length),
-			asset: release.assets.find(asset => asset.name === 'VaalglassHelperSetup.exe')
-		}))
-		.filter(release => release.asset && newer(release.version, VERSION))
-		.sort((a, b) => (newer(a.version, b.version) ? -1 : 1))[0]
-	if (!latest?.asset) return
-	const download = await fetch(latest.asset.browser_download_url, { headers: { 'User-Agent': USER_AGENT } })
+	// Every release carries helper.json. It names the newest helper build, which may belong to an earlier release.
+	const releases = 'https://github.com/hyldmo/vaalglass/releases'
+	const response = await fetch(`${releases}/latest/download/helper.json`, { headers: { 'User-Agent': USER_AGENT } })
+	if (!response.ok) throw new Error(`The release manifest answered ${response.status}`)
+	const latest = (await response.json()) as { version?: unknown; url?: unknown }
+	const url = URL.parse(String(latest.url))
+	if (!(typeof latest.version === 'string' && newer(latest.version, VERSION))) return
+	if (!url?.href.startsWith(`${releases}/download/`)) throw new Error('The release manifest names another download')
+	const download = await fetch(url, { headers: { 'User-Agent': USER_AGENT } })
 	if (!download.ok) throw new Error(`The ${latest.version} download answered ${download.status}`)
 	const setup = join(tmpdir(), `VaalglassHelperSetup-${latest.version}.exe`)
 	await writeFile(setup, new Uint8Array(await download.arrayBuffer()))
@@ -367,6 +356,8 @@ const listen = () =>
 		pipe.listen(PIPE, () => resolve(true))
 	})
 
+let updating: Promise<void> | undefined
+
 async function main() {
 	if (await notify()) return
 	// A Unix socket file outlives a crashed development run. Windows removes a pipe with its process.
@@ -376,17 +367,22 @@ async function main() {
 		await notify()
 		return
 	}
-	documents = await documentsDir()
 	log(`Vaalglass Helper ${VERSION} started for ${server}`)
-	const checkUpdate = () => update().catch(error => log(`Update check failed: ${message(error)}`))
+	// Check before the steps that can fail, so a broken release still installs its fix.
+	const checkUpdate = () => {
+		updating = update().catch(error => log(`Update check failed: ${message(error)}`))
+	}
 	checkUpdate()
 	setInterval(checkUpdate, UPDATE_EVERY)
+	documents = await documentsDir()
 	await loop()
 }
 
 if (args.version) console.info(VERSION)
 else
-	main().catch(error => {
+	main().catch(async error => {
 		log(`Stopped: ${message(error)}`)
+		// Exiting at once would stop an update download that could fix this error.
+		await (updating ?? update().catch(() => undefined))
 		process.exit(1)
 	})

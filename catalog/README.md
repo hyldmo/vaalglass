@@ -2,6 +2,8 @@
 
 `import.ts` turns a source bundle into one immutable catalog release. It runs offline with Node 24 and has no dependencies.
 
+The revision is the manifest revision plus the first 8 hex digits of the entries checksum. The same sources and the same importer rebuild the same release, and any change to the records gets a fresh revision.
+
 ```sh
 node --experimental-transform-types catalog/import.ts <source-dir> out/releases/<revision>/catalog.json
 ```

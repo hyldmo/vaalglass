@@ -331,4 +331,5 @@ finish(0, {
 	weaponSet = build.itemsTab.activeItemSet.weaponSet,
 	assumptions = assumptions,
 	unsupported = unsupported,
+	upgrades = job.upgrades and dofile("/bridge/upgrades.lua")(build, job.upgrades, list) or nil,
 })

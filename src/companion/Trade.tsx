@@ -6,10 +6,10 @@ import { engineOptions } from '../../workers/src/combat/service'
 import { compareUpgrade, valueBuild } from '../../workers/src/companion/economy'
 import { categories, currencies } from '../../workers/src/companion/market'
 import type { Calculator } from '../../workers/src/engine'
-import { BuildImport } from '../build/Import'
 import { useCalculation } from '../combat/local'
 import { useBuild } from '../lib/build'
 import { trpc, trpcClient } from '../lib/trpc'
+import { Upgrades } from './Upgrades'
 
 const quotes = (league: string, category: Category, currency: Currency) =>
 	trpcClient.companion.prices.query({ league, category, currency })
@@ -159,7 +159,7 @@ function Exchange({ league }: { league: string }) {
 }
 
 export default function Trade() {
-	const { build, setBuild, baseline, setBaseline } = useBuild()
+	const { build, baseline, setBaseline } = useBuild()
 	const [league, setLeague] = useState<string>()
 	const [currency, setCurrency] = useState<Currency>('exalted')
 	const [category, setCategory] = useState<Category>('Currency')
@@ -226,6 +226,7 @@ export default function Trade() {
 					{leagues.error.message}
 				</p>
 			)}
+			<Upgrades league={activeLeague} currency={currency} unit={unit} />
 
 			<div className="grid">
 				<section className="panel">
@@ -375,7 +376,7 @@ export default function Trade() {
 							</button>
 						</div>
 					) : (
-						<BuildImport compact onImport={setBuild} />
+						<a href="#upgrades">Import a build to estimate its value</a>
 					)}
 					{value.error && (
 						<p role="alert" className="error">

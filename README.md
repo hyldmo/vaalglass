@@ -28,7 +28,15 @@ For older builds, select **Catalog revision** on the Catalog or Mechanics page. 
 
 **Service status** shows which data and calculations are available. An installation with example records has incomplete game coverage. Import, edits, export and PoB calculations run in your browser. The optional build validation check sends the build to Vaalglass. Without a reviewed calculator bundle you can still use formulas and compare saved stats. Stats saved by PoB can predate your edits.
 
-**Game files** reads files you select in your browser. **Market** uses price observations for estimates. Live seller search and GGG account syncing are unavailable. Never paste session cookies. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
+**Game files** reads files you select in your browser. GGG account syncing is unavailable. Never paste session cookies. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
+
+## Find upgrades within a budget
+
+In **Market**, choose your league and currency, import your build, and enter what you can spend. Choose main skill DPS, full DPS or effective health. **Find upgrades** uses the browser calculator to try unique items in your active equipment set. By default it protects maximum life and current resistances.
+
+Each price shows the gain over your build and what the extra spend buys over the next cheaper setup. Select **Save … · View …** to inspect that cheaper setup. Expand an item to check its base and rolls.
+
+Prices are poe.ninja estimates. The search uses mid-range rolls and skips items it cannot model. It checks promising swaps together, so it can miss combinations that only work as a set. Rare items and live seller listings are unavailable. Your draft stays unchanged. Update your gear after a purchase and run the search again.
 
 ## Use Vaalglass with an MCP client
 

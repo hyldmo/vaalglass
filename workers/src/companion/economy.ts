@@ -121,8 +121,107 @@ async function resolveLeague(name?: string) {
 /** Units of the chosen currency per unit of the league's primary currency. */
 function rate(core: z.infer<typeof coreSchema>, currency: Currency) {
 	const value = core.primary === currency ? 1 : core.rates[currency]
-	if (!value) throw new Error(`${currency} is not quoted in this league.`)
+	if (!(value > 0)) throw new Error(`${currency} is not quoted in this league.`)
 	return value
+}
+
+const modifiers = z.array(z.object({ text: z.string(), optional: z.boolean().optional() })).nullish()
+const equipmentSchema = stashSchema.extend({
+	lines: z.array(
+		stashSchema.shape.lines.element.extend({
+			implicitModifiers: modifiers,
+			explicitModifiers: modifiers,
+			grantedSkillModifiers: modifiers,
+			requirementModifiers: modifiers,
+			propertyModifiers: modifiers
+		})
+	)
+})
+
+// poe.ninja uses [keyword|display text] and ranges rather than individual rolls.
+function modelLine({ text }: { text: string }) {
+	return text
+		.replace(/\[([^\]]+)\]/g, (_, label: string) => label.split('|').at(-1)!)
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_, min: string, max: string) => {
+			const digits = Math.max(...[min, max].map(value => value.split('.')[1]?.length ?? 0))
+			return ((Number(min) + Number(max)) / 2).toFixed(digits)
+		})
+}
+
+function modelItem(item: z.infer<typeof equipmentSchema>['lines'][number], factor: number) {
+	if (
+		!item.baseType ||
+		item.corrupted ||
+		item.primaryValue <= 0 ||
+		item.listingCount <= 0 ||
+		/[\r\n]/.test(item.name + item.baseType)
+	)
+		return []
+	const implicit = item.implicitModifiers ?? []
+	const explicit = item.explicitModifiers ?? []
+	const skills = item.grantedSkillModifiers ?? []
+	const mods = [...implicit, ...explicit, ...skills]
+	// Optional lines may describe mutually exclusive versions of the same unique.
+	if (!mods.length || mods.some(m => m.optional)) return []
+	const requirements = item.requirementModifiers?.map(modelLine) ?? []
+	const level = requirements.find(s => s.startsWith('Level: '))?.slice(7)
+	const attributes = requirements
+		.filter(s => /^(Str|Int|Dex): \d+$/.test(s))
+		.map(s => s.replace(/^(\w+): (\d+)$/, '$2 $1'))
+	const defences =
+		item.propertyModifiers
+			?.map(modelLine)
+			.filter(s => /^(Armour|Evasion Rating|Energy Shield|Runic Ward): /.test(s)) ?? []
+	const text = [
+		'Rarity: UNIQUE',
+		item.name,
+		item.baseType,
+		'Quality: 0',
+		...(level ? [[`Requires Level ${level}`, ...attributes].join(', ')] : []),
+		...defences,
+		`Implicits: ${implicit.length + skills.length}`,
+		...skills.map(m => `Grants Skill: ${modelLine(m)}`),
+		...implicit.map(modelLine),
+		...explicit.map(modelLine)
+	].join('\n')
+	return [
+		{
+			name: item.name,
+			base: item.baseType,
+			variant: item.variant,
+			price: item.primaryValue * factor,
+			count: item.listingCount,
+			text
+		}
+	]
+}
+
+export async function upgradePrices(leagueName: string | undefined, currency: Currency) {
+	const league = await resolveLeague(leagueName)
+	const query = `?league=${encodeURIComponent(league)}&type=`
+	const groups = ['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms']
+	const [exchange, ...gear] = await Promise.all([
+		getJson(`economy/exchange/current/overview${query}Currency`, z.object({ core: coreSchema })),
+		...groups.map(group => getJson(`economy/stash/current/item/overview${query}${group}`, equipmentSchema))
+	] as const)
+	// Category snapshots update independently. Use one exchange rate for the entire budget.
+	const factor = rate(exchange.data.core, currency)
+	const items = gear.flatMap(({ data }) => {
+		if (data.core.primary !== exchange.data.core.primary)
+			throw new Error('Market prices use different base currencies. Refresh the market.')
+		return data.lines.flatMap(item => modelItem(item, factor))
+	})
+	const all = [exchange, ...gear]
+	return {
+		league,
+		currency,
+		source,
+		observed_at: all.map(r => r.observed_at).sort()[0],
+		stale: all.some(r => r.stale),
+		items
+	}
 }
 
 async function pricesFor(league: string, category: Category, currency: Currency) {

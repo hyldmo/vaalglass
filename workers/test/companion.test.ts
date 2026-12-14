@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Helpers assert the results they receive.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
-import { compareUpgrade, marketPrices, priceHistory, valueBuild } from '../src/companion/economy'
+import { compareUpgrade, marketPrices, priceHistory, upgradePrices, valueBuild } from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
 
 const league = 'Test League'
@@ -24,8 +24,29 @@ const responses: Record<string, unknown> = {
 		{ id: league, name: league },
 		{ id: 'Standard', name: 'Standard' }
 	],
+	Currency: overview([]),
+	UniqueWeapons: overview([]),
+	UniqueAccessories: {
+		core: { primary: 'divine', rates: {} },
+		lines: [
+			{ corrupted: true },
+			{ listingCount: 0 },
+			{ primaryValue: 0 },
+			{ explicitModifiers: [{ text: '+2 to Life', optional: true }] }
+		].map(changes => ({
+			detailsId: 'ring',
+			name: 'Unmodeled',
+			baseType: 'Iron Ring',
+			listingCount: 5,
+			primaryValue: 1,
+			explicitModifiers: [{ text: '+2 to Life' }],
+			...changes
+		}))
+	},
+	UniqueFlasks: overview([]),
+	UniqueCharms: overview([]),
 	UniqueArmours: {
-		core: { primary: 'divine', rates: { exalted: 100 } },
+		core: { primary: 'divine', rates: { exalted: 97 } },
 		lines: [
 			{
 				detailsId: 'crown',
@@ -34,7 +55,10 @@ const responses: Record<string, unknown> = {
 				primaryValue: 2,
 				listingCount: 9,
 				corrupted: false,
-				variant: 'different roll'
+				variant: 'different roll',
+				requirementModifiers: [{ text: 'Level: 50' }, { text: '[Intelligence|Int]: 70' }],
+				implicitModifiers: [{ text: '+(10-20) to [Life|maximum Life]' }],
+				explicitModifiers: [{ text: '(1.2-1.6)% increased [CastSpeed|Cast Speed]' }]
 			}
 		]
 	},
@@ -83,6 +107,25 @@ test('prices exchange goods by league and currency, with dated history and no li
 	assert.equal(unique.prices[0].listing_count, 9)
 	assert.equal(unique.prices[0].variant, 'different roll')
 	await assert.rejects(marketPrices('Unknown League', 'Runes', 'exalted'), /Unknown league/)
+})
+
+test('prices simulated gear at the league currency rate and turns roll ranges into PoB item text', async () => {
+	const result = await upgradePrices(league, 'exalted')
+	assert.equal(result.items.length, 1)
+	assert.equal(result.items[0].price, 200)
+	assert.equal(
+		result.items[0].text,
+		[
+			'Rarity: UNIQUE',
+			'Crown of Eyes',
+			'Hubris Circlet',
+			'Quality: 0',
+			'Requires Level 50, 70 Int',
+			'Implicits: 1',
+			'+15 to maximum Life',
+			'1.4% increased Cast Speed'
+		].join('\n')
+	)
 })
 
 test('values the exchange parts of a build and ranks an upgrade by its cost', async () => {

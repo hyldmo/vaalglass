@@ -96,9 +96,12 @@ const settings = z.record(z.string().max(100), z.string().max(48)).refine(group 
 const gameReport = z.object({
 	game: z
 		.object({
-			character: z.object({ name: label, class: label, level: count }).nullable(),
+			// Helpers older than the respawn check send no list. They then show no character until they update.
+			characters: z
+				.array(z.object({ name: label, class: label, level: count, deaths: count }))
+				.max(20)
+				.default([]),
 			area: z.object({ name: label, level: count.nullable(), entered_at: stamp }).nullable(),
-			deaths: count.nullable(),
 			afk: z.boolean().nullable(),
 			gateway: label.nullable(),
 			last_event_at: stamp.nullable(),
@@ -384,7 +387,8 @@ export const appRouter = t.router({
 		}),
 		game: protectedProcedure.query(async ({ ctx }) => {
 			const [row] = await ctx.db.select().from(gameStates).where(eq(gameStates.userId, ctx.user.id))
-			return row ? { ...(JSON.parse(row.state) as z.output<typeof gameReport>), updated_at: row.updatedAt } : null
+			// Parsing again gives rows that older helpers stored the current shape.
+			return row ? { ...gameReport.parse(JSON.parse(row.state)), updated_at: row.updatedAt } : null
 		}),
 		sessions: protectedProcedure.query(({ ctx }) =>
 			ctx.db

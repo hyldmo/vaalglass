@@ -534,9 +534,8 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	const other = await signInThroughSteam('76561198000000002')
 	const report = {
 		game: {
-			character: { name: 'Kalandra', class: 'Witch', level: 42 },
+			characters: [{ name: 'Kalandra', class: 'Witch', level: 42, deaths: 1 }],
 			area: { name: 'The Grelwood', level: 3, entered_at: '2026-12-14 10:00:00' },
-			deaths: 1,
 			afk: false,
 			gateway: 'eu',
 			last_event_at: '2026-12-14 10:00:00',

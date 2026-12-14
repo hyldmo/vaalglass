@@ -1,6 +1,7 @@
 import { Check, Copy, Radio, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gameState, type LogState, readGameConfig, readLogFile } from '../../workers/src/companion/game'
+import { hiddenCharacters as HIDDEN, useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 
 type Picker = (options: {
@@ -93,6 +94,7 @@ export default function Game() {
 	const [config, setConfig] = useState<{ source: Source; summary: ReturnType<typeof readGameConfig> } | null>(null)
 	const [configError, setConfigError] = useState('')
 	const [copied, setCopied] = useState(false)
+	const { setCharacters } = useBuild()
 	const session = trpc.account.session.useQuery(undefined, { retry: false })
 	// The Vaalglass Helper keeps this current. A file chosen on this page takes its place.
 	const live = trpc.helper.game.useQuery(undefined, {
@@ -100,13 +102,22 @@ export default function Game() {
 		refetchInterval: 10_000
 	}).data
 	const liveAt = live && new Date(live.updated_at).toLocaleString()
-	const snapshot = log ? gameState(log.state) : (live?.game ?? null)
+	// Names you marked as not yours, kept in this browser. The first remaining character is the current one.
+	const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem(HIDDEN) ?? '[]'))
+	function hide(names: string[]) {
+		localStorage.setItem(HIDDEN, JSON.stringify(names))
+		setHidden(names)
+	}
+	const read = log ? gameState(log.state) : (live?.game ?? null)
+	const snapshot = read && { ...read, characters: read.characters.filter(({ name }) => !hidden.includes(name)) }
+	const character = snapshot?.characters[0]
 	const settings = config?.summary ?? live?.config ?? null
 
 	async function readLog(source: Source, previous: Log | null) {
 		try {
 			const file = await open(source)
 			const current = await readLogFile(file, previous ?? undefined)
+			setCharacters(gameState(current.state).characters)
 			setLog({
 				source,
 				...current,
@@ -180,6 +191,11 @@ export default function Game() {
 							</button>
 						)}
 					</div>
+					<p className="muted text-sm">
+						Vaalglass sets your active build to your character's level in the game. Upgrade searches and
+						damage then use the level you play at. It follows your newest character with the same class as
+						the build.
+					</p>
 					{!snapshot && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
 					<div className="actions">
 						<FileButton
@@ -200,9 +216,25 @@ export default function Game() {
 						<dl className="kv-dl">
 							<dt className="muted">Character</dt>
 							<dd>
-								{snapshot.character
-									? `${snapshot.character.name} · Lv ${snapshot.character.level} ${snapshot.character.class}`
-									: '—'}
+								{character ? (
+									<>
+										{character.name} · Lv {character.level} {character.class}{' '}
+										<button
+											type="button"
+											className="quiet-button"
+											onClick={() => hide([...hidden, character.name])}
+										>
+											Not mine
+										</button>
+									</>
+								) : (
+									<span className="muted">Shows after your first death and checkpoint respawn</span>
+								)}
+								{hidden.length > 0 && (
+									<button type="button" className="quiet-button" onClick={() => hide([])}>
+										Restore {hidden.length} hidden
+									</button>
+								)}
 							</dd>
 							<dt className="muted">Area</dt>
 							<dd>
@@ -211,9 +243,7 @@ export default function Game() {
 									: '—'}
 							</dd>
 							<dt className="muted">Deaths</dt>
-							<dd title={snapshot.deaths === null ? 'Counts after first level-up in log' : undefined}>
-								{snapshot.deaths ?? '—'}
-							</dd>
+							<dd>{character?.deaths ?? '—'}</dd>
 							<dt className="muted">AFK</dt>
 							<dd>{snapshot.afk === null ? '—' : snapshot.afk ? 'On' : 'Off'}</dd>
 							<dt className="muted">Gateway</dt>

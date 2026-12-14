@@ -6,8 +6,18 @@ import { idb } from './storage'
 import { trpc, trpcClient } from './trpc'
 
 type Selection = NormalizedBuild | null
-/** `updatedAt` is missing on drafts saved before account sync. */
-type Draft = { build?: string; baseline?: string; revision?: string; dirty?: boolean; updatedAt?: number }
+/**
+ * `updatedAt` is missing on drafts saved before account sync.
+ * `base` is the version of the account copy these edits start from, null when the account had none.
+ */
+type Draft = {
+	build?: string
+	baseline?: string
+	revision?: string
+	dirty?: boolean
+	updatedAt?: number
+	base?: number | null
+}
 const BuildContext = createContext<{
 	revision?: string
 	setRevision: (revision?: string) => void
@@ -41,6 +51,8 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 	const [status, setStatus] = useState('')
 	const [changed, setChanged] = useState(false)
 	const sending = useRef<Promise<unknown>>(Promise.resolve())
+	const base = useRef<number | null>(null)
+	const latest = useRef<Draft>(undefined)
 
 	useEffect(() => {
 		if (!owner) return
@@ -52,10 +64,13 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 			// Undefined for guests and when the account cannot be reached, null when the account has no draft yet.
 			const remote =
 				key === 'guest' ? undefined : await trpcClient.savedBuilds.draft.query().catch(() => undefined)
-			// Every computer opens the account's draft, unless this device holds newer edits it has not sent yet.
-			const pending = remote === null || (!!remote && (own?.updatedAt ?? 0) > remote.updatedAt)
+			// Every computer opens the account's draft, unless this device holds edits it has not sent yet
+			// that start from that same draft.
+			const pending =
+				remote === null || (!!remote && own?.base === remote.version && own.updatedAt !== remote.updatedAt)
 			const draft = (pending ? own : remote) ?? own ?? (key !== 'guest' ? await readDraft('guest') : undefined)
 			if (!live) return
+			base.current = remote ? remote.version : remote === null ? null : (own?.base ?? null)
 			const active = restore(draft?.build)
 			const pinned = restore(draft?.baseline)
 			setBuild(active)
@@ -87,10 +102,31 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 		const account = owner !== 'guest'
 		setStatus(account ? 'Saving…' : 'Saving on this device…')
 		const draft = { build: build?.xml, baseline: baseline?.xml, revision, dirty, updatedAt: Date.now() }
-		const kept = idb('drafts', 'readwrite', store => store.put(draft satisfies Draft, owner))
+		latest.current = draft
+		const kept = idb('drafts', 'readwrite', store =>
+			store.put({ ...draft, base: base.current } satisfies Draft, owner)
+		)
 		// One request at a time, so a slow request never overwrites a newer draft on the account.
 		const sent = account
-			? sending.current.catch(() => undefined).then(() => trpcClient.savedBuilds.saveDraft.mutate(draft))
+			? sending.current
+					.catch(() => undefined)
+					.then(async () => {
+						// A newer draft is waiting, so this one need not go out.
+						if (latest.current !== draft) return
+						const from = base.current
+						try {
+							base.current = (
+								await trpcClient.savedBuilds.saveDraft.mutate({ ...draft, base: from })
+							).version
+						} catch (error) {
+							// The next load sends these edits, but only if the account still holds the copy they start from.
+							if (latest.current === draft)
+								await idb('drafts', 'readwrite', store =>
+									store.put({ ...draft, base: from }, owner)
+								).catch(() => undefined)
+							throw error
+						}
+					})
 			: undefined
 		if (sent) sending.current = sent
 		Promise.allSettled([kept, sent]).then(([local, synced]) => {

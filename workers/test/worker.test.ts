@@ -414,9 +414,15 @@ test('saves complete builds and planner builds to the signed-in account, updates
 	assert.equal((await api('savedBuilds.draft', 'GET')).response.status, 401)
 	assert.equal((await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data, null)
 	const draft = { build: xml, revision: 'r1', dirty: true, updatedAt: 5 }
-	assert.equal((await api('savedBuilds.saveDraft', 'POST', draft, owner)).response.status, 200)
-	assert.deepEqual((await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data, draft)
+	assert.equal((await api('savedBuilds.saveDraft', 'POST', { ...draft, base: null }, owner)).response.status, 200)
+	const { version, ...stored } = (await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data
+	assert.deepEqual(stored, draft)
 	assert.equal((await api('savedBuilds.draft', 'GET', undefined, other)).json.result.data, null)
+	// A tab that loaded an older copy cannot overwrite newer work. A tab that loaded the stored copy can.
+	const edited = { ...draft, revision: 'r2', updatedAt: 6 }
+	assert.equal((await api('savedBuilds.saveDraft', 'POST', { ...edited, base: null }, owner)).response.status, 409)
+	assert.equal((await api('savedBuilds.saveDraft', 'POST', { ...edited, base: version }, owner)).response.status, 200)
+	assert.equal((await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data.revision, 'r2')
 })
 
 test('pairs the desktop helper with a device code, syncs only its owner files and stops after disconnect', async () => {

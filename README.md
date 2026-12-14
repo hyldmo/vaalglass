@@ -38,6 +38,10 @@ Each price shows the gain over your build and what the extra spend buys over the
 
 Prices are poe.ninja estimates. The search uses mid-range rolls and skips items it cannot model. It checks promising swaps together, so it can miss combinations that only work as a set. Rare items and live seller listings are unavailable. Your draft stays unchanged. Update your gear after a purchase and run the search again.
 
+## Price runeshape rewards
+
+Install the desktop helper from the **Desktop helper** page on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
+
 ## Use Vaalglass with an MCP client
 
 Select **MCP URL** in the studio and add the copied URL to your client as a Streamable HTTP server. You can ask your client to find a NeverSink filter, apply a theme, explain what a filter shows or hides, check syntax and console sound compatibility, compare filters, or generate a custom rule. MCP works without signing in.

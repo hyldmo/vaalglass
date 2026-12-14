@@ -11,8 +11,11 @@ import { useBuild } from '../lib/build'
 import { trpc, trpcClient } from '../lib/trpc'
 import { Upgrades } from './Upgrades'
 
-const quotes = (league: string, category: Category, currency: Currency) =>
-	trpcClient.companion.prices.query({ league, category, currency })
+const sources = {
+	quotes: (league: string, category: Category, currency: Currency) =>
+		trpcClient.companion.prices.query({ league, category, currency }),
+	gems: (league: string, names: string[]) => trpcClient.companion.quotes.mutate({ league, names })
+}
 type Prices = { league: string; currency: Currency }
 async function priceUpgrade(
 	{
@@ -31,7 +34,7 @@ async function priceUpgrade(
 		return e instanceof Error ? e.message : 'Calculator unavailable.'
 	})
 	if (typeof pair === 'string') {
-		const result = await compareUpgrade(baseline, candidate, league, currency, cost, quotes)
+		const result = await compareUpgrade(baseline, candidate, league, currency, cost, sources)
 		return { ...result, stats_source: `${pair} ${result.stats_source}` }
 	}
 	const [before, after] = pair
@@ -41,7 +44,7 @@ async function priceUpgrade(
 		league,
 		currency,
 		cost,
-		quotes
+		sources
 	)
 	return {
 		...result,
@@ -171,7 +174,7 @@ export default function Trade() {
 	const activeLeague = league ?? leagues.data?.leagues[0]?.id
 	const value = useCalculation(
 		({ build, league, currency }: Prices & { build: NormalizedBuild }) =>
-			valueBuild(build, league, currency, quotes),
+			valueBuild(build, league, currency, sources),
 		currencyNames,
 		activeLeague,
 		currency

@@ -505,6 +505,39 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
 })
 
+test('helpers share runeshape trade prices per league, and one high report does not set the price', async () => {
+	// A username account as the second player keeps this test under the Steam sign-in rate limit.
+	const registration = await fetch(new URL('/api/auth/sign-up/username', url), {
+		method: 'POST',
+		headers: { Origin: url.origin, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ username: 'RuneTrader', password: randomBytes(24).toString('hex') })
+	})
+	assert.equal(registration.status, 200, await registration.clone().text())
+	const players = [await signInThroughSteam('76561198000000001'), cookies(registration)]
+	const report = (quotes: unknown, cookie?: string, league = 'Test League') =>
+		api('helper.reportQuotes', 'POST', { league, quotes }, cookie)
+	const read = (names: string[], league = 'Test League') =>
+		api('companion.quotes', 'POST', { league, names }).then(({ json }) => json.result.data)
+	assert.equal((await report([{ name: 'Rain of Blades', value: 5 }])).response.status, 401)
+	assert.equal((await report([{ name: 'Not a reward', value: 5 }], players[0])).response.status, 400)
+	assert.equal(
+		(await report([{ name: 'Rain of Blades', value: 5 }], players[0], 'Made Up League')).response.status,
+		400
+	)
+	for (const [index, value] of [5, 900].entries()) {
+		const quotes = [
+			{ name: 'Rain of Blades', value },
+			{ name: 'Hollow Shell', value: null }
+		]
+		assert.equal((await report(quotes, players[index])).response.status, 200)
+	}
+	assert.deepEqual(await read(['Rain of Blades', 'Hollow Shell', 'Voltaic Barrier', 'Not a reward']), {
+		'Rain of Blades': 5,
+		'Hollow Shell': null
+	})
+	assert.deepEqual(await read(['Rain of Blades'], 'Standard'), {})
+})
+
 test('the helper download follows the latest release manifest, and only into this repository', async () => {
 	const download = () => fetch(new URL('/api/helper/download', url), { redirect: 'manual' })
 	const setup = `${releases}/download/v1.1.0/VaalglassHelperSetup.exe`
@@ -547,6 +580,12 @@ async function mockOutbound(request: Request) {
 				]
 			}
 		})
+	}
+	if (request.method === 'GET' && endpoint.href === 'https://poe.ninja/poe2/api/economy/leagues') {
+		return Response.json([
+			{ id: 'Test League', name: 'Test League' },
+			{ id: 'Standard', name: 'Standard' }
+		])
 	}
 	throw new Error(`Unexpected outbound request to ${endpoint.origin}${endpoint.pathname}`)
 }

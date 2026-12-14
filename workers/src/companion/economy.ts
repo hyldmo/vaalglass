@@ -338,10 +338,40 @@ type Quotes = (
 	category: Category,
 	currency: Currency
 ) => Promise<Pick<Awaited<ReturnType<typeof marketPrices>>, 'prices' | 'observed_at' | 'stale'>>
-async function priceTable(league: string, currency: Currency, items: BuildParts['items'], quotes: Quotes = pricesFor) {
+/** Trade prices that Vaalglass Helper players share, in exalted orbs. Null means no priced listings. */
+type GemQuotes = (league: string, names: string[]) => Promise<Record<string, number | null>>
+type Sources = { quotes?: Quotes; gems?: GemQuotes }
+
+async function gemTable(league: string, currency: Currency, builds: BuildParts[], quotes: Quotes, gems?: GemQuotes) {
+	const table = new Map<string, { category: 'SharedTrade'; value: number }>()
+	const names = [...new Set(builds.flatMap(b => b.skills.flatMap(skill => [skill.name, ...skill.supports])))]
+	if (!(gems && names.length)) return table
+	const priced = Object.entries(await gems(league, names)).flatMap(([name, value]) =>
+		value === null ? [] : [[name, value] as const]
+	)
+	if (!priced.length) return table
+	const exalted =
+		currency === 'exalted'
+			? 1
+			: (await quotes(league, 'Currency', currency)).prices.find(price => price.name === 'Exalted Orb')?.value
+	if (exalted)
+		for (const [name, value] of priced) table.set(name, { category: 'SharedTrade', value: value * exalted })
+	return table
+}
+
+async function priceTable(
+	league: string,
+	currency: Currency,
+	builds: BuildParts[],
+	{ quotes = pricesFor, gems }: Sources
+) {
 	const required = new Set(buildCategories)
-	for (const item of items) if (item.rarity === 'UNIQUE') required.add(uniqueCategory(item.slot))
-	const results = await Promise.all(Array.from(required, category => quotes(league, category, currency)))
+	for (const item of builds.flatMap(b => b.items))
+		if (item.rarity === 'UNIQUE') required.add(uniqueCategory(item.slot))
+	const [results, gemPrices] = await Promise.all([
+		Promise.all(Array.from(required, category => quotes(league, category, currency))),
+		gemTable(league, currency, builds, quotes, gems)
+	])
 	const table = new Map<string, { name: string; category: Category; value: number }>()
 	const uniques = []
 	for (const result of results)
@@ -352,12 +382,13 @@ async function priceTable(league: string, currency: Currency, items: BuildParts[
 	return {
 		table,
 		uniques,
+		gems: gemPrices,
 		observed_at: results.map(result => result.observed_at).sort()[0],
 		stale: results.some(result => result.stale)
 	}
 }
 
-function appraise(build: BuildParts, { table, uniques }: Awaited<ReturnType<typeof priceTable>>) {
+function appraise(build: BuildParts, { table, uniques, gems }: Awaited<ReturnType<typeof priceTable>>) {
 	// Longest names first, so "Greater Desert Rune" is not also counted as "Desert Rune".
 	const socketables = [...table.values()]
 		.filter(price => price.category !== 'LineageSupportGems')
@@ -366,7 +397,7 @@ function appraise(build: BuildParts, { table, uniques }: Awaited<ReturnType<type
 		slot: string
 		item: string
 		name: string
-		category: Category
+		category: Category | 'SharedTrade'
 		quantity: number
 		unit_value: number
 		value: number
@@ -420,13 +451,14 @@ function appraise(build: BuildParts, { table, uniques }: Awaited<ReturnType<type
 		})
 	}
 	for (const skill of build.skills) {
-		for (const support of skill.supports) {
-			const price = table.get(support)
-			if (price?.category !== 'LineageSupportGems') continue
+		for (const name of [skill.name, ...skill.supports]) {
+			const lineage = table.get(name)
+			const price = lineage?.category === 'LineageSupportGems' ? lineage : gems.get(name)
+			if (!price) continue
 			components.push({
 				slot: `Skill: ${skill.name}`,
 				item: skill.name,
-				name: support,
+				name,
 				category: price.category,
 				quantity: 1,
 				unit_value: round(price.value),
@@ -437,15 +469,15 @@ function appraise(build: BuildParts, { table, uniques }: Awaited<ReturnType<type
 	return { total: round(components.reduce((sum, component) => sum + component.value, 0)), components, unpriced }
 }
 
-/** Prices the exchange goods in a build. The total is a lower bound. */
+/** Prices the exchange goods in a build, and gems that players priced on trade. The total is a lower bound. */
 export async function valueBuild(
 	build: BuildParts,
 	leagueName: string | undefined,
 	currency: Currency,
-	quotes?: Quotes
+	sources: Sources = {}
 ) {
-	const league = quotes && leagueName ? leagueName : await resolveLeague(leagueName)
-	const prices = await priceTable(league, currency, build.items, quotes)
+	const league = sources.quotes && leagueName ? leagueName : await resolveLeague(leagueName)
+	const prices = await priceTable(league, currency, [build], sources)
 	const { observed_at, stale } = prices
 	return { league, currency, source, observed_at, stale, listings, ...appraise(build, prices) }
 }
@@ -457,10 +489,10 @@ export async function compareUpgrade(
 	leagueName: string | undefined,
 	currency: Currency,
 	cost?: number,
-	quotes?: Quotes
+	sources: Sources = {}
 ) {
-	const league = quotes && leagueName ? leagueName : await resolveLeague(leagueName)
-	const prices = await priceTable(league, currency, [...baseline.items, ...candidate.items], quotes)
+	const league = sources.quotes && leagueName ? leagueName : await resolveLeague(leagueName)
+	const prices = await priceTable(league, currency, [baseline, candidate], sources)
 	const { observed_at, stale } = prices
 	const before = appraise(baseline, prices)
 	const after = appraise(candidate, prices)

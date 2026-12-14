@@ -9,6 +9,7 @@ import { parseArgs, promisify } from 'node:util'
 import { Rejected, uploadBuilds } from './builds.ts'
 import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
 import { syncGame } from './game.ts'
+import { watchRuneshapes } from './runeshape.ts'
 import { startTray } from './tray.ts'
 
 declare const HELPER_VERSION: string | undefined
@@ -22,7 +23,8 @@ const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : jo
 const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
 const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
 
-type State = { server: string; token?: string; prompted?: boolean; files: Record<string, Saved> }
+/** `panels: false` turns the in-game panels off. */
+type State = { server: string; token?: string; prompted?: boolean; panels?: boolean; files: Record<string, Saved> }
 type Listing = { key: string; folder: Folder; name: string; version: string }
 class Unauthorized extends Error {}
 
@@ -36,6 +38,7 @@ let documents: string
 let pairingUrl: string | undefined
 let shown = 'Starting'
 let tray: ((status: string) => void) | undefined
+let panels: ((on: boolean) => void) | undefined
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -385,10 +388,17 @@ async function main() {
 	if (process.platform === 'win32')
 		tray = startTray(
 			VERSION,
+			state.panels !== false,
 			action => {
 				if (action === 'open') return show()
-				log('Quit from the tray')
-				process.exit(0)
+				if (action === 'quit') {
+					log('Quit from the tray')
+					process.exit(0)
+				}
+				state.panels = action === 'panels on'
+				save()
+				log(`In-game panels ${state.panels ? 'on' : 'off'}`)
+				panels?.(state.panels)
 			},
 			log
 		)
@@ -399,6 +409,10 @@ async function main() {
 	checkUpdate()
 	setInterval(checkUpdate, UPDATE_EVERY)
 	documents = await documentsDir()
+	if (process.platform === 'win32') {
+		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT)
+		panels(state.panels !== false)
+	}
 	await loop()
 }
 

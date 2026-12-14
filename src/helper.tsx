@@ -22,7 +22,11 @@ export default function Helper() {
 	return (
 		<main className="page">
 			<h1>Desktop helper</h1>
-			<p>Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows.</p>
+			<p>
+				Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. Press F7
+				in the game to price the rewards in an open Runeshape Combinations panel. Turn this off with In-game
+				panels in the tray menu.
+			</p>
 			<div className="actions">
 				<a className="primary-button" href={DOWNLOAD}>
 					<Download size={15} aria-hidden="true" /> Download for Windows

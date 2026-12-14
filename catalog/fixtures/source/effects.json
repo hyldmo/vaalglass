@@ -41,7 +41,7 @@
 		"text": "A Critical Hit deals extra damage. The chance to land one depends on the skill or weapon base chance and on increases to Critical Hit Chance.",
 		"interpretation": "Increases to Critical Hit Chance scale the base chance, so a low base chance gains little from them.",
 		"stats": ["critical_strike_chance_+%"],
-		"formula": "critical-hit",
+		"formula": "critical_hit_chance",
 		"verified": false
 	},
 	"effect/armour": {
@@ -59,7 +59,7 @@
 		"text": "Evasion rating gives a chance to avoid enemy attack Hits. It is compared with the accuracy of the attacker.",
 		"interpretation": "Evasion does not help against spells unless another effect says so.",
 		"stats": ["base_evasion_rating", "cannot_evade_attacks"],
-		"formula": "evasion",
+		"formula": "evade_chance",
 		"verified": false
 	},
 	"effect/energy-shield": {
@@ -86,7 +86,7 @@
 		"text": "Damage over time is dealt continuously rather than through Hits. Effects that need a Hit, such as Critical Hits, do not apply to it.",
 		"interpretation": "Hit-based supports do nothing for a skill that only deals damage over time.",
 		"stats": ["base_fire_damage_to_deal_per_minute"],
-		"formula": "damage-over-time",
+		"formula": "damage_over_time",
 		"verified": false
 	},
 	"effect/minion": {
@@ -104,7 +104,7 @@
 		"text": "Each resistance reduces damage of its type. Resistances have a maximum value, and values above that maximum give no extra reduction.",
 		"interpretation": "Reach the maximum for the elements you face before you add other defences.",
 		"stats": ["base_fire_damage_resistance_%", "base_cold_damage_resistance_%"],
-		"formula": "resistances",
+		"formula": "resistance",
 		"verified": false
 	},
 	"effect/stun": {

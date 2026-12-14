@@ -11,6 +11,7 @@ export default [
 	route('jewels', './rules/Jewels.tsx'),
 	route('trade', './companion/Trade.tsx'),
 	route('game', './companion/Game.tsx'),
+	route('helper', './helper.tsx'),
 	route('status', './status.tsx'),
 	route('changelog', './changelog.tsx')
 ] satisfies RouteConfig

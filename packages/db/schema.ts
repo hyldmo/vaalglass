@@ -73,6 +73,20 @@ export const verification = sqliteTable(
 	table => [index('verification_identifier_idx').on(table.identifier)]
 )
 
+/** Pending sign-ins from the Vaalglass Helper (Better Auth device authorization). */
+export const deviceCode = sqliteTable('deviceCode', {
+	id: text().primaryKey(),
+	deviceCode: text().notNull().unique(),
+	userCode: text().notNull().unique(),
+	userId: text().references(() => user.id, { onDelete: 'cascade' }),
+	expiresAt: authDate().notNull(),
+	status: text().notNull(),
+	lastPolledAt: authDate(),
+	pollingInterval: integer(),
+	clientId: text(),
+	scope: text()
+})
+
 export const rateLimit = sqliteTable('rateLimit', {
 	id: text().primaryKey(),
 	key: text().notNull().unique(),

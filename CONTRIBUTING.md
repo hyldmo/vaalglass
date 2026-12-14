@@ -51,6 +51,14 @@ yarn workspace @vaalglass/workers wrangler secret put STEAM_API_KEY
 
 Connect MCP clients to `/mcp` on the deployed origin. The deploy workflow applies new migrations before it deploys. For a manual deploy, run `yarn db:migrate:remote` first.
 
+## Vaalglass Helper
+
+`helper/` is a small Windows background program for players. It pairs with an account through the Better Auth device flow and polls `helper.files` every 10 seconds. Then it writes saved filters and builds into `Documents\My Games\Path of Exile 2`, its `buildplanner` folder and `Documents\Path of Building (PoE2)\Builds`. It never overwrites a file that the player made or changed. Instead it writes `<name> (Vaalglass)<ext>`. State and the token are in `%APPDATA%\Vaalglass Helper`, and the log is in `%LOCALAPPDATA%\Vaalglass Helper`.
+
+The helper uses only `node:` APIs, and Bun compiles it into one exe. To run it from source against the local server, use `node helper/main.ts --server http://localhost:1337`. On macOS and Linux it writes under `~/Documents`. [The helper workflow](.github/workflows/helper.yml) builds and smoke-tests the exe and the Inno Setup installer for each pull request that changes `helper/`. To build the exe locally, run `node --experimental-transform-types helper/build.ts exe 0.0.0`.
+
+To release, run the helper workflow from `main` with a `MAJOR.MINOR.PATCH` version. It needs the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE` secrets that Farero uses for Artifact Signing. The workflow signs the exe, Setup and the uninstaller, checks the signatures and publishes `helper-v<version>` as the latest release with `VaalglassHelperSetup.exe`. Installed helpers check releases at start and every six hours. They install a newer version only when its signer matches their own.
+
 ## MCP tools
 
 | Tool | Result |

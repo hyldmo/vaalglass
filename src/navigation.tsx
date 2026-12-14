@@ -9,6 +9,7 @@ import {
 	ListFilter,
 	Map as MapIcon,
 	Menu,
+	MonitorDown,
 	Network,
 	NotebookText,
 	Shapes,
@@ -26,7 +27,8 @@ const sections = [
 			['/', 'Loot filters', ListFilter],
 			['/build', 'Build editor', NotebookText],
 			['/compare', 'Compare', ArrowLeftRight],
-			['/game', 'Game files', UserRound]
+			['/game', 'Game files', UserRound],
+			['/helper', 'Desktop helper', MonitorDown]
 		]
 	],
 	[

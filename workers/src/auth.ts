@@ -1,10 +1,14 @@
 import { type BetterAuthPlugin, betterAuth } from 'better-auth'
+import { bearer } from 'better-auth/plugins/bearer'
+import { deviceAuthorization } from 'better-auth/plugins/device-authorization'
 import { username } from 'better-auth/plugins/username'
 import { steamOpenID } from 'better-auth-steam'
 import { z } from 'zod'
 
 export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<Env, 'DB'> &
 	Partial<Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN'>>
+
+export const HELPER_CLIENT_ID = 'vaalglass-helper'
 
 const credentials = z.object({
 	username: z.string(),
@@ -65,6 +69,9 @@ export function createAuth(env: Bindings, request: URL) {
 		plugins: [
 			username({ displayUsername: false }),
 			usernameSignUp,
+			// The Vaalglass Helper signs in with a device code and then sends its session token as a bearer token.
+			deviceAuthorization({ validateClient: id => id === HELPER_CLIENT_ID, verificationUri: '/helper' }),
+			bearer(),
 			...(env.STEAM_API_KEY ? [steamOpenID({ apiKey: env.STEAM_API_KEY })] : [])
 		]
 	})

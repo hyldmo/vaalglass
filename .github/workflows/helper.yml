@@ -1,0 +1,128 @@
+name: Helper
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['helper/**', '.github/workflows/helper.yml']
+  push:
+    branches: [main]
+    paths: ['helper/**', '.github/workflows/helper.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to sign and release as helper-v<version> (MAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Check Windows signing credentials
+        id: signing
+        shell: bash
+        env:
+          TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        # The federated credential trusts only main, so branch builds stay unsigned.
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && -n "$TENANT" && -n "$CLIENT" && -n "$ENDPOINT" && -n "$ACCOUNT" && -n "$PROFILE" ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo '::error::Releases must be signed. Dispatch from main with the Azure signing secrets set.'
+            exit 1
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build helper
+        run: node --experimental-transform-types helper/build.ts exe $env:VERSION
+      # Bun keeps its code inside the exe, so prove that a signature leaves it runnable.
+      - name: Sign a copy with a throwaway certificate
+        if: steps.signing.outputs.available != 'true'
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Vaalglass Helper CI' -CertStoreLocation Cert:\CurrentUser\My
+          $copy = Join-Path $env:RUNNER_TEMP 'signed\VaalglassHelper.exe'
+          New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
+          Copy-Item helper\dist\VaalglassHelper.exe $copy
+          $null = Set-AuthenticodeSignature -FilePath $copy -Certificate $cert -HashAlgorithm SHA256
+          if ((Get-AuthenticodeSignature $copy).SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'The copy has no signature' }
+          ./helper/smoke.ps1 -Exe $copy -Version $env:VERSION
+      - name: Sign in to Azure
+        if: steps.signing.outputs.available == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign helper
+        if: steps.signing.outputs.available == 'true'
+        uses: Azure/artifact-signing-action@v2
+        with:
+          exclude-environment-credential: true
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\helper\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Smoke test helper
+        run: ./helper/smoke.ps1 -Exe helper\dist\VaalglassHelper.exe -Version $env:VERSION
+      - name: Install pinned Inno Setup compiler
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          $compiler = Join-Path $env:RUNNER_TEMP 'innosetup'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe' -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0362a383ed217d4c4239b5933866dd96d3eb2102737da92f80f6057a4b40df2f') { throw 'Inno Setup checksum mismatch' }
+          $setup = Start-Process $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$compiler`"") -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Inno Setup installation exited with $($setup.ExitCode)" }
+          if (!(Test-Path (Join-Path $compiler 'ISCC.exe'))) { throw 'Inno Setup compiler was not installed' }
+          $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      # The compiler signs Setup and the uninstaller with the ArtifactSigning module that "Sign helper" installed.
+      - name: Build installer
+        env:
+          WINDOWS_SIGNED: ${{ steps.signing.outputs.available }}
+          AZURE_SIGNING_ENDPOINT: ${{ steps.signing.outputs.available == 'true' && secrets.AZURE_SIGNING_ENDPOINT || '' }}
+          AZURE_SIGNING_ACCOUNT: ${{ steps.signing.outputs.available == 'true' && secrets.AZURE_SIGNING_ACCOUNT || '' }}
+          AZURE_SIGNING_PROFILE: ${{ steps.signing.outputs.available == 'true' && secrets.AZURE_SIGNING_PROFILE || '' }}
+        run: node --experimental-transform-types helper/build.ts installer $env:VERSION
+      - name: Verify signatures
+        if: steps.signing.outputs.available == 'true'
+        run: |
+          foreach ($file in 'helper\dist\VaalglassHelper.exe', 'helper\dist\VaalglassHelperSetup.exe') {
+            $status = (Get-AuthenticodeSignature $file).Status
+            if ($status -ne 'Valid') { throw "$file signature is $status" }
+          }
+      - name: Smoke test installer
+        run: ./helper/smoke.ps1 -Setup helper\dist\VaalglassHelperSetup.exe -Version $env:VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vaalglass-helper-${{ env.VERSION }}
+          path: |
+            helper/dist/VaalglassHelper.exe
+            helper/dist/VaalglassHelperSetup.exe
+      # The web app links releases/latest/download/VaalglassHelperSetup.exe, so keep the name and mark it latest.
+      - name: Publish release
+        if: steps.signing.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "helper-v$env:VERSION" helper\dist\VaalglassHelperSetup.exe --target $env:GITHUB_SHA --title "Vaalglass Helper $env:VERSION" --notes "Keeps your saved Vaalglass loot filters and builds in your game folders. Download VaalglassHelperSetup.exe and run it." --latest

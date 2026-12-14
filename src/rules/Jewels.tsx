@@ -18,16 +18,6 @@ export function meta() {
 type Search = ReturnType<typeof searchObservations> & { id: number }
 
 export default function Jewels() {
-	if (!import.meta.env.DEV)
-		return (
-			<main className="page">
-				<h1>Timeless jewels</h1>
-				<p className="muted">Not enabled in production yet.</p>
-			</main>
-		)
-	return <JewelExplorer />
-}
-function JewelExplorer() {
 	const { revision } = useBuild()
 	const [jewel, setJewel] = useState('')
 	const [socket, setSocket] = useState<string | null>(null)

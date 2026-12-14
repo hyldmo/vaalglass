@@ -118,7 +118,7 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'get_live_game_state',
-		'Read a pasted Client.txt excerpt: character, level, area, deaths, AFK and gateway. Chat, addresses and raw lines are dropped.',
+		'Read a pasted Client.txt excerpt: your characters with level and deaths (newest first, found once one respawns at a checkpoint), area, AFK and gateway. Chat, addresses, other players and raw lines are dropped.',
 		{
 			client_log: z
 				.string()

@@ -206,44 +206,56 @@ test('reads Client.txt into a snapshot without chat, addresses or other players'
 		line('18:00:00', 'Connecting to lon01.login.pathofexile.com:20481'),
 		line('18:00:05', 'Connecting to instance server at 203.0.113.9:6112'),
 		line('18:00:06', 'Generating level 15 area "G1_4" with seed 12345'),
-		line('18:00:07', ': You have entered Clearfell.'),
+		line('18:00:06', '[SCENE] Set Source [(null)]'),
+		line('18:00:07', '[SCENE] Set Source [Clearfell]'),
+		line('18:00:30', '[SCENE] Set Source [Act 1]'),
 		line('18:01:00', ': Kalandra_Test (Witch) is now level 23'),
+		line('18:01:30', ': Stranger (Lich) is now level 61'),
 		line('18:02:00', '@From SecretFriend: meet me at 198.51.100.7 private-marker'),
 		line('18:02:30', '#Shouter: Spoofer (Warrior) is now level 99'),
+		line('18:02:35', ': Stranger has been slain.'),
 		line('18:02:40', 'Shouter: Spoofer has been slain.'),
 		line('18:03:00', ': Kalandra_Test has been slain.'),
-		line('18:03:05', ': Partymate has been slain.'),
+		line('18:03:10', 'Generating level 15 area "G1_4" with seed 12345'),
+		line('18:03:11', '[SCENE] Set Source [Clearfell]'),
 		line('18:04:00', ': AFK mode is now ON. Autoreply "brb"')
 	].join('\r\n')
 	const state = readClientLog(first)
 	const snapshot = gameState(state)
 	assert.deepEqual(snapshot, {
-		character: { name: 'Kalandra_Test', class: 'Witch', level: 23 },
-		area: { name: 'Clearfell', level: 15, entered_at: '2026-12-13 18:00:07' },
-		deaths: 1,
+		characters: [{ name: 'Kalandra_Test', class: 'Witch', level: 23, deaths: 1 }],
+		area: { name: 'Clearfell', level: 15, entered_at: '2026-12-13 18:03:11' },
 		afk: true,
 		gateway: 'lon01',
 		last_event_at: '2026-12-13 18:04:00',
-		lines_read: 11,
-		events_recognized: 7
+		lines_read: 16,
+		events_recognized: 10
 	})
 	const shared = JSON.stringify(snapshot)
-	for (const secret of ['SecretFriend', '198.51.100.7', '203.0.113.9', 'private-marker', 'Spoofer', 'Partymate']) {
+	for (const secret of ['SecretFriend', '198.51.100.7', '203.0.113.9', 'private-marker', 'Spoofer', 'Stranger']) {
 		assert.ok(!shared.includes(secret), secret)
 	}
 
 	const next = gameState(
 		readClientLog(
-			[line('18:05:00', ': AFK mode is now OFF.'), line('18:06:00', ': You have entered Ogham Village.')].join(
-				'\n'
-			),
+			[
+				line('18:05:00', ': AFK mode is now OFF.'),
+				line('18:06:00', 'Generating level 60 area "G1_town" with seed 1'),
+				line('18:06:01', '[SCENE] Set Source [Clearfell Encampment]'),
+				line('18:07:00', ': Altchar (Ranger) is now level 2'),
+				line('18:08:00', ': Altchar has been slain.'),
+				line('18:08:20', 'Generating level 60 area "G1_town" with seed 1')
+			].join('\n'),
 			state
 		)
 	)
 	assert.equal(next.afk, false)
-	assert.deepEqual(next.area, { name: 'Ogham Village', level: null, entered_at: '2026-12-13 18:06:00' })
-	assert.equal(next.deaths, 1)
-	assert.equal(next.lines_read, 13)
+	assert.deepEqual(next.area, { name: 'Clearfell Encampment', level: 60, entered_at: '2026-12-13 18:06:01' })
+	assert.deepEqual(
+		next.characters.map(({ name }) => name),
+		['Altchar', 'Kalandra_Test']
+	)
+	assert.equal(next.lines_read, 22)
 })
 
 test('summarizes the game config without account details or raw settings', () => {
@@ -283,13 +295,22 @@ test('summarizes the game config without account details or raw settings', () =>
 })
 
 test('log refresh handles partial lines and a longer replacement file without carrying old events', async () => {
-	const level = '2026/12/13 13:20:44 11 22 [Client 3] : Alice (Witch) is now level 27'
+	const level = [
+		'2026/12/13 13:20:00 11 22 [Client 3] Generating level 12 area "G1_3" with seed 7',
+		'2026/12/13 13:20:44 11 22 [Client 3] : Alice (Witch) is now level 27',
+		'2026/12/13 13:21:00 11 22 [Client 3] : Alice has been slain.',
+		'2026/12/13 13:21:09 11 22 [Client 3] Generating level 12 area "G1_3" with seed 7'
+	].join('\n')
 	const partial = await readLogFile(new Blob([level]))
+	assert.deepEqual(gameState(partial.state).characters, [])
 	const complete = await readLogFile(new Blob([level, '\n']), partial)
-	assert.equal(gameState(complete.state).character?.level, 27)
-	const next = await readLogFile(new Blob([level.replace('Alice', 'Belinda'), '\n']), complete)
-	assert.equal(gameState(next.state).character?.name, 'Belinda')
-	assert.equal(gameState(next.state).events_recognized, 1)
+	assert.equal(gameState(complete.state).characters[0]?.level, 27)
+	const next = await readLogFile(new Blob([level.replaceAll('Alice', 'Belinda'), '\n']), complete)
+	assert.deepEqual(
+		gameState(next.state).characters.map(({ name }) => name),
+		['Belinda']
+	)
+	assert.equal(gameState(next.state).events_recognized, 4)
 })
 
 test('reads runeshape rewards from OCR lines and skips text outside the panel', () => {

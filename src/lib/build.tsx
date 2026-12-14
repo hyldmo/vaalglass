@@ -1,11 +1,14 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
-import { load, normalize } from '../../workers/src/build/model'
+import { editBuild, load, normalize } from '../../workers/src/build/model'
 import { idb } from './storage'
 import { trpc, trpcClient } from './trpc'
 
 type Selection = NormalizedBuild | null
+type Character = { name: string; class: string; level: number }
+/** Names marked "Not mine" on the Game page, kept in this browser. */
+export const hiddenCharacters = 'vaalglass.hiddenCharacters'
 /**
  * `updatedAt` is missing on drafts saved before account sync.
  * `base` is the version of the account copy these edits start from, null when the account had none.
@@ -28,6 +31,8 @@ const BuildContext = createContext<{
 	markSaved: (xml: string) => void
 	setBaseline: (build: Selection) => void
 	draftStatus: string
+	/** Characters from a Client.txt chosen in this browser. They take the place of the Helper's. */
+	setCharacters: (characters: Character[]) => void
 } | null>(null)
 
 function restore(xml?: string) {
@@ -53,6 +58,32 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 	const sending = useRef<Promise<unknown>>(Promise.resolve())
 	const base = useRef<number | null>(null)
 	const latest = useRef<Draft>(undefined)
+	const [picked, setPicked] = useState<Character[]>()
+	const live = trpc.helper.game.useQuery(undefined, {
+		enabled: Boolean(session.data?.user),
+		refetchInterval: 60_000
+	}).data
+	const characters = picked ?? live?.game?.characters
+
+	// The game knows the level better than a saved build. Follow your newest character of the build's class.
+	useEffect(() => {
+		if (!(build && characters)) return
+		const hidden: string[] = JSON.parse(localStorage.getItem(hiddenCharacters) ?? '[]')
+		const level = characters.find(
+			({ name, class: characterClass }) =>
+				!hidden.includes(name) && (characterClass === build.ascendancy || characterClass === build.className)
+		)?.level
+		if (!level || level === build.level) return
+		let next: NormalizedBuild
+		try {
+			next = editBuild(build.xml, [{ op: 'level', level }])
+		} catch {
+			return // A build at the size limit keeps its level. The player can still set it on the Build page.
+		}
+		setBuild(next)
+		setUnexported(current => current && next.xml)
+		setChanged(true)
+	}, [build, characters])
 
 	useEffect(() => {
 		if (!owner) return
@@ -184,7 +215,8 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 					setBaseline(value)
 					setChanged(true)
 				},
-				draftStatus: status
+				draftStatus: status,
+				setCharacters: setPicked
 			}}
 		>
 			{children}

@@ -1,9 +1,9 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { uploadBuilds } from '../../helper/builds'
 import { forget, type Saved, safeFilename, saveFile } from '../../helper/files'
+import { onlineFilterName, uploadFiles } from '../../helper/upload'
 
 test('helper filenames follow Windows rules', () => {
 	expect(safeFilename('con', '.filter')).toBe('_con.filter')
@@ -96,11 +96,12 @@ test('the helper uploads each PoB2 build the player made once and keeps both sid
 			for (const file of listing)
 				if (records[file.key]?.version !== file.version)
 					await saveFile(dir, '.xml', file, server.get(file.key.slice('build:'.length))!.xml, records, live)
-			await uploadBuilds(
-				dir,
+			await uploadFiles(
+				'build',
+				[{ dir, ext: '.xml' }],
 				listing,
 				records,
-				upload,
+				({ content, ...input }) => upload({ ...input, xml: content }),
 				() => undefined,
 				() => undefined
 			)
@@ -145,5 +146,141 @@ test('the helper uploads each PoB2 build the player made once and keeps both sid
 		])
 	} finally {
 		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+test('the helper uploads local and online filters once, and keeps online filters out of the game folder', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'vaalglass-helper-'))
+	const online = join(dir, 'OnlineFilters')
+	try {
+		const records: Record<string, Saved> = {}
+		const server = new Map<string, { name: string; text: string; version: string }>()
+		let clock = 0
+		// Stands in for saved.save.
+		const upload = async ({
+			id = crypto.randomUUID(),
+			name,
+			content
+		}: {
+			id?: string
+			name: string
+			content: string
+		}) => {
+			const version = String(++clock)
+			server.set(id, { name, text: content, version })
+			return { id, version }
+		}
+		const pass = async () => {
+			const listing = [...server].map(([id, { name, version }]) => ({ key: `filter:${id}`, name, version }))
+			const live = new Set(listing.map(file => file.key))
+			for (const file of listing)
+				if (records[file.key]?.version !== file.version)
+					await saveFile(
+						dir,
+						'.filter',
+						file,
+						server.get(file.key.slice('filter:'.length))!.text,
+						records,
+						live
+					)
+			await uploadFiles(
+				'filter',
+				[
+					{ dir, ext: '.filter' },
+					{ dir: online, name: onlineFilterName }
+				],
+				listing,
+				records,
+				upload,
+				() => undefined,
+				() => undefined
+			)
+		}
+		const filters = () => [...server.values()].map(({ name, text }) => ({ name, text }))
+		const followed = '﻿#Online Item Filter\r\n#name:Semi-Strict\r\n#version:3\r\nShow\r\n'
+
+		// The game has not made OnlineFilters yet.
+		await writeFile(join(dir, 'Mine.filter'), 'Hide')
+		await pass()
+		expect(filters()).toEqual([{ name: 'Mine', text: 'Hide' }])
+
+		await mkdir(online)
+		await writeFile(join(online, 'a1b2c3'), followed)
+		await writeFile(join(online, 'notes'), 'not a filter')
+		await pass()
+		await pass()
+		expect(filters()).toEqual([
+			{ name: 'Mine', text: 'Hide' },
+			{ name: 'Semi-Strict', text: followed }
+		])
+		// The game already lists the online filter, so no copy lands beside the player's own.
+		expect((await readdir(dir)).sort()).toEqual(['Mine.filter', 'OnlineFilters'])
+
+		// The game syncs a new version of the followed filter.
+		const updated = followed.replace('#version:3', '#version:4')
+		await writeFile(join(online, 'a1b2c3'), updated)
+		await pass()
+		expect(filters()).toEqual([
+			{ name: 'Mine', text: 'Hide' },
+			{ name: 'Semi-Strict', text: updated }
+		])
+	} finally {
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+test('the helper uploads PoB2 subfolder and planner builds once, and a web edit never deletes them', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'vaalglass-helper-'))
+	const pob2 = join(root, 'Builds')
+	const planner = join(root, 'buildplanner')
+	try {
+		await mkdir(join(pob2, 'Leveling'), { recursive: true })
+		await mkdir(planner)
+		const records: Record<string, Saved> = {}
+		const server = new Map<string, { name: string; xml: string; version: string }>()
+		let clock = 0
+		// Stands in for savedBuilds.save, which turns a planner file into PoB XML.
+		const upload =
+			(convert = (content: string) => content) =>
+			async ({ id = crypto.randomUUID(), name, content }: { id?: string; name: string; content: string }) => {
+				const version = String(++clock)
+				server.set(id, { name, xml: convert(content), version })
+				return { id, version }
+			}
+		const pass = async () => {
+			const listing = [...server].map(([id, { name, version }]) => ({ key: `build:${id}`, name, version }))
+			const live = new Set(listing.map(file => file.key))
+			for (const file of listing)
+				if (records[file.key]?.version !== file.version)
+					await saveFile(pob2, '.xml', file, server.get(file.key.slice('build:'.length))!.xml, records, live)
+			const none = () => undefined
+			await uploadFiles('build', [{ dir: pob2, ext: '.xml', deep: true }], listing, records, upload(), none, none)
+			const convert = upload(json => `xml of ${json}`)
+			await uploadFiles('build', [{ dir: planner, ext: '.build' }], listing, records, convert, none, none)
+		}
+		const builds = () => [...server.values()].map(({ name, xml }) => ({ name, xml }))
+
+		await writeFile(join(pob2, 'Leveling', 'Witch.xml'), 'pc')
+		await writeFile(join(planner, 'Monk.build'), '{"planner"}')
+		await pass()
+		await pass()
+		expect(builds()).toEqual([
+			{ name: 'Witch', xml: 'pc' },
+			{ name: 'Monk', xml: 'xml of {"planner"}' }
+		])
+		expect(await readdir(pob2)).toEqual(['Leveling'])
+
+		// Edits on the web land in the PoB2 folder. The player's subfolder and planner files stay as they were.
+		for (const [id, build] of server)
+			server.set(id, { ...build, xml: `${build.xml} edited`, version: String(++clock) })
+		await pass()
+		await pass()
+		expect((await readdir(pob2)).sort()).toEqual(['Leveling', 'Monk.xml', 'Witch.xml'])
+		expect(await readFile(join(pob2, 'Monk.xml'), 'utf8')).toBe('xml of {"planner"} edited')
+		expect(await readFile(join(pob2, 'Leveling', 'Witch.xml'), 'utf8')).toBe('pc')
+		expect(await readFile(join(planner, 'Monk.build'), 'utf8')).toBe('{"planner"}')
+		expect(server.size).toBe(2)
+	} finally {
+		await rm(root, { recursive: true, force: true })
 	}
 })

@@ -43,7 +43,7 @@ export async function exportBuild(
 	return exportNative(build, options, ids, !!env)
 }
 
-async function nativeIds(env: Bindings, revision?: string) {
+export async function nativeIds(env: Bindings, revision?: string) {
 	const catalog = await loadCatalog(env, revision).catch(() => null)
 	if (!catalog) return null
 	const passiveIds: Record<string, string> = Object.create(null)

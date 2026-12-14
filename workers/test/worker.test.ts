@@ -296,7 +296,7 @@ test('serves the web app and keeps saved filters private to the signed-in Steam 
 	const { json: ownerSession } = await api('account.session', 'GET', undefined, owner)
 	assert.equal(ownerSession.result.data.user.name, 'Player 1')
 
-	const created = await api('saved.create', 'POST', { name: 'My filter', text }, owner)
+	const created = await api('saved.save', 'POST', { name: 'My filter', text }, owner)
 	assert.equal(created.response.status, 200, JSON.stringify(created.json))
 	const { id } = created.json.result.data
 	const forOwner = await api('saved.list', 'GET', undefined, owner)
@@ -357,7 +357,7 @@ test('registers with a username and password and keeps its filters private from 
 	const session = await api('account.session', 'GET', undefined, owner)
 	assert.equal(session.json.result.data.user.id, registered.json.result.data.user.id)
 	const text = 'Show\n  BaseType == "Divine Orb"\n'
-	const saved = await api('saved.create', 'POST', { name: 'Private', text }, owner)
+	const saved = await api('saved.save', 'POST', { name: 'Private', text }, owner)
 	assert.equal(saved.response.status, 200)
 	const { id } = saved.json.result.data
 	assert.equal((await api('saved.get', 'GET', { id }, owner)).json.result.data.text, text)
@@ -366,7 +366,7 @@ test('registers with a username and password and keeps its filters private from 
 	assert.equal((await api('saved.remove', 'POST', { id }, steam)).response.status, 404)
 })
 
-test('saves complete builds to the signed-in account, updates them in place and keeps them private', async () => {
+test('saves complete builds and planner builds to the signed-in account, updates them in place and keeps them and the active build private', async () => {
 	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
 	const builds = (cookie: string) => api('savedBuilds.list', 'GET', undefined, cookie)
 	assert.equal((await api('savedBuilds.list', 'GET')).response.status, 401)
@@ -399,6 +399,24 @@ test('saves complete builds to the signed-in account, updates them in place and 
 	assert.equal((await api('savedBuilds.remove', 'POST', { id }, owner)).response.status, 200)
 	assert.deepEqual((await builds(owner)).json.result.data, [])
 	assert.equal((await api('savedBuilds.get', 'GET', { id }, owner)).response.status, 404)
+
+	// The helper sends in-game Build Planner files, and the account keeps them as PoB XML.
+	const planner = (await api('build.export', 'POST', { xml, format: 'native' })).json.result.data.content
+	const converted = await api('savedBuilds.save', 'POST', { name: 'Monk (Build Planner)', planner }, owner)
+	assert.equal(converted.response.status, 200, JSON.stringify(converted.json))
+	const fromPlanner = { id: converted.json.result.data.id }
+	assert.match((await api('savedBuilds.get', 'GET', fromPlanner, owner)).json.result.data.xml, /<PathOfBuilding2/)
+	const broken = await api('savedBuilds.save', 'POST', { name: 'Broken', planner: 'not json' }, owner)
+	assert.equal(broken.response.status, 400)
+	assert.equal((await api('savedBuilds.remove', 'POST', fromPlanner, owner)).response.status, 200)
+
+	// The build editor's active build follows the owner to every computer, and only the owner.
+	assert.equal((await api('savedBuilds.draft', 'GET')).response.status, 401)
+	assert.equal((await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data, null)
+	const draft = { build: xml, revision: 'r1', dirty: true, updatedAt: 5 }
+	assert.equal((await api('savedBuilds.saveDraft', 'POST', draft, owner)).response.status, 200)
+	assert.deepEqual((await api('savedBuilds.draft', 'GET', undefined, owner)).json.result.data, draft)
+	assert.equal((await api('savedBuilds.draft', 'GET', undefined, other)).json.result.data, null)
 })
 
 test('pairs the desktop helper with a device code, syncs only its owner files and stops after disconnect', async () => {
@@ -446,10 +464,10 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 
 	const text = 'Show\n  BaseType == "Divine Orb"\n'
 	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
-	const filter = (await api('saved.create', 'POST', { name: 'Mine', text }, owner)).json.result.data.id
+	const filter = (await api('saved.save', 'POST', { name: 'Mine', text }, owner)).json.result.data.id
 	const saved = (await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)).json.result.data
 	const build = saved.id
-	const foreign = (await api('saved.create', 'POST', { name: 'Theirs', text }, other)).json.result.data.id
+	const foreign = (await api('saved.save', 'POST', { name: 'Theirs', text }, other)).json.result.data.id
 
 	const files = await asHelper('files', access_token)
 	assert.equal(files.status, 200, JSON.stringify(files.json))
@@ -465,6 +483,14 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 	assert.equal((await asHelper('file', access_token, { key: `filter:${filter}` })).json.result.data.content, text)
 	assert.equal((await asHelper('file', access_token, { key: `build:${build}` })).json.result.data.content, xml)
 	assert.equal((await asHelper('file', access_token, { key: `filter:${foreign}` })).status, 404)
+	// Another account cannot overwrite a filter, and the owner's replacement renews the version the helper sees.
+	const overwrite = { id: filter, name: 'Mine', text: 'Hide' }
+	assert.equal((await api('saved.save', 'POST', overwrite, other)).response.status, 404)
+	const replaced = (await api('saved.save', 'POST', overwrite, owner)).json.result.data
+	assert.equal(replaced.id, filter)
+	const listed = (await asHelper('files', access_token)).json.result.data[0]
+	assert.equal(listed.version, replaced.version)
+	assert.equal((await asHelper('file', access_token, { key: `filter:${filter}` })).json.result.data.content, 'Hide')
 
 	const sessions = await api('helper.sessions', 'GET', undefined, owner)
 	assert.equal(sessions.json.result.data.length, 1)

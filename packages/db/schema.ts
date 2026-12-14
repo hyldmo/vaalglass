@@ -161,6 +161,15 @@ export const gameStates = sqliteTable('game_states', {
 	updatedAt: integer('updated_at').notNull()
 })
 
+/** The build editor's active build and baseline as share codes, one row per user, so every computer opens the same build. */
+export const buildDrafts = sqliteTable('build_drafts', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	draft: text().notNull(),
+	updatedAt: integer('updated_at').notNull()
+})
+
 export const catalogIndex = sqliteTable(
 	'catalog_index',
 	{

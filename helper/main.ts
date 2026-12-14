@@ -6,11 +6,11 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
-import { Rejected, uploadBuilds } from './builds.ts'
 import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
 import { syncGame } from './game.ts'
 import { watchRuneshapes } from './runeshape.ts'
 import { startTray } from './tray.ts'
+import { onlineFilterName, Rejected, uploadFiles } from './upload.ts'
 
 declare const HELPER_VERSION: string | undefined
 const VERSION = typeof HELPER_VERSION === 'string' ? HELPER_VERSION : '0.0.0-dev'
@@ -231,9 +231,55 @@ async function sync() {
 	return files
 }
 
+const failed = (what: string) => (error: unknown) => {
+	if (error instanceof Unauthorized) throw error
+	log(`Could not upload ${what}: ${message(error)}`)
+}
+
+// Builds and filters upload apart, so a failing build cannot hold back the filters.
 async function upload(files: Listing[]) {
-	const dir = await folderDir('pob2')
-	if (dir) await uploadBuilds(dir, files, state.files, input => mutate('savedBuilds.save', input), save, log)
+	const pob2 = await folderDir('pob2')
+	if (pob2)
+		await uploadFiles(
+			'build',
+			[{ dir: pob2, ext: '.xml', deep: true }],
+			files,
+			state.files,
+			({ content, ...input }) => mutate('savedBuilds.save', { ...input, xml: content }),
+			save,
+			log
+		).catch(failed('builds'))
+	const poe2 = await folderDir('poe2')
+	if (poe2) {
+		await uploadFiles(
+			'filter',
+			[
+				{ dir: poe2, ext: '.filter' },
+				{ dir: join(poe2, 'OnlineFilters'), name: onlineFilterName }
+			],
+			files,
+			state.files,
+			({ content, ...input }) => mutate('saved.save', { ...input, text: content }),
+			save,
+			log
+		).catch(failed('filters'))
+		// The server turns each in-game Build Planner file into PoB XML, so it also lands in PoB2.
+		await uploadFiles(
+			'build',
+			[{ dir: join(poe2, 'buildplanner'), ext: '.build' }],
+			files,
+			state.files,
+			({ content, ...input }) =>
+				mutate('savedBuilds.save', {
+					...input,
+					// The label tells players in Vaalglass and PoB2 where the build came from.
+					name: input.id ? input.name : `${input.name} (Build Planner)`,
+					planner: content
+				}),
+			save,
+			log
+		).catch(failed('planner builds'))
+	}
 }
 
 async function loop() {
@@ -246,10 +292,7 @@ async function loop() {
 				log('Paired')
 			}
 			const files = await sync()
-			await upload(files).catch(error => {
-				if (error instanceof Unauthorized) throw error
-				log(`Could not upload builds: ${message(error)}`)
-			})
+			await upload(files)
 			await syncGame(documents, report => mutate('helper.reportGame', report)).catch(error => {
 				if (error instanceof Unauthorized) throw error
 				log(`Could not send the game state: ${message(error)}`)

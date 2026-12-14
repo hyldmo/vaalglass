@@ -1,6 +1,7 @@
-import { Check, Copy, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
+import { Check, Copy, Radio, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gameState, type LogState, readGameConfig, readLogFile } from '../../workers/src/companion/game'
+import { trpc } from '../lib/trpc'
 
 type Picker = (options: {
 	types: { description: string; accept: Record<string, string[]> }[]
@@ -92,7 +93,15 @@ export default function Game() {
 	const [config, setConfig] = useState<{ source: Source; summary: ReturnType<typeof readGameConfig> } | null>(null)
 	const [configError, setConfigError] = useState('')
 	const [copied, setCopied] = useState(false)
-	const snapshot = log && gameState(log.state)
+	const session = trpc.account.session.useQuery(undefined, { retry: false })
+	// The Vaalglass Helper keeps this current. A file chosen on this page takes its place.
+	const live = trpc.helper.game.useQuery(undefined, {
+		enabled: Boolean(session.data?.user),
+		refetchInterval: 10_000
+	}).data
+	const liveAt = live && new Date(live.updated_at).toLocaleString()
+	const snapshot = log ? gameState(log.state) : (live?.game ?? null)
+	const settings = config?.summary ?? live?.config ?? null
 
 	async function readLog(source: Source, previous: Log | null) {
 		try {
@@ -128,16 +137,22 @@ export default function Game() {
 		<main className="page">
 			<h1>Game files</h1>
 			<div className="table-head">
-				<span className="badge">
-					<ShieldCheck size={14} aria-hidden="true" /> Local only · never uploaded
-				</span>
-				{(snapshot || config) && (
+				{live ? (
+					<span className="badge">
+						<Radio size={14} aria-hidden="true" /> Vaalglass Helper · updated {liveAt}
+					</span>
+				) : (
+					<span className="badge">
+						<ShieldCheck size={14} aria-hidden="true" /> Local only · never uploaded
+					</span>
+				)}
+				{(snapshot || settings) && (
 					<button
 						type="button"
 						className="outline-button"
 						onClick={async () => {
 							await navigator.clipboard.writeText(
-								JSON.stringify({ game: snapshot, config: config?.summary ?? null }, null, 2)
+								JSON.stringify({ game: snapshot, config: settings }, null, 2)
 							)
 							setCopied(true)
 						}}
@@ -165,7 +180,7 @@ export default function Game() {
 							</button>
 						)}
 					</div>
-					{!log && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
+					{!snapshot && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
 					<div className="actions">
 						<FileButton
 							label={log ? 'Switch Client.txt' : 'Choose Client.txt'}
@@ -207,10 +222,10 @@ export default function Game() {
 							<dd>{snapshot.last_event_at ?? '—'}</dd>
 						</dl>
 					)}
-					{log && snapshot && (
+					{snapshot && (
 						<p className="meta-strip">
-							{log.name} · {log.read.toLocaleTimeString()} · {snapshot.events_recognized} events ·{' '}
-							{snapshot.lines_read.toLocaleString()} lines
+							{log ? `${log.name} · ${log.read.toLocaleTimeString()}` : `Vaalglass Helper · ${liveAt}`} ·{' '}
+							{snapshot.events_recognized} events · {snapshot.lines_read.toLocaleString()} lines
 						</p>
 					)}
 				</section>
@@ -224,7 +239,7 @@ export default function Game() {
 							</button>
 						)}
 					</div>
-					{!config && (
+					{!settings && (
 						<code className="file-hint">Documents/My Games/Path of Exile 2/poe2_production_Config.ini</code>
 					)}
 					<div className="actions">
@@ -240,19 +255,19 @@ export default function Game() {
 							{configError}
 						</p>
 					)}
-					{config && (
+					{settings && (
 						<>
 							<p>
-								Gateway {config.summary.gateway ?? '—'} · Language {config.summary.language ?? '—'}
+								Gateway {settings.gateway ?? '—'} · Language {settings.language ?? '—'}
 							</p>
 							{(['display', 'input'] as const).map(group => (
 								<details key={group}>
 									<summary>
 										{group === 'display' ? 'Graphics' : 'Input'} (
-										{Object.keys(config.summary[group]).length})
+										{Object.keys(settings[group]).length})
 									</summary>
 									<dl className="kv-dl mt-2">
-										{Object.entries(config.summary[group]).map(([key, value]) => (
+										{Object.entries(settings[group]).map(([key, value]) => (
 											<div key={key} className="contents">
 												<dt className="muted">{key}</dt>
 												<dd>{value}</dd>
@@ -261,7 +276,9 @@ export default function Game() {
 									</dl>
 								</details>
 							))}
-							<p className="meta-strip">{config.summary.omitted} private settings omitted</p>
+							<p className="meta-strip">
+								{settings.omitted} private settings omitted{config ? '' : ' · Vaalglass Helper'}
+							</p>
 						</>
 					)}
 				</section>

@@ -6,7 +6,9 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
-import { EXTENSIONS, type Folder, type Saved, saveFile } from './files.ts'
+import { Rejected, uploadBuilds } from './builds.ts'
+import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
+import { syncGame } from './game.ts'
 
 declare const HELPER_VERSION: string | undefined
 const VERSION = typeof HELPER_VERSION === 'string' ? HELPER_VERSION : '0.0.0-dev'
@@ -88,18 +90,32 @@ const post = (path: string, body: object) =>
 		signal: AbortSignal.timeout(30_000)
 	})
 
-async function trpc<T>(procedure: string, input?: unknown) {
-	const query = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`
+async function call<T>(procedure: string, query: string, init: RequestInit = {}) {
 	const response = await fetch(new URL(`/api/trpc/${procedure}${query}`, server), {
-		headers: { 'User-Agent': USER_AGENT, Authorization: `Bearer ${state.token}` },
+		...init,
+		headers: {
+			'User-Agent': USER_AGENT,
+			Authorization: `Bearer ${state.token}`,
+			'Content-Type': 'application/json'
+		},
 		// A redirect could carry the token to another host.
 		redirect: 'error',
 		signal: AbortSignal.timeout(30_000)
 	})
 	if (response.status === 401) throw new Unauthorized()
+	if (response.status === 400) {
+		const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } }
+		throw new Rejected(body.error?.message ?? `${procedure} answered 400`)
+	}
 	if (!response.ok) throw new Error(`${procedure} answered ${response.status}`)
 	return ((await response.json()) as { result: { data: T } }).result.data
 }
+
+const trpc = <T>(procedure: string, input?: unknown) =>
+	call<T>(procedure, input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`)
+
+const mutate = <T>(procedure: string, input: unknown) =>
+	call<T>(procedure, '', { method: 'POST', body: JSON.stringify(input) })
 
 async function pair() {
 	for (;;) {
@@ -159,7 +175,6 @@ async function folderDir(folder: Folder) {
 	return dir
 }
 
-// shortcut: never deletes files the server stops listing, add removal of unchanged helper files when players ask.
 async function sync() {
 	const listing = await trpc<unknown>('helper.files')
 	if (!Array.isArray(listing)) throw new Error('helper.files returned no list')
@@ -171,6 +186,18 @@ async function sync() {
 			Object.hasOwn(EXTENSIONS, file.folder)
 	)
 	const live = new Set(files.map(file => file.key))
+	// Only a listing where every entry is well formed may delete files.
+	if (files.length === listing.length)
+		for (const [key, record] of Object.entries(state.files)) {
+			// The player's own files keep their records, so skip them without a save.
+			if (live.has(key) || record.own) continue
+			try {
+				if (await forget(state.files, key)) log(`Deleted ${record.path}`)
+				save()
+			} catch (error) {
+				log(`Could not delete ${record.path}: ${message(error)}`)
+			}
+		}
 	for (const file of files) {
 		if (state.files[file.key]?.version === file.version) continue
 		try {
@@ -186,6 +213,12 @@ async function sync() {
 			log(`Could not write ${file.name}: ${message(error)}`)
 		}
 	}
+	return files
+}
+
+async function upload(files: Listing[]) {
+	const dir = await folderDir('pob2')
+	if (dir) await uploadBuilds(dir, files, state.files, input => mutate('savedBuilds.save', input), save, log)
 }
 
 async function loop() {
@@ -197,7 +230,15 @@ async function loop() {
 				save()
 				log('Paired')
 			}
-			await sync()
+			const files = await sync()
+			await upload(files).catch(error => {
+				if (error instanceof Unauthorized) throw error
+				log(`Could not upload builds: ${message(error)}`)
+			})
+			await syncGame(documents, report => mutate('helper.reportGame', report)).catch(error => {
+				if (error instanceof Unauthorized) throw error
+				log(`Could not send the game state: ${message(error)}`)
+			})
 			failures = 0
 			await sleep(POLL)
 		} catch (error) {

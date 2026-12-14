@@ -53,7 +53,7 @@ Connect MCP clients to `/mcp` on the deployed origin. The deploy workflow applie
 
 ## Vaalglass Helper
 
-`helper/` is a small Windows background program for players. It pairs with an account through the Better Auth device flow and polls `helper.files` every 10 seconds. Then it writes saved filters and builds into `Documents\My Games\Path of Exile 2`, its `buildplanner` folder and `Documents\Path of Building (PoE2)\Builds`. It never overwrites a file that the player made or changed. Instead it writes `<name> (Vaalglass)<ext>`. State and the token are in `%APPDATA%\Vaalglass Helper`, and the log is in `%LOCALAPPDATA%\Vaalglass Helper`.
+`helper/` is a small Windows background program for players. It pairs with an account through the Better Auth device flow and polls `helper.files` every 10 seconds. Then it writes saved filters and builds into `Documents\My Games\Path of Exile 2`, its `buildplanner` folder and `Documents\Path of Building (PoE2)\Builds`. It never overwrites a file that the player made or changed. Instead it writes `<name> (Vaalglass)<ext>`. State and the token are in `%APPDATA%\Vaalglass Helper`, and the log is in `%LOCALAPPDATA%\Vaalglass Helper`. On Windows a tray icon shows the helper's status. Its menu opens Vaalglass or quits the helper. A hidden PowerShell child owns the icon (`helper/tray.ts`), so the exe needs no native module.
 
 The helper uses only `node:` APIs, and Bun compiles it into one exe. To run it from source against the local server, use `node helper/main.ts --server http://localhost:1337`. On macOS and Linux it writes under `~/Documents`. [The helper workflow](.github/workflows/helper.yml) builds and smoke-tests the exe and the Inno Setup installer for each pull request that changes `helper/`. To build the exe locally, run `node --experimental-transform-types helper/build.ts exe 0.0.0`.
 
@@ -63,7 +63,7 @@ Commits and PR titles follow [Conventional Commits](https://www.conventionalcomm
 
 Each release `v<version>` carries `helper.json` with the helper version, its identity and the installer URL. The identity is a hash of the helper bundle, its build, installer and signing scripts, the logo, the helper workflow and the Bun version. Get it with `node --experimental-transform-types helper/build.ts identity`. When the identity equals the identity in the latest `helper.json`, the release copies that manifest and builds no new helper. Otherwise the release calls the helper workflow, which signs the exe, Setup and the uninstaller and checks the signatures. The release then attaches `VaalglassHelperSetup.exe`. Signing needs the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE` secrets. The `vaalglass-signing` managed identity trusts only `main` of this repository.
 
-The studio links `/api/helper/download`, which sends players to the installer in the latest `helper.json`. Installed helpers read the same manifest at start and every six hours. They install a newer version only when its signer matches their own.
+The studio links `/api/helper/download`, which sends players to the installer in the latest `helper.json`. Installed helpers read the same manifest at start and every hour. They install a newer version only when its signer matches their own. Helper 1.0.0 reads no manifest. It installs the newest GitHub release whose tag starts with `helper-v`, so the `helper-v1.1.0` release carries the 1.1.0 installer for it.
 
 ## MCP tools
 

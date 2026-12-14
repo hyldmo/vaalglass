@@ -4,7 +4,10 @@ import { idb } from './storage'
 
 type Kind = 'filter' | 'native' | 'xml'
 type Slot = 'poe2' | 'pob2'
-type Entry = { handle: FileSystemFileHandle; modified: number }
+type Entry = { handle: FileSystemFileHandle; name: string; modified: number; online?: true }
+
+// The game keeps the filters it syncs from pathofexile.com here, under random names without an extension.
+const ONLINE_FILTERS = 'OnlineFilters'
 
 // TypeScript's DOM lib does not ship these File System Access members yet.
 type Folder = FileSystemDirectoryHandle & {
@@ -30,9 +33,7 @@ async function subfolder(folder: Folder, dir: string | undefined, create = false
 	return (dir ? await folder.getDirectoryHandle(dir, { create }) : folder) as Folder
 }
 
-// shortcut: lists only the top level of the folder, add recursion if people keep builds in subfolders.
-async function readFiles(folder: Folder, kind: Kind) {
-	const { dir, ext } = KINDS[kind]
+async function listFiles(folder: Folder, dir: string | undefined) {
 	let target: Folder
 	try {
 		target = await subfolder(folder, dir)
@@ -40,12 +41,27 @@ async function readFiles(folder: Folder, kind: Kind) {
 		if (isMissing(error)) return []
 		throw error
 	}
+	const files: FileSystemFileHandle[] = []
+	for await (const handle of target.values()) if (handle.kind === 'file') files.push(handle)
+	return files
+}
+
+// shortcut: lists only the top level of the folder, add recursion if people keep builds in subfolders.
+async function readFiles(folder: Folder, kind: Kind) {
+	const { dir, ext } = KINDS[kind]
 	const entries: Entry[] = []
-	for await (const handle of target.values()) {
-		if (handle.kind === 'file' && handle.name.toLowerCase().endsWith(ext)) {
-			entries.push({ handle, modified: (await handle.getFile()).lastModified })
+	for (const handle of await listFiles(folder, dir)) {
+		if (handle.name.toLowerCase().endsWith(ext)) {
+			entries.push({ handle, name: handle.name, modified: (await handle.getFile()).lastModified })
 		}
 	}
+	if (kind === 'filter')
+		for (const handle of await listFiles(folder, ONLINE_FILTERS)) {
+			const file = await handle.getFile()
+			const head = await file.slice(0, 1024).text()
+			const name = head.startsWith('#Online Item Filter') && /^#name:(.+)$/m.exec(head)?.[1].trim()
+			if (name) entries.push({ handle, name, modified: file.lastModified, online: true })
+		}
 	return entries.sort((a, b) => b.modified - a.modified)
 }
 
@@ -230,18 +246,24 @@ export function FolderFiles({
 				granted &&
 				(files.length ? (
 					<ul aria-label={noun} className="max-h-56 overflow-y-auto">
-						{files.map(({ handle, modified }) => (
+						{files.map(({ handle, name, modified, online }) => (
 							<li key={handle.name} className="flex items-center justify-between gap-3">
 								<button
 									type="button"
 									className="quiet-button min-w-0"
 									disabled={busy}
-									title={`Open ${handle.name}`}
-									onClick={() => run(async () => onOpen(await handle.getFile()))}
+									title={`Open ${name}`}
+									onClick={() =>
+										run(async () => {
+											const file = await handle.getFile()
+											onOpen(online ? new File([file], safeFilename(name, ext)) : file)
+										})
+									}
 								>
-									<span className="truncate">{handle.name}</span>
+									<span className="truncate">{name}</span>
 								</button>
 								<span className="muted shrink-0 text-sm">
+									{online && 'Online · '}
 									{new Date(modified).toLocaleString(undefined, {
 										dateStyle: 'medium',
 										timeStyle: 'short'

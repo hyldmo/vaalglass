@@ -9,6 +9,7 @@ import { parseArgs, promisify } from 'node:util'
 import { Rejected, uploadBuilds } from './builds.ts'
 import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
 import { syncGame } from './game.ts'
+import { startTray } from './tray.ts'
 
 declare const HELPER_VERSION: string | undefined
 const VERSION = typeof HELPER_VERSION === 'string' ? HELPER_VERSION : '0.0.0-dev'
@@ -16,7 +17,7 @@ const USER_AGENT = `VaalglassHelper/${VERSION}`
 const CLIENT_ID = 'vaalglass-helper'
 const POLL = 10_000
 const MAX_BACKOFF = 5 * 60_000
-const UPDATE_EVERY = 6 * 60 * 60_000
+const UPDATE_EVERY = 60 * 60_000
 const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : join(tmpdir(), 'vaalglass-helper.sock')
 const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
 const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
@@ -33,6 +34,8 @@ const server = serverUrl.origin
 let state: State
 let documents: string
 let pairingUrl: string | undefined
+let shown = 'Starting'
+let tray: ((status: string) => void) | undefined
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -46,6 +49,14 @@ function log(line: string) {
 	} catch {
 		// A full disk or a locked log must not stop the sync.
 	}
+}
+
+/** Shows what the helper does in the tray, and logs each change once. */
+function status(text: string) {
+	if (text === shown) return
+	shown = text
+	log(text)
+	tray?.(text)
 }
 
 function load(): State {
@@ -131,6 +142,7 @@ async function pair() {
 		if (typeof code.device_code !== 'string' || typeof code.verification_uri !== 'string' || !(code.expires_in > 0))
 			throw new Error('The device code reply is incomplete')
 		pairingUrl = code.verification_uri_complete ?? code.verification_uri
+		status('Waiting for sign-in')
 		// Open the browser once per pairing, not on every code renewal.
 		if (!state.prompted) {
 			state.prompted = true
@@ -240,6 +252,7 @@ async function loop() {
 				log(`Could not send the game state: ${message(error)}`)
 			})
 			failures = 0
+			status(`In sync: ${files.length} ${files.length === 1 ? 'file' : 'files'}`)
 			await sleep(POLL)
 		} catch (error) {
 			if (error instanceof Unauthorized) {
@@ -251,6 +264,7 @@ async function loop() {
 			}
 			failures++
 			log(`Sync failed: ${message(error)}`)
+			status('Sync failed, retrying')
 			await sleep(Math.min(POLL * 2 ** failures, MAX_BACKOFF))
 		}
 	}
@@ -322,7 +336,7 @@ async function update() {
 	const setup = join(tmpdir(), `VaalglassHelperSetup-${latest.version}.exe`)
 	await writeFile(setup, new Uint8Array(await download.arrayBuffer()))
 	if ((await signer(setup)) !== self) return log(`Skipped ${latest.version}: its signer does not match this helper`)
-	log(`Updating to ${latest.version}`)
+	status(`Updating to ${latest.version}`)
 	// Setup stops this helper, replaces it and starts the new one.
 	spawn(setup, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { detached: true, stdio: 'ignore' }).unref()
 	process.exit(0)
@@ -368,6 +382,16 @@ async function main() {
 		return
 	}
 	log(`Vaalglass Helper ${VERSION} started for ${server}`)
+	if (process.platform === 'win32')
+		tray = startTray(
+			VERSION,
+			action => {
+				if (action === 'open') return show()
+				log('Quit from the tray')
+				process.exit(0)
+			},
+			log
+		)
 	// Check before the steps that can fail, so a broken release still installs its fix.
 	const checkUpdate = () => {
 		updating = update().catch(error => log(`Update check failed: ${message(error)}`))

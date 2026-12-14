@@ -25,7 +25,6 @@ const responses: Record<string, unknown> = {
 		{ id: league, name: league },
 		{ id: 'Standard', name: 'Standard' }
 	],
-	Currency: overview([]),
 	UniqueWeapons: overview([]),
 	UniqueAccessories: {
 		core: { primary: 'divine', rates: {} },

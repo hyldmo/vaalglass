@@ -1,6 +1,6 @@
 # PoB2 in WebAssembly
 
-This directory runs the reference engine's [`calc.lua`](../engine/bridge/calc.lua) on PoB2 v0.25.0 in WebAssembly. It uses the same clean and patched Lua trees as the [Linux reference engine](../engine/README.md). The engine runs in a browser Web Worker and in Node. A separate build runs in local workerd for [feasibility checks](../docs/vaalglass-expansion-plan.md#worker-feasibility). Remote calculation remains disabled. The result has the shape of the reference [`POST /calculate`](../engine/README.md#http-api) response, plus `memoryBytes`.
+This directory runs the reference engine's [`calc.lua`](../engine/bridge/calc.lua) on the PoB2 release pinned in [`upstream.json`](../engine/upstream.json) in WebAssembly. It uses the same clean and patched Lua trees as the [Linux reference engine](../engine/README.md). The engine runs in a browser Web Worker and in Node. A separate build runs in local workerd for [feasibility checks](../docs/vaalglass-expansion-plan.md#worker-feasibility). Remote calculation remains disabled. The result has the shape of the reference [`POST /calculate`](../engine/README.md#http-api) response, plus `memoryBytes`.
 
 ```ts
 import { run } from './wasm/runtime.ts'
@@ -33,7 +33,7 @@ These shortcuts need further comparison on builds with radius jewels, alternate 
 ## How it works
 
 - **Interpreter.** Lua 5.2.4 with [`lua.patch`](lua.patch), compiled to wasm32-wasi. Lua 5.2 has `goto` and plain double numbers like LuaJIT. NaN tagging keeps each value at 8 bytes.
-- **LuaJIT compatibility.** The patch implements the LuaJIT syntax extensions that PoB2 v0.25.0 uses: `+=`, `-=`, `..=`, `continue`, `a?.b`, `a?.[k]` and `|x| -> expr`. It also copies the LuaJIT library behaviour that PoB2 depends on: `string.format("%d")` on fractional and large numbers, `gsub` escapes, `table.insert` at any position and `table.remove` past the end. [`runtime.c`](runtime.c) adds the `bit` library, a no-op `jit` table and `lua-utf8`.
+- **LuaJIT compatibility.** The patch implements the LuaJIT syntax extensions that the pinned PoB2 uses: `+=`, `-=`, `..=`, `continue`, `a?.b`, `a?.[k]` and `|x| -> expr`. It also copies the LuaJIT library behaviour that PoB2 depends on: `string.format("%d")` on fractional and large numbers, `gsub` escapes, `table.insert` at any position and `table.remove` past the end. [`runtime.c`](runtime.c) adds the `bit` library, a no-op `jit` table and `lua-utf8`.
 - **Files.** Every `fopen` reads from the bundle through the `vaalglass.file` import. Writes fail with a read-only error. There are no WASI preopens, so the interpreter cannot reach the user's files.
 - **Errors.** Lua errors unwind through the `vaalglass.try` and `vaalglass.throw` imports because zig 0.16.0 crashes when Wasm setjmp support is on.
 - **Isolation.** The WASI shim gives the job on stdin, collects stdout up to 16 MiB, drops stderr and has no environment. The module has no network, shell, temporary files, native libraries or C modules. A probe bundle confirmed that each of these fails.

@@ -3,7 +3,7 @@
 		{
 			"id": "vg-0001",
 			"title": "Parse thorns damage equal to a range of maximum Life",
-			"status": "active",
+			"status": "retired",
 			"type": "lua",
 			"file": "lua/0001-thorns-percent-of-life.patch",
 			"regenerateModCache": true,
@@ -15,8 +15,9 @@
 			],
 			"game": ["1.0"],
 			"upstream": {
-				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0"],
-				"fixedIn": "1c90fe157c7d2c19a7043cd622548b8bd47c69cd"
+				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0", "3d6df1a6600976d50131baa5698e606f31e51db5"],
+				"fixedIn": "1c90fe157c7d2c19a7043cd622548b8bd47c69cd",
+				"retiredIn": "3d6df1a6600976d50131baa5698e606f31e51db5"
 			},
 			"fixture": {
 				"build": "thorns-belt.xml",
@@ -28,7 +29,7 @@
 		{
 			"id": "vg-0002",
 			"title": "Derive Twister hit rate from its hit interval",
-			"status": "active",
+			"status": "retired",
 			"type": "data",
 			"overrides": [{ "kind": "skill", "id": "TwisterPlayer" }],
 			"purpose": "PoB2 v0.25.0 ships the twister_hit_interval_ms stat without a stat map, so Twister's hit rate follows attack speed. This backports the upstream stat map entry as a structured override.",
@@ -39,8 +40,9 @@
 			],
 			"game": ["1.0"],
 			"upstream": {
-				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0"],
-				"fixedIn": "9df80edb0a3316fef3889fa1e73923f2bdda69cd"
+				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0", "3d6df1a6600976d50131baa5698e606f31e51db5"],
+				"fixedIn": "9df80edb0a3316fef3889fa1e73923f2bdda69cd",
+				"retiredIn": "3d6df1a6600976d50131baa5698e606f31e51db5"
 			},
 			"fixture": {
 				"build": "twister-spear.xml",

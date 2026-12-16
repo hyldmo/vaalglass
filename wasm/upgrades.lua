@@ -60,10 +60,10 @@ return function(build, search, list)
 		local score = output[goal]
 		if not score or not (score > (base[goal] or 0) and score < math.huge) then return false end
 		if (base.CombinedDPS or 0) > 0 and (output.CombinedDPS or 0) <= 0 then return false end
-		if (output.SpiritUnreserved or 0) < 0 then return false end
 		if search.keepLife and output.Life < base.Life then return false end
 		if search.noLifeCost and (output.LifeCost or 0) > 0 then return false end
 		-- A shortfall the current build already has is not the swap's fault.
+		if (output.SpiritUnreserved or 0) < math.min(0, base.SpiritUnreserved or 0) then return false end
 		for _, attr in ipairs({"Str", "Dex", "Int"}) do
 			local short = (output["Req"..attr] or 0) - output[attr]
 			if short > 0 and short > (base["Req"..attr] or 0) - base[attr] then return false end

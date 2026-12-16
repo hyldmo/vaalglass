@@ -23,7 +23,7 @@ export function lookup(entries: Entry[], kinds: Entry['kind'][], ref: string) {
 
 const evidence = (...entries: Entry[]) => entries.map(entry => `${entry.id} (${entry.source})`)
 
-// SkillType expressions from PoB2 v0.25.0, Modules/CalcTools.lua and Data/Global.lua.
+// SkillType expressions from PoB2 v0.26.0, Modules/CalcTools.lua and Data/Global.lua.
 function matches(expression: unknown, types: unknown, minion?: unknown) {
 	if (!(Array.isArray(expression) && expression.length)) return false
 	if (!Array.isArray(types)) return null

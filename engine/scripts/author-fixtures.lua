@@ -77,6 +77,24 @@ addItem(cuirass)
 addItem(ring)
 save("control.xml")
 
+-- Skill selection. Group 1 comes from a ring the build no longer has, so PoB drops it and renumbers the rest.
+-- Group 2 is the main skill. Group 3 holds a gem this engine does not know, so it has no skill to calculate.
+start(80)
+build.skillsTab:PasteSocketGroup("Frostbolt 20/0  1")
+build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nControlled Destruction 20/0  1")
+build.skillsTab:PasteSocketGroup("Spark 20/0  1")
+addItem("Rarity: NORMAL\nBone Wand\nQuality: 0")
+build.mainSocketGroup = 2
+save("skill-groups.xml", function(xml)
+	local count
+	xml, count = xml:gsub("<Skill ", '<Skill source="Item:99:Fixture Missing Ring" slot="Ring 1" ', 1)
+	assert(count == 1, "no skill group to mark as granted")
+	local unknown = 'gemId="Metadata/Items/Gems/SkillGemVaalglassUnknown" level="20" nameSpec="Unknown Strike" quality="0" skillId="VaalglassUnknownPlayer" variantId="VaalglassUnknown"'
+	xml, count = xml:gsub('gemId="[^"]*SkillGemSpark" level="20" nameSpec="Spark" quality="0" skillId="SparkPlayer" variantId="Spark"', unknown)
+	assert(count == 1, "Spark gem not found")
+	return xml
+end)
+
 -- First end-to-end proof: three weapon sets, an alternate skill set, a custom section and outdated saved stats.
 start(85)
 -- Manifold Master (Duelist, Master at Arms) grants the additional weapon set.

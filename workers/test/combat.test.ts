@@ -75,7 +75,7 @@ test('get_formula lists formulas and evaluates them with PoB2 source lines', asy
 	const armour = await call('get_formula', { formula: 'armour', inputs: { armour: 1000, damage: 100 } })
 	expect(armour.data.outputs).toEqual({ reduction_percent: 50, damage_taken: 50 })
 	expect(armour.data.sources[0].url).toMatch(
-		/9a094f80853e72e5ca4a71530363dd5ea478dcb0\/src\/Modules\/CalcDefence\.lua#L56-L65$/
+		/3d6df1a6600976d50131baa5698e606f31e51db5\/src\/Modules\/CalcDefence\.lua#L56-L65$/
 	)
 
 	// 1618 raw damage meets 38% armour reduction and leaves exactly the 1000 pool.

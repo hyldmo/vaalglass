@@ -158,7 +158,8 @@ export const buildEdit = z.discriminatedUnion('op', [
 	z.object({
 		op: z.literal('config'),
 		set: setId,
-		name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+		// PoB quest options carry spaces and apostrophes, such as "questAct 3Jiquani's MachinariumBlackjaw".
+		name: z.string().regex(/^[A-Za-z][\w ',-]{0,99}$/),
 		value: z.union([z.boolean(), z.number().finite(), text(500)]).nullable()
 	})
 ])

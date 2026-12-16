@@ -1,0 +1,100 @@
+.stats-panel {
+	display: grid;
+	align-content: start;
+	gap: 20px;
+}
+.stats-group h3 {
+	margin-bottom: 6px;
+	font: 600 12px / 16px var(--sans);
+	letter-spacing: 1.4px;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+.stat-row {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	padding: 3px 0;
+	font-size: 15px;
+	line-height: 22px;
+}
+.stat-row > dt {
+	white-space: nowrap;
+}
+.stat-row > dd {
+	margin-left: auto;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	text-align: right;
+}
+.stat-tip {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: 30;
+	display: none;
+	min-width: 220px;
+	padding: 10px 12px;
+	background: #060504f5;
+	border: 1px solid var(--outline);
+	box-shadow: 0 14px 34px #000d;
+	cursor: auto;
+}
+.stat-row:is(:hover, :focus-visible) .stat-tip {
+	display: block;
+}
+.stat-tip dl {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 2px 18px;
+	font-size: 13px;
+	line-height: 19px;
+}
+.stat-tip dt {
+	color: var(--muted);
+	text-align: left;
+}
+.stat-tip dd {
+	text-align: right;
+}
+.stat-row.has-tip {
+	cursor: help;
+}
+.stat-row.has-tip > dt {
+	text-decoration: underline dotted var(--gold-dim);
+	text-underline-offset: 5px;
+}
+.stat-sep {
+	color: var(--muted);
+}
+.stat-low {
+	text-decoration: underline 2px var(--ruby-hi);
+	text-underline-offset: 4px;
+}
+.tone-str {
+	color: #f0646a;
+}
+.tone-dex {
+	color: #5fca5f;
+}
+.tone-int {
+	color: #579ff0;
+}
+.tone-phys {
+	color: #b8b2aa;
+}
+.tone-fire {
+	color: #e14334;
+}
+.tone-cold {
+	color: #5b8fd8;
+}
+.tone-lightning {
+	color: #f2d03a;
+}
+.tone-chaos {
+	color: #e0509a;
+}

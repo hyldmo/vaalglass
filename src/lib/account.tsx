@@ -4,7 +4,7 @@ import { type FormEvent, useState } from 'react'
 import { authClient } from './auth'
 import { trpc } from './trpc'
 
-export function useAccount() {
+export function useAccount({ oauthQuery, callbackURL }: { oauthQuery?: string; callbackURL?: string } = {}) {
 	const utils = trpc.useUtils()
 	const [error, setError] = useState('')
 	const [authPending, setAuthPending] = useState(false)
@@ -18,7 +18,8 @@ export function useAccount() {
 		const form = new FormData(event.currentTarget)
 		const credentials = {
 			username: String(form.get('username') ?? '').trim(),
-			password: String(form.get('password') ?? '')
+			password: String(form.get('password') ?? ''),
+			...(oauthQuery ? { oauth_query: oauthQuery } : {})
 		}
 		setError('')
 		setAuthPending(true)
@@ -45,7 +46,7 @@ export function useAccount() {
 		setAuthPending(true)
 		try {
 			const { error } = await authClient.steam.login({
-				callbackURL: window.location.pathname,
+				callbackURL: callbackURL ?? window.location.pathname,
 				errorCallbackURL: window.location.pathname
 			})
 			if (error) throw new Error(error.message ?? 'Steam sign-in failed.')

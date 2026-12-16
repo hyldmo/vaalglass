@@ -530,6 +530,19 @@ for (const entry of entries) {
 	byId.set(entry.id, entry)
 }
 
+// Inventory art by entry ID: the image path without its extension and the size in inventory cells.
+const artKinds: Kind[] = ['base', 'unique', 'spell', 'support']
+const size = (cells: unknown) => Number.isInteger(cells) && Number(cells) >= 1 && Number(cells) <= 4
+for (const [id, { path, width, height }] of Object.entries(
+	await read<Record<string, { path: string; width: number; height: number }>>('art.json')
+)) {
+	const entry = byId.get(id)
+	if (!(entry && artKinds.includes(entry.kind))) errors.push(`Art references missing base, unique or gem ${id}.`)
+	else if (!(/^Art\/[\w /'-]+$/.test(path) && size(width) && size(height)))
+		errors.push(`Art for ${id} has an invalid path or size.`)
+	else entry.fields.art = { path, width, height }
+}
+
 let overrides: Override[] = []
 const sources: (Omit<Source, 'files'> & { checksums: Record<string, string> })[] = manifest.sources.map(
 	({ files, ...source }) => ({
@@ -689,7 +702,19 @@ await mkdir(dirname(output), { recursive: true })
 await writeFile(output, `${JSON.stringify(release, null, manifest.engine ? undefined : '\t')}\n`)
 console.info(
 	JSON.stringify(
-		{ output, ...release.snapshot, gaps: gaps.length, sources: sources.map(source => source.id), engineOnly },
+		{
+			output,
+			...release.snapshot,
+			gaps: gaps.length,
+			sources: sources.map(source => source.id),
+			engineOnly,
+			art: Object.fromEntries(
+				artKinds.map(kind => [
+					kind,
+					`${entries.filter(entry => entry.kind === kind && entry.fields.art).length}/${counts[kind]}`
+				])
+			)
+		},
 		null,
 		2
 	)

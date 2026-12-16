@@ -12,7 +12,7 @@ yarn db:migrate
 yarn dev
 ```
 
-Open `http://localhost:1337`. The Vite server forwards `/api`, `/mcp`, and `/filter` to Wrangler on port 8788. You can connect your MCP client directly to `http://localhost:8788/mcp`.
+Open `http://localhost:1337`. The Vite server forwards `/api`, `/mcp`, `/filter`, and OAuth discovery to Wrangler on port 8788. Connect your MCP client using the same origin you set in `BETTER_AUTH_URL`.
 
 For local sign-in, add these settings to the Git-ignored `workers/.dev.vars` file. Generate a local `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. To enable Steam alongside username sign-in, set `STEAM_API_KEY` to a Steam Web API key. [Better Auth setup](https://better-auth.com/docs/installation) · [Steam Web API key](https://steamcommunity.com/dev/apikey)
 
@@ -22,7 +22,7 @@ BETTER_AUTH_SECRET=
 STEAM_API_KEY=
 ```
 
-`BETTER_AUTH_URL` is the browser origin that receives the Steam callback at `/api/auth/steam/callback`. Use the same hostname and port when opening the studio. If you omit the URL for local development, the Worker uses the incoming loopback origin. Build, validate, download, and MCP are available without auth settings.
+`BETTER_AUTH_URL` is the browser origin used for account sign-in and OAuth. Use the same hostname and port when opening the studio and connecting an MCP client. If you omit the URL for local development, the Worker uses the incoming loopback origin. Filter building, validation, and downloads are available without auth settings.
 
 ```sh
 yarn check
@@ -49,7 +49,7 @@ yarn workspace @vaalglass/workers wrangler secret put BETTER_AUTH_SECRET
 yarn workspace @vaalglass/workers wrangler secret put STEAM_API_KEY
 ```
 
-Connect MCP clients to `/mcp` on the deployed origin. The deploy workflow applies new migrations before it deploys. For a manual deploy, run `yarn db:migrate:remote` first.
+Connect MCP clients to `/mcp` on the deployed origin using OAuth 2.1 with Dynamic Client Registration and S256 PKCE. The client requests `mcp:read` for access and `offline_access` for refresh tokens. The deploy workflow applies new migrations before it deploys. For a manual deploy, run `yarn db:migrate:remote` first.
 
 ## Vaalglass Helper
 
@@ -69,6 +69,8 @@ The studio links `/api/helper/download`, which sends players to the installer in
 
 | Tool | Result |
 | --- | --- |
+| `list_saved_builds`, `get_saved_build` | Builds in the signed-in account and individual PoB XML exports |
+| `list_saved_filters`, `get_saved_filter` | Loot filters in the signed-in account and individual filter texts |
 | `list_neversink_filters` | Strictness levels, style folders, and latest release metadata |
 | `fetch_neversink_filter` | Raw GitHub URL, SHA-256, counts, and full `structuredContent.filter_text` |
 | `inspect_filter_taxonomy` | Block groups by NeverSink type, tier, and visibility, with sample conditions and styles |

@@ -18,7 +18,6 @@ import {
 	CircleAlert,
 	CircleCheck,
 	CodeXml,
-	Copy,
 	Download,
 	FolderOpen,
 	Save,
@@ -189,17 +188,6 @@ export default function Studio() {
 		}
 	}
 
-	async function copyEndpoint() {
-		setError('')
-		const endpoint = new URL('/mcp', window.location.href).href
-		try {
-			await navigator.clipboard.writeText(endpoint)
-			setNotice(`Copied ${endpoint}`)
-		} catch {
-			setNotice(endpoint)
-		}
-	}
-
 	const activeError =
 		error ||
 		preview.error?.message ||
@@ -211,12 +199,7 @@ export default function Studio() {
 	return (
 		<>
 			<Navigation>
-				<div className="header-actions">
-					<button className="quiet-button" type="button" onClick={copyEndpoint}>
-						<Copy size={15} aria-hidden="true" /> MCP URL
-					</button>
-					{button}
-				</div>
+				<div className="header-actions">{button}</div>
 			</Navigation>
 
 			<main className="studio">

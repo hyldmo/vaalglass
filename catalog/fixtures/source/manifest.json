@@ -19,7 +19,8 @@
 				"base_items.json",
 				"uniques.json",
 				"effects.json",
-				"stat_translations.json"
+				"stat_translations.json",
+				"art.json"
 			]
 		}
 	],

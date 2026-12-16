@@ -193,6 +193,29 @@ for (const file of files) {
 	}
 }
 await checkExporter()
+
+// Inventory art by entry ID. RePoE keys items by game ID, and uniques by name.
+const repoe = 'https://repoe-fork.github.io/poe2/'
+if ((await download(`${repoe}version.txt`)).trim() !== pin.game)
+	throw new Error('RePoE art and game export do not match.')
+const itemArt = JSON.parse(await download(`${repoe}base_items.json`))
+const uniqueArt = new Map(
+	Object.values<any>(JSON.parse(await download(`${repoe}uniques.json`)))
+		.filter(unique => !unique.is_alternate_art)
+		.map(unique => [unique.name, unique])
+)
+const art: Record<string, { path: string; width: number; height: number }> = {}
+for (const [id, record, label] of [
+	...Object.keys(bases).map(id => [id, itemArt[id.slice('base/'.length)], id]),
+	...Object.entries<any>(gems).map(([id, gem]) => [id, itemArt[gem.gameId] ?? itemArt[id], gem.name]),
+	...Object.entries<any>(uniques).map(([id, unique]) => [id, uniqueArt.get(unique.name), unique.name])
+]) {
+	const file = record?.visual_identity?.dds_file
+	if (file)
+		art[id] = { path: file.replace(/\.dds$/, ''), width: record.inventory_width, height: record.inventory_height }
+	else missing.push(`No art for ${label}`)
+}
+
 const retrievedAt = new Date().toISOString()
 // Rights reviewed 2026-12-14: GGG publishes the tree export for tool developers. The other sources extract
 // GGG-owned game data with no licence of their own, the common basis for fan tools. Hosting and display
@@ -219,6 +242,7 @@ const sources = [
 		'uniques.json'
 	]),
 	source('pob-radius', 'PoB2 jewel geometry', radiusSource, pin.engine, []),
+	source('repoe', 'RePoE PoE2 export', repoe, pin.game, ['art.json']),
 	source('ggg', 'PoE 2 skill tree', official, pin.tree, ['tree.json'])
 ]
 const revision = `${pin.game}-${pin.engine.slice(0, 10)}-${createHash('sha256').update(JSON.stringify(checksums)).digest('hex').slice(0, 10)}`
@@ -230,6 +254,7 @@ for (const [file, record] of Object.entries({
 	mods,
 	uniques,
 	effects,
+	art,
 	stat_translations: translations,
 	manifest: {
 		engine: pin.engine,

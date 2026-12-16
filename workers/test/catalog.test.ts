@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { TRPCError } from '@trpc/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { Bindings } from '../src/auth'
 import { register, router } from '../src/catalog'
 import fixture from '../src/catalog/fixture.json'
@@ -175,6 +175,30 @@ test('tRPC pins catalog releases from R2 and reports missing revisions', async (
 	await expect(caller.explain({ topic: 'nothing like this' })).rejects.toSatisfy(
 		error => error instanceof TRPCError && error.code === 'NOT_FOUND'
 	)
+})
+
+test('tRPC serves inventory art by name for bases, uniques and gems', async () => {
+	const unique = (name: string, path: string) => ({
+		name,
+		inventory_width: 2,
+		inventory_height: 3,
+		visual_identity: { dds_file: `${path}.dds` }
+	})
+	vi.stubGlobal('fetch', async () =>
+		Response.json({
+			1: unique('The Leviathan', 'Art/2DItems/Armours/BodyArmours/Uniques/TheLeviathan'),
+			2: unique('Hollow Vigil', 'Art/2DItems/Armours/BodyArmours/Uniques/Other'),
+			3: unique('Bad Path', 'https://example.com/x')
+		})
+	)
+	const caller = t.createCallerFactory(router)({ env: {} } as never)
+	const art = await caller.art().finally(() => vi.unstubAllGlobals())
+	assert.deepEqual(art.unique['The Leviathan'], ['Art/2DItems/Armours/BodyArmours/Uniques/TheLeviathan', 2, 3])
+	assert.equal(art.unique['Bad Path'], undefined)
+	assert.equal(art.catalog.revision, bundled)
+	assert.deepEqual(art.base['Ashwood Wand'], ['Art/2DItems/Weapons/OneHandWeapons/Wands/FixtureWand1', 1, 3])
+	assert.deepEqual(art.unique['Hollow Vigil'], ['Art/2DItems/Armours/BodyArmours/Uniques/Hollow Vigil', 2, 3])
+	assert.deepEqual(art.gem['Volatile Fuel'], ['Art/2DItems/Gems/Fixture/Support/VolatileFuel', 1, 1])
 })
 
 test('the importer rebuilds the bundled release, applies corrections and rejects broken sources', async () => {

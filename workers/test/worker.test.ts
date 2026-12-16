@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Test helpers assert the HTTP responses they receive.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ let helperManifest: unknown
 let scratch: string
 let worker: Miniflare
 let url: URL
+let mcpAccount: { token: string; cookie: string }
 const client = new Client({ name: 'worker-contract', version: '1.0.0' })
 
 beforeAll(async () => {
@@ -47,7 +48,8 @@ beforeAll(async () => {
 		})
 	)
 	url = await worker.ready
-	await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', url)))
+	mcpAccount = await connectMcp({ username: 'McpOwner' }, '198.51.100.4')
+	await client.connect(mcpTransport(mcpAccount.token))
 }, 30_000)
 
 afterAll(async () => {
@@ -62,7 +64,7 @@ afterAll(async () => {
 	}
 })
 
-test('exposes the filter tools, resources and prompts over Streamable HTTP', async () => {
+test('exposes the tools, resources and prompts only after MCP sign-in', async () => {
 	const [{ tools }, { resources }, { prompts }] = await Promise.all([
 		client.listTools(),
 		client.listResources(),
@@ -76,6 +78,10 @@ test('exposes the filter tools, resources and prompts over Streamable HTTP', asy
 			'get_exchange_hour',
 			'get_market_prices',
 			'get_price_history',
+			'get_saved_build',
+			'get_saved_filter',
+			'list_saved_builds',
+			'list_saved_filters',
 			'estimate_build_value',
 			'compare_upgrade_value',
 			'analyze_passive_tree',
@@ -153,6 +159,11 @@ test('exposes the filter tools, resources and prompts over Streamable HTTP', asy
 	assert.match(JSON.stringify(messages), /console_safe=true/)
 	const schema = await client.readResource({ uri: 'poe2://schema/theme' })
 	assert.match(JSON.stringify(schema.contents), /PoE2FilterThemeBundle/)
+	for (const headers of [{}, { Cookie: mcpAccount.cookie }, { Authorization: 'Bearer invalid' }]) {
+		const response = await fetch(new URL('/mcp', url), { headers })
+		assert.equal(response.status, 401)
+		assert.match(response.headers.get('WWW-Authenticate') ?? '', /oauth-protected-resource\/mcp/)
+	}
 	assert.equal(
 		(
 			await fetch(new URL('/mcp', url), {
@@ -186,10 +197,44 @@ test('offers game resources and build prompts while keeping private and privileg
 	assert.doesNotMatch(JSON.stringify(draft), /sensitive-build-marker/)
 	const response = await fetch(new URL('/mcp', url), {
 		method: 'POST',
-		headers: { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+		headers: {
+			Accept: 'application/json, text/event-stream',
+			'Content-Type': 'application/json',
+			Authorization: `Bearer ${mcpAccount.token}`
+		},
 		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
 	})
 	assert.equal(response.headers.get('Cache-Control'), 'no-store')
+})
+
+test('MCP reads saved builds and filters only from the consenting account', async () => {
+	const otherAccount = await connectMcp({ steamId: '76561198000000002' }, '198.51.100.5')
+	const other = new Client({ name: 'other-account', version: '1.0.0' })
+	await other.connect(mcpTransport(otherAccount.token))
+	try {
+		const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+		const text = 'Show\n  BaseType == "Divine Orb"\n'
+		for (const library of [
+			{ procedure: 'savedBuilds.save', kind: 'build', content: { xml } },
+			{ procedure: 'saved.save', kind: 'filter', content: { text } }
+		]) {
+			const name = `Private ${library.kind}`
+			const saved = await api(library.procedure, 'POST', { name, ...library.content }, mcpAccount.cookie)
+			assert.equal(saved.response.status, 200, JSON.stringify(saved.json))
+			const { id } = saved.json.result.data
+			const list = `list_saved_${library.kind}s`
+			const get = `get_saved_${library.kind}`
+			assert.deepEqual((await client.callTool({ name: list })).structuredContent, { items: [{ id, name }] })
+			assert.deepEqual((await client.callTool({ name: get, arguments: { id } })).structuredContent, {
+				name,
+				...library.content
+			})
+			assert.deepEqual((await other.callTool({ name: list })).structuredContent, { items: [] })
+			assert.equal((await other.callTool({ name: get, arguments: { id } })).isError, true)
+		}
+	} finally {
+		await other.close()
+	}
 })
 
 test('themes and downloads a complete console filter, then validates and compares it', async () => {
@@ -278,6 +323,112 @@ async function api(procedure: string, method: 'GET' | 'POST', input?: unknown, c
 	assert.equal(response.headers.get('Cache-Control'), 'no-store')
 	const json = await response.json()
 	return { response, json }
+}
+
+function mcpTransport(token: string) {
+	return new StreamableHTTPClientTransport(new URL('/mcp', url), {
+		requestInit: { headers: { Authorization: `Bearer ${token}` } }
+	})
+}
+
+async function connectMcp(account: { username: string } | { steamId: string }, address: string) {
+	const resource = new URL('/mcp', url).href
+	const metadata = await fetch(new URL('/.well-known/oauth-protected-resource/mcp', url)).then(response =>
+		response.json()
+	)
+	assert.equal(metadata.resource, resource)
+	const issuer = new URL(metadata.authorization_servers[0])
+	const discovery = await fetch(new URL(`/.well-known/oauth-authorization-server${issuer.pathname}`, issuer)).then(
+		response => response.json()
+	)
+	assert.equal(discovery.issuer, issuer.href)
+	assert.ok(discovery.code_challenge_methods_supported.includes('S256'))
+	const redirect_uri = 'https://chatgpt.com/connector_platform_oauth_redirect'
+	const jsonPost = (endpoint: string, body: object, cookie?: string) => {
+		const headers = new Headers({
+			'Content-Type': 'application/json',
+			Origin: url.origin,
+			'CF-Connecting-IP': address
+		})
+		if (cookie) headers.set('Cookie', cookie)
+		return fetch(new URL(endpoint, url), { method: 'POST', headers, body: JSON.stringify(body) })
+	}
+	const registration = await jsonPost(discovery.registration_endpoint, {
+		client_name: 'Contract test',
+		redirect_uris: [redirect_uri],
+		token_endpoint_auth_method: 'none',
+		grant_types: ['authorization_code', 'refresh_token']
+	})
+	assert.equal(registration.status, 201, await registration.clone().text())
+	const { client_id } = await registration.json()
+	const code_verifier = randomBytes(32).toString('base64url')
+	const authorize = new URL(discovery.authorization_endpoint)
+	authorize.search = new URLSearchParams({
+		client_id,
+		redirect_uri,
+		resource,
+		response_type: 'code',
+		scope: 'mcp:read offline_access',
+		state: randomUUID(),
+		code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
+		code_challenge_method: 'S256'
+	}).toString()
+	if ('steamId' in account) authorize.searchParams.set('prompt', 'login')
+	const start = await fetch(authorize, { headers: { Accept: 'application/json' } })
+	assert.equal(start.status, 200, await start.clone().text())
+	const login = new URL((await start.json()).url, url)
+	assert.equal(login.pathname, '/connect/sign-in')
+	let cookie: string
+	let next: Response
+	if ('steamId' in account) {
+		cookie = await signInThroughSteam(account.steamId, `${login.pathname}${login.search}`, address)
+		const signedFlow = await fetch(new URL(`/api/mcp/connection${login.search}`, url), {
+			headers: { Cookie: cookie }
+		})
+		assert.equal(signedFlow.status, 200, await signedFlow.clone().text())
+		const { resume } = await signedFlow.json()
+		next = await fetch(new URL(resume, url), { headers: { Cookie: cookie, Accept: 'application/json' } })
+	} else {
+		const credentials = { username: account.username, password: randomBytes(24).toString('hex') }
+		const signUp = await jsonPost('/api/auth/sign-up/username', credentials)
+		assert.equal(signUp.status, 200, await signUp.clone().text())
+		next = await jsonPost('/api/auth/sign-in/username', { ...credentials, oauth_query: login.search.slice(1) })
+		cookie = cookies(next)
+	}
+	assert.equal(next.status, 200, await next.clone().text())
+	const consent = new URL((await next.json()).url, url)
+	assert.equal(consent.pathname, '/connect/consent')
+	const details = await fetch(new URL(`/api/mcp/connection${consent.search}`, url), { headers: { Cookie: cookie } })
+	assert.equal(details.status, 200, await details.clone().text())
+	assert.equal((await details.json()).destination, 'chatgpt.com')
+	const approved = await jsonPost(
+		'/api/auth/oauth2/consent',
+		{ accept: true, oauth_query: consent.search.slice(1) },
+		cookie
+	)
+	assert.equal(approved.status, 200, await approved.clone().text())
+	const callback = new URL((await approved.json()).url)
+	assert.equal(`${callback.origin}${callback.pathname}`, redirect_uri)
+	assert.equal(callback.searchParams.get('iss'), issuer.href)
+	assert.equal(callback.searchParams.get('state'), authorize.searchParams.get('state'))
+	const code = callback.searchParams.get('code')
+	assert.ok(code)
+	const response = await fetch(discovery.token_endpoint, {
+		method: 'POST',
+		body: new URLSearchParams({
+			grant_type: 'authorization_code',
+			client_id,
+			redirect_uri,
+			code,
+			code_verifier,
+			resource
+		})
+	})
+	assert.equal(response.status, 200, await response.clone().text())
+	const { access_token: token, refresh_token } = await response.json()
+	assert.ok(token)
+	assert.ok(refresh_token)
+	return { token, cookie }
 }
 
 test('serves the web app and keeps saved filters private to the signed-in Steam account', async () => {
@@ -653,11 +804,13 @@ async function mockOutbound(request: Request) {
 	throw new Error(`Unexpected outbound request to ${endpoint.origin}${endpoint.pathname}`)
 }
 
-async function signInThroughSteam(steamId: string) {
+async function signInThroughSteam(steamId: string, callbackURL = '/', address?: string) {
+	const headers = new Headers({ Origin: url.origin, 'Content-Type': 'application/json' })
+	if (address) headers.set('CF-Connecting-IP', address)
 	const begin = await fetch(new URL('/api/auth/steam/login', url), {
 		method: 'POST',
-		headers: { Origin: url.origin, 'Content-Type': 'application/json' },
-		body: JSON.stringify({ callbackURL: '/', errorCallbackURL: '/' })
+		headers,
+		body: JSON.stringify({ callbackURL, errorCallbackURL: '/' })
 	})
 	const body = await begin.json()
 	assert.equal(begin.status, 200, JSON.stringify(body))
@@ -684,14 +837,10 @@ async function signInThroughSteam(steamId: string) {
 
 	const response = await fetch(callback, {
 		redirect: 'manual',
-		headers: { Cookie: cookies(begin) }
+		headers: { Cookie: cookies(begin), ...(address ? { 'CF-Connecting-IP': address } : {}) }
 	})
 	assert.equal(response.status, 302)
-	assert.equal(
-		new URL(response.headers.get('Location') ?? '', url).searchParams.get('error'),
-		null,
-		response.headers.get('Location') ?? ''
-	)
+	assert.equal(new URL(response.headers.get('Location') ?? '', url).href, new URL(callbackURL, url).href)
 	const cookie = cookies(response)
 	assert.match(cookie, /session_token=/)
 	return cookie

@@ -1,10 +1,10 @@
 {
 	"snapshot": {
-		"revision": "fixture-2026-12-13-52b2d3e7",
+		"revision": "fixture-2026-12-13-f3ef77d3",
 		"game": "fixture",
 		"tree": "fixture-tree-1",
 		"retrievedAt": "2026-12-13T00:00:00Z",
-		"checksum": "52b2d3e7e8904f3a2b9972809428ff5fdb77dbac0246dfb4f37e2f8ecd281af1",
+		"checksum": "f3ef77d391edf4b72f18188819508b33fd2e52d95135cffade679ebff2f5ca5b",
 		"counts": {
 			"spell": 6,
 			"support": 10,
@@ -44,7 +44,8 @@
 					"base_items.json": "3ec57e23747c551ec1904c38a995e7375fd68e585f58dc6b6b27d29a3c9ee2dc",
 					"uniques.json": "c4a180d2c07019bd50b8adb6c808f1f9a1363ec2dd930fd99475841179646416",
 					"effects.json": "41aeb1b4b1be4082b7b3a5c021d2abeec434f10da5c870352c998485fbd53cbb",
-					"stat_translations.json": "bc7d9bc8112faa7b587780400819947372da6dc6b23388f75f35fd3e4759cfc0"
+					"stat_translations.json": "bc7d9bc8112faa7b587780400819947372da6dc6b23388f75f35fd3e4759cfc0",
+					"art.json": "e2cce96b3c7825c9dea0a9609caae080214d977cbd528af85ac72a3e65a3737e"
 				}
 			}
 		],
@@ -78,7 +79,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/spirit", "effect/armour"]
+				"effects": ["effect/spirit", "effect/armour"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/BoneWard",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -114,7 +120,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/damage-over-time"]
+				"effects": ["effect/damage-over-time"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/CinderField",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -150,7 +161,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/ignite"]
+				"effects": ["effect/ignite"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/EmberBolt",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -186,7 +202,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/chill", "effect/freeze"]
+				"effects": ["effect/chill", "effect/freeze"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/FrostLance",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -216,7 +237,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/spirit", "effect/minion"]
+				"effects": ["effect/spirit", "effect/minion"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/RaiseThrall",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -256,7 +282,12 @@
 				"requires": [],
 				"excludes": [],
 				"family": null,
-				"effects": ["effect/shock"]
+				"effects": ["effect/shock"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/StaticOrb",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -273,7 +304,12 @@
 				"requires": ["fire", "hit"],
 				"excludes": [],
 				"family": "fire-amplifier",
-				"effects": ["effect/ignite"]
+				"effects": ["effect/ignite"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/AshenHeritage",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -289,7 +325,12 @@
 				"requires": ["minion"],
 				"excludes": [],
 				"family": "minion-damage",
-				"effects": ["effect/minion"]
+				"effects": ["effect/minion"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/BrutalHand",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -305,7 +346,12 @@
 				"requires": ["cold"],
 				"excludes": [],
 				"family": "cold-amplifier",
-				"effects": ["effect/chill"]
+				"effects": ["effect/chill"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/DeepChill",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -321,7 +367,12 @@
 				"requires": ["projectile"],
 				"excludes": [],
 				"family": "projectile-split",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/ForkingPath",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -337,7 +388,12 @@
 				"requires": ["fire", "hit"],
 				"excludes": [],
 				"family": "ignite-chance",
-				"effects": ["effect/ignite"]
+				"effects": ["effect/ignite"],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/Kindling",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -353,7 +409,12 @@
 				"requires": ["duration"],
 				"excludes": [],
 				"family": "duration",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/LingeringEcho",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -369,7 +430,12 @@
 				"requires": ["fire"],
 				"excludes": [],
 				"family": "fire-amplifier",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/Overheat",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -385,7 +451,12 @@
 				"requires": ["spell"],
 				"excludes": ["persistent", "minion"],
 				"family": "cast-speed",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/SwiftCasting",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -401,7 +472,12 @@
 				"requires": ["fire"],
 				"excludes": [],
 				"family": "fire-amplifier",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/VolatileFuel",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -417,7 +493,12 @@
 				"requires": ["area"],
 				"excludes": [],
 				"family": "area",
-				"effects": []
+				"effects": [],
+				"art": {
+					"path": "Art/2DItems/Gems/Fixture/Support/WideReach",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -932,7 +1013,12 @@
 				"mods": ["Adds 3 to 7 Fire Damage to Attacks", "+15% to Fire Resistance"],
 				"grants": [],
 				"variants": [],
-				"flavour": "Still warm."
+				"flavour": "Still warm.",
+				"art": {
+					"path": "Art/2DItems/Rings/Uniques/CinderLoop",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -953,7 +1039,12 @@
 				],
 				"grants": ["Metadata/Items/Gems/SkillGemEmberBolt"],
 				"variants": ["Original fixture variant"],
-				"flavour": "A wand carved from a tree that burned for a year and did not fall."
+				"flavour": "A wand carved from a tree that burned for a year and did not fall.",
+				"art": {
+					"path": "Art/2DItems/Weapons/OneHandWeapons/Wands/Uniques/Emberwake",
+					"width": 1,
+					"height": 3
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -974,7 +1065,12 @@
 				],
 				"grants": [],
 				"variants": [],
-				"flavour": "Worn by those who keep watch over empty rooms."
+				"flavour": "Worn by those who keep watch over empty rooms.",
+				"art": {
+					"path": "Art/2DItems/Armours/BodyArmours/Uniques/Hollow Vigil",
+					"width": 2,
+					"height": 3
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -996,7 +1092,12 @@
 				"radiusSource": "Illustrative geometry",
 				"tributes": ["Snow", "Rain"],
 				"seedMin": 1,
-				"seedMax": 9999
+				"seedMax": 9999,
+				"art": {
+					"path": "Art/2DItems/Jewels/Uniques/WinterMemory",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1013,7 +1114,12 @@
 				"mods": ["20% increased Movement Speed", "+25 to maximum Life"],
 				"grants": [],
 				"variants": [],
-				"flavour": "Every road ends somewhere."
+				"flavour": "Every road ends somewhere.",
+				"art": {
+					"path": "Art/2DItems/Armours/Boots/Uniques/WayfarersStride",
+					"width": 2,
+					"height": 2
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1034,7 +1140,12 @@
 				"requirements": {
 					"level": 1
 				},
-				"properties": {}
+				"properties": {},
+				"art": {
+					"path": "Art/2DItems/Amulets/FixtureAmulet1",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1058,6 +1169,11 @@
 				},
 				"properties": {
 					"armour": 45
+				},
+				"art": {
+					"path": "Art/2DItems/Armours/BodyArmours/FixturePlate1",
+					"width": 2,
+					"height": 3
 				}
 			},
 			"source": "vaalglass-fixtures"
@@ -1081,6 +1197,11 @@
 				},
 				"properties": {
 					"energy_shield": 28
+				},
+				"art": {
+					"path": "Art/2DItems/Armours/BodyArmours/FixtureRobe1",
+					"width": 2,
+					"height": 3
 				}
 			},
 			"source": "vaalglass-fixtures"
@@ -1104,6 +1225,11 @@
 				},
 				"properties": {
 					"evasion": 9
+				},
+				"art": {
+					"path": "Art/2DItems/Armours/Boots/FixtureBoots1",
+					"width": 2,
+					"height": 2
 				}
 			},
 			"source": "vaalglass-fixtures"
@@ -1127,6 +1253,11 @@
 				},
 				"properties": {
 					"evasion": 12
+				},
+				"art": {
+					"path": "Art/2DItems/Armours/Gloves/FixtureWraps1",
+					"width": 2,
+					"height": 2
 				}
 			},
 			"source": "vaalglass-fixtures"
@@ -1148,7 +1279,12 @@
 				"requirements": {
 					"level": 1
 				},
-				"properties": {}
+				"properties": {},
+				"art": {
+					"path": "Art/2DItems/Jewels/FixtureJewel",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1169,7 +1305,12 @@
 				"requirements": {
 					"level": 1
 				},
-				"properties": {}
+				"properties": {},
+				"art": {
+					"path": "Art/2DItems/Rings/FixtureRing1",
+					"width": 1,
+					"height": 1
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1191,7 +1332,12 @@
 					"level": 1,
 					"intelligence": 10
 				},
-				"properties": {}
+				"properties": {},
+				"art": {
+					"path": "Art/2DItems/Weapons/OneHandWeapons/Wands/FixtureWand1",
+					"width": 1,
+					"height": 3
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1213,7 +1359,12 @@
 					"level": 5,
 					"intelligence": 18
 				},
-				"properties": {}
+				"properties": {},
+				"art": {
+					"path": "Art/2DItems/Weapons/TwoHandWeapons/Staves/FixtureStaff1",
+					"width": 2,
+					"height": 4
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},

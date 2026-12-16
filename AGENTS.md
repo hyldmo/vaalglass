@@ -1,7 +1,7 @@
 # Vaalglass
 
 - `src/` is the React Router studio, `workers/src/` serves the API and MCP, and `packages/db/` owns the D1 schema and migrations.
-- Keep filter building and MCP public. Require sign-in and scope saved filters to their owner.
+- Keep filter building public. Require sign-in for MCP and scope saved builds and filters to their owner.
 - Cache data the server can fetch itself, such as poe.ninja prices, on the server for every player. Crowdsource data that only a player's PC may fetch, such as GGG trade searches: the helper asks the server first (`companion.quotes`), fetches only what is missing, and reports it (`helper.reportQuotes`). Key entries by league, let them expire after an hour, accept only known names and serve the median of each player's latest report once three players reported a name, so one account cannot set a price. Never show who reported. Stay within half of each GGG rate limit.
 - Run `yarn check` and `yarn test` for code changes. Prefer contract tests through the public API or MCP.
 - Write commit messages and PR titles as `type(scope): subject`. Take the scope from `commitlint.config.js`. `feat` and `fix` on `main` publish a release.

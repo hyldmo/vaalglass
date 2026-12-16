@@ -12,6 +12,8 @@ export default [
 	route('trade', './companion/Trade.tsx'),
 	route('game', './companion/Game.tsx'),
 	route('helper', './helper.tsx'),
+	route('connect/sign-in', './connect.tsx', { id: 'connect-sign-in' }),
+	route('connect/consent', './connect.tsx', { id: 'connect-consent' }),
 	route('status', './status.tsx'),
 	route('changelog', './changelog.tsx')
 ] satisfies RouteConfig

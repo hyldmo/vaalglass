@@ -1,6 +1,6 @@
 # Vaalglass
 
-Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in your browser. Open the menu beside the Vaalglass gem to switch tools. You only need an account to save filters and builds to your private library.
+Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in your browser. Open the menu beside the Vaalglass gem to switch tools. A Vaalglass account lets you save filters and builds to your private library and connect an MCP client.
 
 ## Build a loot filter
 
@@ -40,11 +40,11 @@ Prices are poe.ninja estimates. The search uses mid-range rolls and skips items 
 
 ## Price runeshape rewards
 
-Install the desktop helper from the **Desktop helper** page on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. A shared price appears once three players' helpers found it. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
+Install the desktop helper from **Integrations** on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. A shared price appears once three players' helpers found it. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
 
 ## Use Vaalglass with an MCP client
 
-Select **MCP URL** in the studio and add the copied URL to your client as a Streamable HTTP server. You can ask your client to find a NeverSink filter, apply a theme, explain what a filter shows or hides, check syntax and console sound compatibility, compare filters, or generate a custom rule. MCP works without signing in.
+In **Integrations**, select **Copy MCP URL**. Add it to ChatGPT as a custom MCP server with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` if your client asks for default scopes. Sign in to Vaalglass and approve access. Then ask your client to find a build or loot filter saved to your account, inspect the build's gear and skills, or edit a copy of the filter.
 
 For builds, start with `health_check` and choose `analyze_build` or `optimize_for_goal`. Your client sends submitted content to the server. Remote recalculation is unavailable. For fresh stats, use **Combat** with a compatible calculator, export a snapshot and pass it to `pob_get_calcs` as `snapshot`. It cannot reach an open desktop PoB window. Share only the information you want your client and the service to process.
 

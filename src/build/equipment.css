@@ -1,0 +1,329 @@
+.equipment {
+	display: grid;
+	gap: 16px;
+}
+.rarity-unique {
+	color: #e39a55;
+}
+.rarity-rare {
+	color: #eedc7c;
+}
+.rarity-magic {
+	color: #9aacff;
+}
+.rarity-normal,
+.rarity-relic {
+	color: #d8cfc0;
+}
+.slot-label {
+	font: 600 0.68rem var(--display);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+
+/* In-game inventory: a half-cell grid of 20 columns, a tab row and 16 rows. */
+.inventory {
+	display: grid;
+	grid-template-columns: repeat(20, minmax(0, 1fr));
+	grid-template-rows: 0.5fr repeat(16, minmax(0, 1fr));
+	gap: 3px;
+	width: 100%;
+	max-width: 860px;
+	aspect-ratio: 20 / 16.5;
+	margin-inline: auto;
+	padding: 12px;
+	background:
+		radial-gradient(ellipse at 50% 35%, #231c16, transparent 70%), linear-gradient(180deg, #14110e, #090807);
+	border: 1px solid #2c241c;
+	box-shadow: inset 0 0 60px #000;
+}
+.equipment .inv-slot {
+	position: relative;
+	display: grid;
+	place-items: center;
+	min-width: 0;
+	min-height: 0;
+	padding: 7%;
+	font-weight: 400;
+	color: inherit;
+	background: linear-gradient(180deg, #0f0d0b, #060505);
+	border: 1px solid #3b3127;
+	box-shadow:
+		inset 0 0 0 1px #000,
+		inset 0 0 20px #000c;
+	cursor: pointer;
+}
+.inv-slot .item-art {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	filter: drop-shadow(0 4px 10px #000c);
+}
+.inv-slot .inv-ghost {
+	opacity: 0.22;
+	filter: grayscale(0.7);
+}
+.inv-name {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	font-family: var(--serif);
+	font-size: 0.72rem;
+	line-height: 1.15;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.equipment .frame-unique {
+	border-color: #7a4a22;
+	box-shadow: inset 0 0 18px #af60251f;
+}
+.equipment .frame-rare {
+	border-color: #6e6330;
+	box-shadow: inset 0 0 18px #ffff7710;
+}
+.equipment .frame-magic {
+	border-color: #3c4675;
+	box-shadow: inset 0 0 18px #8888ff14;
+}
+.equipment .inv-slot:hover,
+.equipment .inv-slot:focus-visible {
+	border-color: var(--gold);
+	background: linear-gradient(180deg, #1a140f, #0a0807);
+}
+.equipment .inv-slot:focus-visible {
+	outline: 2px solid var(--gold-hi);
+	outline-offset: 1px;
+}
+
+.inv-tabs {
+	display: flex;
+	align-items: stretch;
+	gap: 3px;
+	min-width: 0;
+	overflow-wrap: normal;
+	white-space: nowrap;
+}
+.equipment .inv-tabs button {
+	padding: 0 clamp(4px, 0.6vw, 10px);
+	font: 600 0.68rem var(--display);
+	letter-spacing: 0.08em;
+	color: var(--muted);
+	background: #0d0b09;
+	border: 1px solid #3b3127;
+	border-bottom: 0;
+}
+.equipment .inv-tabs button:hover {
+	color: var(--ink);
+}
+.equipment .inv-tabs button.is-active {
+	color: var(--gold-hi);
+	background: #2a1d12;
+	border-color: var(--gold-dim);
+}
+
+.inv-sockets {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8%;
+	pointer-events: none;
+}
+.inv-sockets i {
+	display: grid;
+	place-items: center;
+	width: 29%;
+	max-width: 40px;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: radial-gradient(circle, #050608 58%, #1b1916 60%, #4b443b 72%, #16130f 76%);
+	box-shadow:
+		0 1px 3px #000,
+		inset 0 0 4px #000;
+}
+.inv-sockets img {
+	width: 112%;
+	height: 112%;
+	object-fit: contain;
+	filter: drop-shadow(0 0 2px #000);
+}
+
+/* A weapon's jewel sits in its socket, over the weapon. */
+.equipment .inv-jewel {
+	z-index: 2;
+	place-self: center;
+	width: 40%;
+	height: auto;
+	aspect-ratio: 1;
+	padding: 7%;
+	border: 2px solid #b08a4a;
+	border-radius: 50%;
+	background: radial-gradient(circle, #1c0f0a, #050403);
+	box-shadow:
+		0 0 10px #000,
+		inset 0 0 8px #000;
+}
+.equipment .inv-jewel.inv-side {
+	width: 80%;
+}
+.equipment .inv-jewel:hover,
+.equipment .inv-jewel:focus-visible {
+	border-color: var(--gold-hi);
+}
+.inv-jewel .inv-name {
+	-webkit-line-clamp: 2;
+	font-size: 0.6rem;
+}
+
+.inv-extras {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+}
+.inv-extras .inv-slot {
+	width: 64px;
+	aspect-ratio: 1;
+}
+.inv-extras:not(:has(.inv-slot)) {
+	justify-content: flex-end;
+}
+
+/* Hover tooltip, in-game style. */
+.item-tip {
+	width: 340px;
+	max-width: calc(100vw - 16px);
+	padding: 0;
+	pointer-events: none;
+	text-align: center;
+	font-family: var(--serif);
+	font-size: 0.92rem;
+	line-height: 1.35;
+	color: var(--ink);
+	background: #060504f5;
+	border: 1px solid #5a4a36;
+	box-shadow: 0 14px 34px #000d;
+}
+.item-tip header {
+	display: grid;
+	gap: 1px;
+	padding: 9px 14px 8px;
+	border-bottom: 1px solid currentColor;
+}
+.item-tip header strong {
+	font: 600 1.05rem var(--display);
+	letter-spacing: 0.04em;
+}
+.item-tip header span {
+	font-size: 0.9rem;
+}
+.tip-unique {
+	border-color: #7a4a22;
+}
+.tip-unique header {
+	color: #e39a55;
+	background: linear-gradient(180deg, #3b1e0c, #160b04);
+}
+.tip-rare {
+	border-color: #6e6330;
+}
+.tip-rare header {
+	color: #eedc7c;
+	background: linear-gradient(180deg, #37300f, #141105);
+}
+.tip-magic {
+	border-color: #3c4675;
+}
+.tip-magic header {
+	color: #9aacff;
+	background: linear-gradient(180deg, #1b2142, #0b0e1d);
+}
+.tip-normal header,
+.tip-relic header {
+	color: #d8cfc0;
+	background: #1a1714;
+}
+.item-tip section {
+	display: grid;
+	gap: 2px;
+	padding: 8px 14px;
+}
+.item-tip section + section {
+	border-top: 1px solid #3a2e22;
+}
+.tip-props {
+	color: #a59a89;
+	font-size: 0.84rem;
+}
+.tip-implicit {
+	color: #c4cdf0;
+}
+.tip-mods {
+	color: #8f9cff;
+}
+
+/* Item drawer. */
+.equip-drawer {
+	display: grid;
+	align-content: start;
+	gap: 18px;
+	width: min(460px, 100vw);
+	height: 100%;
+	padding: 28px;
+	overflow-y: auto;
+	background: #0f0c0a;
+	border-left: 1px solid var(--gold-dim);
+	box-shadow: -20px 0 40px #000c;
+}
+.equip-drawer-head {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+.equip-drawer-head .item-art {
+	width: auto;
+	max-width: 96px;
+	max-height: 140px;
+	object-fit: contain;
+	filter: drop-shadow(0 4px 10px #000c);
+}
+.equip-drawer-title {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+.equip-drawer .equip-drawer-title h2 {
+	display: block;
+	font: 600 1.25rem var(--display);
+	letter-spacing: 0.06em;
+	text-transform: none;
+}
+.equip-drawer .equip-drawer-head .quiet-button {
+	align-self: flex-start;
+}
+.equip-drawer .small {
+	font-size: 0.82rem;
+}
+.equip-drawer .item-card {
+	display: grid;
+	gap: 12px;
+}
+.equip-drawer .mods {
+	display: grid;
+	gap: 4px;
+	font-family: var(--serif);
+	color: #a9b4ff;
+}
+.equip-drawer .mods.implicit {
+	padding-bottom: 10px;
+	color: #c9bfae;
+	border-bottom: 1px solid var(--outline);
+}
+.equip-drawer .paste-form {
+	display: grid;
+	gap: 10px;
+}

@@ -10,9 +10,9 @@ const result = await run(module, bundle, { xml, skill: 1, weaponSet: 1, configur
 
 `run` throws `CalculationError` with the reference status: 400 for an invalid job or build, 422 when PoB fails on the build, and 500 for an engine failure. Each call makes a new instance, so no Lua state survives between jobs.
 
-## Build the private files
+## Build the files
 
-The interpreter and the bundle stay private until the redistribution rights are cleared (see the [plan](../docs/vaalglass-expansion-plan.md#browser-calculations)). Both files go to `.context/wasm/`, which Git ignores.
+Both files go to `.context/wasm/`, which Git ignores. A reviewed release serves them from R2 (see [engine and catalog releases](../CONTRIBUTING.md#engine-and-catalog-releases)). The redistribution review is in the [plan](../docs/vaalglass-expansion-plan.md#browser-calculations).
 
 ```sh
 node wasm/build.ts                          # runtime.wasm, needs zig 0.16.0, git, tar, patch and network access

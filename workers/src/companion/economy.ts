@@ -139,15 +139,21 @@ const equipmentSchema = stashSchema.extend({
 })
 
 // poe.ninja uses [keyword|display text] and ranges rather than individual rolls.
-function modelLine({ text }: { text: string }) {
+// A modifier can span several lines, and PoB reads each line as its own modifier.
+function modelLines({ text }: { text: string }) {
 	return text
 		.replace(/\[([^\]]+)\]/g, (_, label: string) => label.split('|').at(-1)!)
-		.replace(/\s+/g, ' ')
-		.trim()
-		.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_, min: string, max: string) => {
-			const digits = Math.max(...[min, max].map(value => value.split('.')[1]?.length ?? 0))
-			return ((Number(min) + Number(max)) / 2).toFixed(digits)
-		})
+		.split(/\r?\n/)
+		.map(line =>
+			line
+				.replace(/\s+/g, ' ')
+				.trim()
+				.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_, min: string, max: string) => {
+					const digits = Math.max(...[min, max].map(value => value.split('.')[1]?.length ?? 0))
+					return ((Number(min) + Number(max)) / 2).toFixed(digits)
+				})
+		)
+		.filter(Boolean)
 }
 
 function modelItem(item: z.infer<typeof equipmentSchema>['lines'][number], factor: number) {
@@ -165,15 +171,17 @@ function modelItem(item: z.infer<typeof equipmentSchema>['lines'][number], facto
 	const mods = [...implicit, ...explicit, ...skills]
 	// Optional lines may describe mutually exclusive versions of the same unique.
 	if (!mods.length || mods.some(m => m.optional)) return []
-	const requirements = item.requirementModifiers?.map(modelLine) ?? []
+	const requirements = item.requirementModifiers?.flatMap(modelLines) ?? []
 	const level = requirements.find(s => s.startsWith('Level: '))?.slice(7)
 	const attributes = requirements
 		.filter(s => /^(Str|Int|Dex): \d+$/.test(s))
 		.map(s => s.replace(/^(\w+): (\d+)$/, '$2 $1'))
 	const defences =
 		item.propertyModifiers
-			?.map(modelLine)
+			?.flatMap(modelLines)
 			.filter(s => /^(Armour|Evasion Rating|Energy Shield|Runic Ward): /.test(s)) ?? []
+	const grants = skills.flatMap(modelLines).map(line => `Grants Skill: ${line}`)
+	const implicits = [...grants, ...implicit.flatMap(modelLines)]
 	const text = [
 		'Rarity: UNIQUE',
 		item.name,
@@ -181,10 +189,9 @@ function modelItem(item: z.infer<typeof equipmentSchema>['lines'][number], facto
 		'Quality: 0',
 		...(level ? [[`Requires Level ${level}`, ...attributes].join(', ')] : []),
 		...defences,
-		`Implicits: ${implicit.length + skills.length}`,
-		...skills.map(m => `Grants Skill: ${modelLine(m)}`),
-		...implicit.map(modelLine),
-		...explicit.map(modelLine)
+		`Implicits: ${implicits.length}`,
+		...implicits,
+		...explicit.flatMap(modelLines)
 	].join('\n')
 	return [
 		{

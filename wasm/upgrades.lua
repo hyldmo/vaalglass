@@ -63,8 +63,10 @@ return function(build, search, list)
 		if (output.SpiritUnreserved or 0) < 0 then return false end
 		if search.keepLife and output.Life < base.Life then return false end
 		if search.noLifeCost and (output.LifeCost or 0) > 0 then return false end
+		-- A shortfall the current build already has is not the swap's fault.
 		for _, attr in ipairs({"Str", "Dex", "Int"}) do
-			if (output["Req"..attr] or 0) > output[attr] then return false end
+			local short = (output["Req"..attr] or 0) - output[attr]
+			if short > 0 and short > (base["Req"..attr] or 0) - base[attr] then return false end
 		end
 		if search.keepResists then
 			for _, attr in ipairs({"FireResist", "ColdResist", "LightningResist", "ChaosResist"}) do

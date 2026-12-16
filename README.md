@@ -55,3 +55,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, deployment, and th
 ## Credits and license
 
 Adapted from Demonad112's [poe2-filter-mcp](https://github.com/Demonad112/poe2-filter-mcp/tree/08329afdcded3fea07beda151e4acceb0626bf4a), including its MIT-licensed keyword reference, starter themes, and theme schema. See [LICENSE](LICENSE). NeverSink filters are fetched from [NeverSink's repository](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) at runtime.
+
+The browser calculator runs [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT, copyright 2016 David Gowor) on [Lua 5.2.4](https://www.lua.org/license.html) (MIT, copyright 1994–2015 Lua.org, PUC-Rio) and [luautf8](https://github.com/starwing/luautf8) (MIT, copyright 2018 Xavier Wang). Its data bundle carries PoB2's full `LICENSE.md`. PoB2's game data is copyright Grinding Gear Games.

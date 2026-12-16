@@ -37,7 +37,7 @@ node --test engine/test/*.test.ts
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `xml` | string, at most 2 MiB | PoB2 build XML. A DOCTYPE, entity declarations or nesting deeper than 64 levels is rejected. |
-| `skill` | integer, optional | Socket group to use as the main skill, counted from 1 |
+| `skill` | integer, optional | Skill group to use as the main skill, counted from 1 in the order the build saves them. PoB drops granted groups whose item or passive is missing, and the number still selects the same group. |
 | `weaponSet` | 1, 2 or 3, optional | Weapon set. Set 3 needs a build that can use a third set. |
 | `configuration` | object, optional | PoB configuration options by variable name, such as `enemyIsBoss` or `conditionLowLife`. Values must match the option type. Unknown names appear in `unsupported`. |
 | `clean` | boolean, optional | Use clean upstream without Vaalglass fixes |
@@ -47,9 +47,10 @@ A success returns `{ stats, skill, weaponSet, version, assumptions, unsupported 
 - `stats` holds every finite number in PoB's main output, plus `Minion.*` values. Non-finite values are left out.
 - `version` is `{ upstream, game, revision, fixes }`. `revision` is `clean` or `vg-` with a hash of the applied patch content.
 - `assumptions` lists the chosen skill, weapon set, tree, configuration and engine limitations. Saved statistics in the XML are always ignored.
-- `unsupported` lists item modifier lines PoB cannot use, unrecognised gems and unknown configuration options.
+- `unsupported` lists item modifier lines PoB cannot use, unrecognised gems by saved group number and unknown configuration options.
+- `weaponSet` is the set PoB used. If the main skill is not in the requested set, PoB uses a set that has it, and `assumptions` says so.
 
-Errors return `{ error }` with status 400 for an invalid request or build, 413 for a body over 3 MiB, 422 when PoB fails while calculating the build, 503 when the queue is full, 504 after 45 seconds and 500 for an engine failure. `GET /health` returns the patched and clean versions.
+Errors return `{ error }` with status 400 for an invalid request or build, 413 for a body over 3 MiB, 422 when PoB fails while calculating the build or cannot calculate the chosen skill group, 503 when the queue is full, 504 after 45 seconds and 500 for an engine failure. A group with an unrecognised gem or a granted group that PoB drops returns 422. The engine never returns the numbers of another skill, such as Punch, in its place. `GET /health` returns the patched and clean versions.
 
 ## Isolation
 
@@ -62,12 +63,12 @@ Errors return `{ error }` with status 400 for an invalid request or build, 413 f
 
 ## Fixes
 
-Each manifest entry records its purpose, affected behaviour, evidence, the upstream revisions it was checked on, the upstream commit that fixed it and a fixture with an expectation. The two current fixes are backports of real upstream fixes that came after v0.25.0:
+Each manifest entry records its purpose, affected behaviour, evidence, the upstream revisions it was checked on, the upstream commit that fixed it and a fixture with an expectation. No fix is active at v0.26.0. The two earlier fixes were backports of upstream fixes that came after v0.25.0. v0.26.0 contains both, so they are retired:
 
-| Fix | Type | What it changes | Upstream |
-| --- | --- | --- | --- |
-| `vg-0001` | Lua | Parses "Gain Physical Thorns damage equal to 8% - 12% of maximum Life" | [1c90fe1](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/1c90fe157c7d2c19a7043cd622548b8bd47c69cd) |
-| `vg-0002` | Data | Twister hit rate follows its hit interval | [9df80ed](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/9df80edb0a3316fef3889fa1e73923f2bdda69cd) |
+| Fix | Type | What it changed | Upstream | Retired in |
+| --- | --- | --- | --- | --- |
+| `vg-0001` | Lua | Parses "Gain Physical Thorns damage equal to 8% - 12% of maximum Life" | [1c90fe1](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/1c90fe157c7d2c19a7043cd622548b8bd47c69cd) | v0.26.0, already upstream |
+| `vg-0002` | Data | Twister hit rate follows its hit interval | [9df80ed](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/9df80edb0a3316fef3889fa1e73923f2bdda69cd) | v0.26.0, changes nothing |
 
 ### Overrides format
 
@@ -98,13 +99,16 @@ The normal image build stops when a Lua patch conflicts or is already upstream, 
 
 ## Verification
 
-Checked on 13 December 2026 on Apple silicon with Docker 29.9.2. Checks ran on arm64 unless a row says otherwise. No check used a desktop PoB capture.
+Checked on 13 December 2026 on Apple silicon with Docker 29.9.2. Rows that name v0.26.0 were checked on 16 December 2026. Checks ran on arm64 unless a row says otherwise. No check used a desktop PoB capture.
 
 | Check | Result |
 | --- | --- |
 | Runtime parity with upstream CI | Our LuaJIT and luautf8 build regenerates a ModCache byte-identical to the one from upstream's own amd64 test image, `ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da…` (SHA-256 `182befe0…`). |
-| Contract tests | 5 of 5 pass against the built image in a `--read-only` container |
+| Contract tests | At v0.26.0, 6 of 6 pass against the built image in a `--read-only` container |
 | Patch evaluation at v0.25.0 | Both fixes fail on clean, pass alone and pass together. The control build shows no drift. |
+| Patch evaluation at v0.26.0 | `vg-0001` retires because upstream contains it and `vg-0002` retires because it changes nothing. The control build shows no drift. |
+| Skill selection at v0.26.0 | `skill-groups.xml` drops its granted group 1 on load. Skill 2 still calculates Fireball, and skill 3, with an unrecognised gem, returns 422. The v0.25.0 engine returned Punch for skill 2. |
+| Public build at v0.26.0 | A public level 90 Master at Arms build calculates Eviscerate from saved group 8. TotalDPS, CombinedDPS, average damage, speed and life cost equal the values that desktop PoB saved in its XML. |
 | Reproduction | A second evaluation reproduces `fixtures/baseline.json` exactly |
 | Candidate upstream | At dev head `868135a`, `vg-0001` retires because upstream contains it and `vg-0002` retires because it changes nothing. Status 0, no hold. |
 | linux/amd64 | The image builds with `--platform linux/amd64` and reports the same revision. Three fixture cases give stats identical to the arm64 baseline. Jobs took about 13 s under emulation, so that time says nothing about native amd64. |
@@ -116,6 +120,5 @@ Checked on 13 December 2026 on Apple silicon with Docker 29.9.2. Checks ran on a
 ## Known gaps
 
 - **Desktop parity is unverified.** No same-version desktop capture exists yet. The baseline records Linux results only. Compare it with the Windows desktop before trusting exact numbers.
-- **Game data version.** v0.25.0 has the 1.0 tree but older skill data. `upstream.json` lists this, and every result carries it in `assumptions`.
 - Timeless jewel seed effects, `text` configuration options and passive or modifier overrides are not supported.
 - Rights for hosted processing of GGG data are unresolved. See [NOTICE.md](NOTICE.md).

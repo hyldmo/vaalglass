@@ -33,7 +33,8 @@ const cases: { build: string; request?: Partial<Job> }[] = [
 	{ build: 'three-sets.xml', request: { weaponSet: 1 } },
 	{ build: 'three-sets.xml', request: { weaponSet: 2, skill: 2 } },
 	{ build: 'twister-spear.xml' },
-	{ build: 'thorns-belt.xml' }
+	{ build: 'thorns-belt.xml' },
+	{ build: 'skill-groups.xml', request: { skill: 2 } }
 ]
 const recorded = [
 	'Life',

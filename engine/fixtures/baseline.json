@@ -1,6 +1,6 @@
 {
-	"upstream": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
-	"revision": "vg-5f5c1470ac48",
+	"upstream": "3d6df1a6600976d50131baa5698e606f31e51db5",
+	"revision": "clean",
 	"outputs": [
 		{
 			"build": "control.xml",
@@ -20,11 +20,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 946.1188961691136,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -44,11 +44,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 946.1188961691136,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -77,11 +77,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 946.1188961691136,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -101,11 +101,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 946.1188961691136,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -129,11 +129,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -153,11 +153,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -183,11 +183,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -207,11 +207,11 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 175,
+					"AverageDamage": 216.25,
 					"Speed": 0.8333333333333334,
 					"CritChance": 0,
-					"TotalDPS": 145.83333333333334,
-					"CombinedDPS": 146.5968979020674,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -238,11 +238,12 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 3.298535625,
+					"AverageDamage": 2.398935,
 					"Speed": 1.2800000000000002,
+					"HitSpeed": 1,
 					"CritChance": 3.85,
-					"TotalDPS": 4.222125600000001,
-					"CombinedDPS": 4.222125600000001,
+					"TotalDPS": 2.398935,
+					"CombinedDPS": 2.398935,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -262,12 +263,12 @@
 					"LightningResist": -30,
 					"ChaosResist": 0,
 					"TotalEHP": 1005.8826342723224,
-					"AverageDamage": 3.298535625,
+					"AverageDamage": 2.398935,
 					"Speed": 1.2800000000000002,
-					"HitSpeed": 1.5151515151515151,
+					"HitSpeed": 1,
 					"CritChance": 3.85,
-					"TotalDPS": 4.99778125,
-					"CombinedDPS": 4.99778125,
+					"TotalDPS": 2.398935,
+					"CombinedDPS": 2.398935,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -291,11 +292,12 @@
 					"LightningResist": -50,
 					"ChaosResist": 0,
 					"TotalEHP": 872.1382650079313,
-					"AverageDamage": 3.432,
+					"AverageDamage": 2.4960000000000004,
 					"Speed": 1.2800000000000002,
+					"HitSpeed": 1,
 					"CritChance": 4,
-					"TotalDPS": 4.39296,
-					"CombinedDPS": 4.39296,
+					"TotalDPS": 2.4960000000000004,
+					"CombinedDPS": 2.4960000000000004,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -315,12 +317,12 @@
 					"LightningResist": -50,
 					"ChaosResist": 0,
 					"TotalEHP": 872.1382650079313,
-					"AverageDamage": 3.432,
+					"AverageDamage": 2.4960000000000004,
 					"Speed": 1.2800000000000002,
-					"HitSpeed": 1.5151515151515151,
+					"HitSpeed": 1,
 					"CritChance": 4,
-					"TotalDPS": 5.2,
-					"CombinedDPS": 5.2,
+					"TotalDPS": 2.4960000000000004,
+					"CombinedDPS": 2.4960000000000004,
 					"FullDPS": 0
 				},
 				"unsupported": []
@@ -344,16 +346,16 @@
 					"LightningResist": -50,
 					"ChaosResist": 0,
 					"TotalEHP": 995.5748517992815,
-					"AverageDamage": 3.432,
+					"AverageDamage": 2.4960000000000004,
 					"Speed": 1.2800000000000002,
+					"HitSpeed": 1,
 					"CritChance": 4,
-					"TotalDPS": 4.39296,
-					"CombinedDPS": 4.39296,
+					"TotalDPS": 2.4960000000000004,
+					"CombinedDPS": 2.4960000000000004,
 					"FullDPS": 0
 				},
 				"unsupported": [
-					"Cat O' Nine Tails, Utility Belt (Belt): Life Recovery other than Flasks cannot Recover Life to above Low Life",
-					"Cat O' Nine Tails, Utility Belt (Belt): Gain Physical Thorns damage equal to 8% - 12% of maximum Life"
+					"Cat O' Nine Tails, Utility Belt (Belt): Life Recovery other than Flasks cannot Recover Life to above Low Life"
 				]
 			},
 			"patched": {
@@ -371,17 +373,71 @@
 					"LightningResist": -50,
 					"ChaosResist": 0,
 					"TotalEHP": 995.5748517992815,
-					"AverageDamage": 3.432,
+					"AverageDamage": 2.4960000000000004,
 					"Speed": 1.2800000000000002,
-					"HitSpeed": 1.5151515151515151,
+					"HitSpeed": 1,
 					"CritChance": 4,
-					"TotalDPS": 5.2,
-					"CombinedDPS": 5.2,
+					"TotalDPS": 2.4960000000000004,
+					"CombinedDPS": 2.4960000000000004,
 					"FullDPS": 0
 				},
 				"unsupported": [
 					"Cat O' Nine Tails, Utility Belt (Belt): Life Recovery other than Flasks cannot Recover Life to above Low Life"
 				]
+			}
+		},
+		{
+			"build": "skill-groups.xml",
+			"request": {
+				"skill": 2
+			},
+			"clean": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1061,
+					"EnergyShield": 0,
+					"Mana": 382,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 779.560824914419,
+					"AverageDamage": 216.25,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
+					"FullDPS": 0
+				},
+				"unsupported": ["Group 3: unrecognised gem 'Unknown Strike'."]
+			},
+			"patched": {
+				"skill": "Fireball",
+				"weaponSet": 1,
+				"stats": {
+					"Life": 1061,
+					"EnergyShield": 0,
+					"Mana": 382,
+					"Spirit": 100,
+					"Armour": 0,
+					"Evasion": 7,
+					"FireResist": -50,
+					"ColdResist": -50,
+					"LightningResist": -50,
+					"ChaosResist": 0,
+					"TotalEHP": 779.560824914419,
+					"AverageDamage": 216.25,
+					"Speed": 0.8333333333333334,
+					"CritChance": 0,
+					"TotalDPS": 180.20833333333334,
+					"CombinedDPS": 181.66577746456048,
+					"FullDPS": 0
+				},
+				"unsupported": ["Group 3: unrecognised gem 'Unknown Strike'."]
 			}
 		}
 	]

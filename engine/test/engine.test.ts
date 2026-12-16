@@ -10,6 +10,8 @@ const url = process.env.ENGINE_URL ?? 'http://127.0.0.1:8080'
 const engine = join(import.meta.dirname, '..')
 const fixture = (name: string) => readFileSync(join(engine, 'fixtures', name), 'utf8')
 const upstream = JSON.parse(readFileSync(join(engine, 'upstream.json'), 'utf8'))
+const { patches } = JSON.parse(readFileSync(join(engine, 'patches/manifest.json'), 'utf8'))
+const fixes = patches.filter((p: { status: string }) => p.status === 'active').map((p: { id: string }) => p.id)
 const baseline = JSON.parse(readFileSync(join(engine, 'fixtures/baseline.json'), 'utf8'))
 const recorded = (build: string, request = {}) =>
 	baseline.outputs.find(
@@ -31,7 +33,7 @@ test('calculates a build and reports the engine version', async () => {
 		upstream: upstream.commit,
 		game: upstream.game,
 		revision: baseline.revision,
-		fixes: ['vg-0001', 'vg-0002']
+		fixes
 	})
 	for (const [key, value] of Object.entries(recorded('control.xml').patched.stats))
 		assert.equal(body.stats[key], value, key)
@@ -61,8 +63,21 @@ test('clean mode runs upstream without Vaalglass fixes', async () => {
 		revision: 'clean',
 		fixes: []
 	})
-	assert.equal(clean.body.stats.HitSpeed, undefined)
-	assert.equal(patched.body.stats.HitSpeed, 1 / 0.66)
+	assert.equal(clean.body.stats.HitSpeed, recorded('twister-spear.xml').clean.stats.HitSpeed)
+	assert.equal(patched.body.stats.HitSpeed, recorded('twister-spear.xml').patched.stats.HitSpeed)
+})
+
+test('calculates the skill group the caller chose and never substitutes another skill', async () => {
+	// Group 1 comes from a missing item, so PoB drops it before it calculates. Group 2 is still Fireball.
+	const main = await calculate({ xml: fixture('skill-groups.xml'), skill: 2 })
+	assert.equal(main.status, 200)
+	assert.equal(main.body.skill, 'Fireball')
+	assert.ok(main.body.unsupported.includes("Group 3: unrecognised gem 'Unknown Strike'."))
+
+	const unknown = await calculate({ xml: fixture('skill-groups.xml'), skill: 3 })
+	assert.equal(unknown.status, 422)
+	assert.match(unknown.body.error, /skill group 3 .*'Unknown Strike'/)
+	assert.equal((await calculate({ xml: fixture('skill-groups.xml'), skill: 1 })).status, 422)
 })
 
 test('a job cannot see the previous job and repeats exactly', async () => {

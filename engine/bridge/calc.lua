@@ -188,6 +188,32 @@ for _, override in ipairs(overrides) do
 	end
 end
 
+-- Skill numbers count the groups as saved in the build. PoB's first calculation drops granted groups whose item
+-- or passive is gone and renumbers the rest, so select the group as soon as it loads and let PoB follow it.
+local loaded, selected = { }, nil
+if not common.classes.SkillsTab then
+	LoadModule("Classes/SkillsTab")
+end
+local skillsTabClass = common.classes.SkillsTab
+local loadSkills = skillsTabClass.Load
+function skillsTabClass:Load(...)
+	local result = loadSkills(self, ...)
+	local groups = self.socketGroupList
+	if job.skill ~= nil then
+		if not groups[job.skill] then
+			fail(2, string.format("Skill %d does not exist. The build has %d skill groups.", job.skill, #groups))
+		end
+		self.build.mainSocketGroup = job.skill
+	end
+	for index, group in ipairs(groups) do
+		loaded[index] = group
+	end
+	-- Same clamp as CalcSetup when the saved main group is out of range.
+	local number = math.min(math.max(#groups, 1), self.build.mainSocketGroup or 1)
+	selected = groups[number] and { group = groups[number], number = number }
+	return result
+end
+
 local main = launch.main
 main:SetMode("BUILD", false, "", job.xml)
 runCallback("OnFrame")
@@ -213,11 +239,8 @@ local function note(target, fmt, ...)
 	target[#target + 1] = string.format(fmt, ...)
 end
 
-if job.skill ~= nil then
-	if not build.skillsTab.socketGroupList[job.skill] then
-		fail(2, string.format("Skill %d does not exist. The build has %d skill groups.", job.skill, #build.skillsTab.socketGroupList))
-	end
-	build.mainSocketGroup = job.skill
+if job.skill ~= nil and not selected then
+	fail(2, string.format("Skill %d does not exist. The build has no skill groups.", job.skill))
 end
 
 if job.weaponSet ~= nil then
@@ -292,12 +315,47 @@ end
 collect(build.calcsTab.mainOutput, "")
 collect(build.calcsTab.mainOutput.Minion, "Minion.")
 
-local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+local groups = build.skillsTab.socketGroupList
+local group = groups[build.mainSocketGroup]
 local mainSkill = env.player.mainSkill
 local skillName = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect.name or "None"
+local function unrecognised(socketGroup)
+	local names = { }
+	for _, gem in ipairs(socketGroup.gemList or { }) do
+		if not gem.gemData and not gem.grantedEffect then
+			names[#names + 1] = "'" .. (gem.nameSpec or "?") .. "'"
+		end
+	end
+	return names
+end
+-- Never return another skill's numbers for the group the caller chose.
+if selected then
+	local wanted, number = selected.group, selected.number
+	local kept = false
+	for _, socketGroup in ipairs(groups) do
+		kept = kept or socketGroup == wanted
+	end
+	-- CalcSetup merges a saved duplicate of a granted skill into the group it keeps, and selects that group.
+	local merged = not kept and group and group.gemList[1] and wanted.gemList[1]
+		and group.gemList[1].skillId == wanted.gemList[1].skillId
+	if group ~= wanted and not merged then
+		fail(3, kept and string.format("PoB selected another skill group in place of group %d.", number)
+			or string.format("PoB removed skill group %d while loading the build, because the item or passive that grants it is missing.", number))
+	end
+	if not (mainSkill and mainSkill.socketGroup == group) then
+		local unknown = unrecognised(wanted)
+		fail(3, string.format("PoB cannot calculate skill group %d (%s)%s. No result was returned, because PoB would calculate %s instead.",
+			number, group.displayLabel or "no label",
+			#unknown > 0 and ": unrecognised gem " .. table.concat(unknown, ", ") or ": it has no enabled active skill for this weapon set",
+			skillName))
+	end
+end
 note(assumptions, "Saved statistics in the XML were ignored. Every value is a fresh calculation.")
-note(assumptions, "Main skill: group %d (%s), active skill %s.", build.mainSocketGroup, group and group.displayLabel or "none", skillName)
-note(assumptions, "Weapon set %d.", build.itemsTab.activeItemSet.weaponSet)
+note(assumptions, "Main skill: group %d (%s), active skill %s.", selected and selected.number or build.mainSocketGroup, group and group.displayLabel or "none", skillName)
+if job.weaponSet ~= nil and env.weaponSet ~= job.weaponSet then
+	note(assumptions, "The main skill is not used in weapon set %d, so PoB used weapon set %d.", job.weaponSet, env.weaponSet)
+end
+note(assumptions, "Weapon set %d.", env.weaponSet)
 note(assumptions, "Passive tree %s, as saved in the build.", build.spec.treeVersion)
 local configSet = build.configTab.configSets[build.configTab.activeConfigSetId]
 note(assumptions, "Configuration set '%s'.", configSet and configSet.title or "Default")
@@ -317,18 +375,17 @@ for _, slotName in ipairs(slotNames) do
 		end
 	end
 end
-for index, socketGroup in ipairs(build.skillsTab.socketGroupList) do
-	for _, gem in ipairs(socketGroup.gemList or { }) do
-		if not gem.gemData and not gem.grantedEffect then
-			note(unsupported, "Group %d: unrecognised gem '%s'.", index, gem.nameSpec or "?")
-		end
+-- Numbered as saved, like the skill option.
+for number, socketGroup in ipairs(loaded) do
+	for _, name in ipairs(unrecognised(socketGroup)) do
+		note(unsupported, "Group %d: unrecognised gem %s.", number, name)
 	end
 end
 
 finish(0, {
 	stats = stats,
 	skill = skillName,
-	weaponSet = build.itemsTab.activeItemSet.weaponSet,
+	weaponSet = env.weaponSet,
 	assumptions = assumptions,
 	unsupported = unsupported,
 	upgrades = job.upgrades and dofile("/bridge/upgrades.lua")(build, job.upgrades, list) or nil,

@@ -12,6 +12,8 @@ const skip = !(existsSync(files.wasm) && existsSync(files.bundle)) && 'Build .co
 const fixture = (name: string) => readFileSync(join(root, 'engine/fixtures', name), 'utf8')
 const baseline = JSON.parse(readFileSync(join(root, 'engine/fixtures/baseline.json'), 'utf8'))
 const upstream = JSON.parse(readFileSync(join(root, 'engine/upstream.json'), 'utf8'))
+const { patches } = JSON.parse(readFileSync(join(root, 'engine/patches/manifest.json'), 'utf8'))
+const fixes = patches.filter((p: { status: string }) => p.status === 'active').map((p: { id: string }) => p.id)
 const module = skip ? undefined : new WebAssembly.Module(readFileSync(files.wasm))
 const bundle = skip ? new Uint8Array() : new Uint8Array(readFileSync(files.bundle))
 const calculate = (job: Job) => run(module!, bundle, job)
@@ -31,7 +33,7 @@ test('reproduces the reference baseline with and without Vaalglass fixes', { ski
 				upstream: upstream.commit,
 				game: upstream.game,
 				revision: clean ? 'clean' : baseline.revision,
-				fixes: clean ? [] : ['vg-0001', 'vg-0002']
+				fixes: clean ? [] : fixes
 			})
 		}
 })
@@ -47,5 +49,6 @@ test('repeats exactly and rejects invalid jobs like the reference engine', { ski
 		)
 	assert.equal(await status({ xml: fixture('control.xml'), weaponSet: 3 }), 400)
 	assert.equal(await status({ xml: fixture('control.xml'), skill: 9 }), 400)
+	assert.equal(await status({ xml: fixture('skill-groups.xml'), skill: 3 }), 422)
 	assert.equal(await status({ xml: '<PathOfBuilding2><Build' }), 400)
 })

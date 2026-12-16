@@ -55,8 +55,8 @@ const expected = {
 	ColdResist: [-25, -25],
 	LightningResist: [-30, -30],
 	ChaosResist: [0, 0],
-	TotalDPS: [145.8333, 156.0417],
-	FullDPS: [146.5969, 156.0417]
+	TotalDPS: [180.2083, 185.4667],
+	FullDPS: [181.6658, 185.4667]
 }
 for (const [stat, [a, b]] of Object.entries(expected)) {
 	const row = calculated.rows.find(r => r.stat === stat)

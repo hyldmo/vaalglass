@@ -1,29 +1,292 @@
-.build-editor {
-	gap: 18px;
-	font-size: inherit;
-	font-weight: inherit;
+/* Build page: full width, unlike the other tool pages. */
+.page.build-page {
+	max-width: none;
 }
-.build-editor summary {
+.build-page fieldset {
+	font-size: inherit;
+	color: inherit;
+}
+.build-page summary {
 	font-weight: 600;
+}
+.build-page h3 {
+	font: 600 0.72rem var(--display);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+.build-page label.inline {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	color: var(--ink);
+}
+.build-page .num-input {
+	width: 80px;
+	padding: 4px 8px;
 }
 .build-form {
 	display: grid;
 	gap: 12px;
 	margin-top: 12px;
 }
-.build-editor .inline {
+.eyebrow {
+	font: 600 0.68rem var(--display);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+
+/* Hero */
+.build-page .build-hero {
+	padding: 26px 32px;
+}
+.build-hero-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px 24px;
+}
+.build-identity {
+	display: grid;
+	gap: 4px;
+}
+.build-identity .eyebrow {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 }
-.build-editor .sr-only {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
+.build-identity .eyebrow label.inline {
+	gap: 6px;
+	font: inherit;
+	color: inherit;
+}
+.build-page .level-input {
+	width: 4ch;
+	padding: 0 2px;
+	font: inherit;
+	letter-spacing: inherit;
+	color: var(--gold-hi);
+	background: transparent;
+	border: 0;
+	border-bottom: 1px dashed var(--gold-dim);
+	appearance: textfield;
+}
+.build-page .level-input::-webkit-inner-spin-button {
+	appearance: none;
+}
+.build-page .level-input:hover,
+.build-page .level-input:focus {
+	border-bottom-color: var(--gold);
+}
+.build-page .build-identity h2 {
+	font: 600 1.9rem / 1.1 var(--display);
+	letter-spacing: 0.06em;
+	color: var(--gold-hi);
+}
+.build-identity p {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+}
+.build-hero-side {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+}
+.build-hero-side .outline-button {
+	max-width: 260px;
+}
+.sync-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 4px 10px;
+	font-size: 0.8rem;
+	color: #b7dfa3;
 	white-space: nowrap;
+	background: #121c11;
+	border: 1px solid #3f5e39;
 }
-.build-editor table input:not([type="checkbox"]) {
+
+/* Popovers and menus (build switcher, Share, set actions) */
+.build-popover {
+	display: grid;
+	gap: 6px;
+	min-width: 240px;
+	max-width: min(380px, calc(100vw - 16px));
+	max-height: min(70vh, 560px);
+	overflow-y: auto;
+	padding: 8px;
+	color: var(--ink);
+	background: #0f0c0a;
+	border: 1px solid var(--gold-dim);
+	box-shadow: 0 12px 30px #000c;
+}
+.build-popover .table-head {
+	padding: 2px 2px 6px;
+}
+.build-page .menu-row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
 	width: 100%;
+	min-width: 0;
+	padding: 8px 10px;
+	font: 400 0.95rem var(--serif);
+	text-align: left;
+	color: var(--ink);
+	background: transparent;
+	border: 1px solid transparent;
+	cursor: pointer;
+}
+.build-page .menu-row:hover,
+.build-page .menu-row[data-highlighted] {
+	background: #1d140e;
+	border-color: var(--outline);
+}
+.build-library-list {
+	display: grid;
+	max-height: 16rem;
+	overflow-y: auto;
+}
+.build-library-list li {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+.build-save {
+	display: flex;
+	gap: 6px;
+}
+.build-save input {
+	flex: 1;
+}
+
+/* Drawers (import, server check) */
+.build-drawer {
+	display: grid;
+	align-content: start;
+	gap: 18px;
+	width: min(520px, 100vw);
+	height: 100%;
+	padding: 28px;
+	overflow-y: auto;
+	color: var(--ink);
+	background: #0f0c0a;
+	border-left: 1px solid var(--gold-dim);
+	box-shadow: -20px 0 40px #000c;
+}
+.build-import,
+.build-folders {
+	display: grid;
+	gap: 16px;
+}
+
+/* Layout: Equipment | tabs | Stats, then Equipment beside Stats over tabs, then one column. */
+.build-page .build-grid {
+	display: grid;
+	grid-template-columns: minmax(460px, 1.15fr) minmax(360px, 1fr) minmax(250px, 300px);
+	gap: 18px;
+	align-items: start;
+}
+.build-stats {
+	position: sticky;
+	top: calc(var(--header) + 18px);
+	min-width: 0;
+}
+
+/* Tabs */
+.build-tablist {
+	display: flex;
+	gap: 2px;
+	overflow-x: auto;
+	white-space: nowrap;
+	overflow-wrap: normal;
+	border-bottom: 1px solid var(--outline);
+}
+.build-page .build-tab {
+	margin-bottom: -1px;
+	padding: 10px 16px;
+	font: 600 0.78rem var(--display);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--muted);
+	background: transparent;
+	border: 0;
+	border-bottom: 2px solid transparent;
+}
+.build-page .build-tab:hover {
+	color: var(--ink);
+}
+.build-page .build-tab[data-selected] {
+	color: var(--gold-hi);
+	border-bottom-color: var(--ruby-hi);
+}
+.build-tabpanel {
+	display: grid;
+	gap: 16px;
+	align-content: start;
+	min-height: 420px;
+	padding-top: 16px;
+}
+.set-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+.build-page .set-bar select {
+	padding: 5px 10px;
+}
+
+/* Conditions */
+.conditions {
+	display: grid;
+	gap: 16px;
+}
+.cond-group {
+	display: grid;
+	gap: 6px;
+}
+.cond-group ul {
+	display: grid;
+	gap: 6px;
+	padding-top: 4px;
+}
+.build-page .cond-group > summary .muted {
+	font-weight: 400;
+}
+
+@media (max-width: 1560px) {
+	.build-page .build-grid {
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+	}
+	.build-gear {
+		grid-row: span 2;
+	}
+	.build-stats {
+		position: relative;
+		top: auto;
+		grid-column: 2;
+		grid-row: 1;
+	}
+}
+@media (max-width: 960px) {
+	.build-page .build-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.build-gear,
+	.build-stats {
+		grid-column: auto;
+		grid-row: auto;
+	}
+	.build-hero-side {
+		justify-content: flex-start;
+	}
 }

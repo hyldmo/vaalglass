@@ -1,0 +1,120 @@
+{
+	"Metadata/Items/Weapons/OneHandWeapons/Wands/FixtureWand1": {
+		"path": "Art/2DItems/Weapons/OneHandWeapons/Wands/FixtureWand1",
+		"width": 1,
+		"height": 3
+	},
+	"Metadata/Items/Weapons/TwoHandWeapons/Staves/FixtureStaff1": {
+		"path": "Art/2DItems/Weapons/TwoHandWeapons/Staves/FixtureStaff1",
+		"width": 2,
+		"height": 4
+	},
+	"Metadata/Items/Armours/BodyArmours/FixtureRobe1": {
+		"path": "Art/2DItems/Armours/BodyArmours/FixtureRobe1",
+		"width": 2,
+		"height": 3
+	},
+	"Metadata/Items/Armours/BodyArmours/FixturePlate1": {
+		"path": "Art/2DItems/Armours/BodyArmours/FixturePlate1",
+		"width": 2,
+		"height": 3
+	},
+	"Metadata/Items/Armours/Gloves/FixtureWraps1": {
+		"path": "Art/2DItems/Armours/Gloves/FixtureWraps1",
+		"width": 2,
+		"height": 2
+	},
+	"Metadata/Items/Armours/Boots/FixtureBoots1": {
+		"path": "Art/2DItems/Armours/Boots/FixtureBoots1",
+		"width": 2,
+		"height": 2
+	},
+	"Metadata/Items/Rings/FixtureRing1": { "path": "Art/2DItems/Rings/FixtureRing1", "width": 1, "height": 1 },
+	"Metadata/Items/Amulets/FixtureAmulet1": { "path": "Art/2DItems/Amulets/FixtureAmulet1", "width": 1, "height": 1 },
+	"Metadata/Items/Jewels/FixtureJewel": { "path": "Art/2DItems/Jewels/FixtureJewel", "width": 1, "height": 1 },
+	"unique/emberwake": {
+		"path": "Art/2DItems/Weapons/OneHandWeapons/Wands/Uniques/Emberwake",
+		"width": 1,
+		"height": 3
+	},
+	"unique/hollow-vigil": {
+		"path": "Art/2DItems/Armours/BodyArmours/Uniques/Hollow Vigil",
+		"width": 2,
+		"height": 3
+	},
+	"unique/cinder-loop": { "path": "Art/2DItems/Rings/Uniques/CinderLoop", "width": 1, "height": 1 },
+	"unique/wayfarers-stride": {
+		"path": "Art/2DItems/Armours/Boots/Uniques/WayfarersStride",
+		"width": 2,
+		"height": 2
+	},
+	"unique/practice-jewel": { "path": "Art/2DItems/Jewels/Uniques/WinterMemory", "width": 1, "height": 1 },
+	"Metadata/Items/Gems/SkillGemEmberBolt": { "path": "Art/2DItems/Gems/Fixture/EmberBolt", "width": 1, "height": 1 },
+	"Metadata/Items/Gems/SkillGemFrostLance": {
+		"path": "Art/2DItems/Gems/Fixture/FrostLance",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SkillGemStaticOrb": { "path": "Art/2DItems/Gems/Fixture/StaticOrb", "width": 1, "height": 1 },
+	"Metadata/Items/Gems/SkillGemCinderField": {
+		"path": "Art/2DItems/Gems/Fixture/CinderField",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SkillGemBoneWard": { "path": "Art/2DItems/Gems/Fixture/BoneWard", "width": 1, "height": 1 },
+	"Metadata/Items/Gems/SkillGemRaiseThrall": {
+		"path": "Art/2DItems/Gems/Fixture/RaiseThrall",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemVolatileFuel": {
+		"path": "Art/2DItems/Gems/Fixture/Support/VolatileFuel",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemOverheat": {
+		"path": "Art/2DItems/Gems/Fixture/Support/Overheat",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemAshenHeritage": {
+		"path": "Art/2DItems/Gems/Fixture/Support/AshenHeritage",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemKindling": {
+		"path": "Art/2DItems/Gems/Fixture/Support/Kindling",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemForkingPath": {
+		"path": "Art/2DItems/Gems/Fixture/Support/ForkingPath",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemWideReach": {
+		"path": "Art/2DItems/Gems/Fixture/Support/WideReach",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemLingeringEcho": {
+		"path": "Art/2DItems/Gems/Fixture/Support/LingeringEcho",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemSwiftCasting": {
+		"path": "Art/2DItems/Gems/Fixture/Support/SwiftCasting",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemDeepChill": {
+		"path": "Art/2DItems/Gems/Fixture/Support/DeepChill",
+		"width": 1,
+		"height": 1
+	},
+	"Metadata/Items/Gems/SupportGemBrutalHand": {
+		"path": "Art/2DItems/Gems/Fixture/Support/BrutalHand",
+		"width": 1,
+		"height": 1
+	}
+}

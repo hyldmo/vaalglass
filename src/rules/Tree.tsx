@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import type { NormalizedBuild } from '../../workers/src/build'
 import type { AppRouter } from '../../workers/src/router'
 import { activeWeaponSets } from '../../workers/src/rules/validate'
 import { describeBuild } from '../combat/shared'
@@ -169,20 +170,28 @@ function layout(all: GraphNode[], ascendancy: string, className: string) {
 	}
 }
 
-export default function Tree() {
-	const { build, revision } = useBuild()
+/** Choices the /tree page makes when no build is loaded, and picks that override a build's saved ones. */
+type TreeOptions = {
+	chosenClass?: string
+	/** Null until the user picks one. An empty string means None. */
+	chosenAscendancy?: string | null
+	/** Chosen effect ID by variant node ID. An empty string means not chosen. */
+	picks?: Record<string, string>
+	weapon?: string
+	target?: string
+}
+
+const none: Record<string, string> = {}
+
+/** The graph, the layout for a class, and the analysis of a build's allocation. */
+function usePassiveTree(
+	build: NormalizedBuild | null | undefined,
+	revision: string | undefined,
+	{ chosenClass = '', chosenAscendancy = null, picks = none, weapon = '', target = '' }: TreeOptions = {}
+) {
 	const graph = trpc.rules.graph.useQuery({ revision })
 	const analysis = trpc.rules.tree.useMutation()
 	const { mutate } = analysis
-	const [chosenClass, setChosenClass] = useState('')
-	/** Null until the user picks one. An empty string means None. */
-	const [chosenAscendancy, setChosenAscendancy] = useState<string | null>(null)
-	const [weapon, setWeapon] = useState('')
-	const [target, setTarget] = useState('')
-	const [search, setSearch] = useState('')
-	const [showNearby, setShowNearby] = useState(false)
-	/** Chosen effect ID by variant node ID. An empty string means not chosen. */
-	const [picks, setPicks] = useState<Record<string, string>>({})
 
 	const nodes = graph.data?.nodes
 	const jewels = build?.treeSets.find(set => set.id === build.active.tree)?.jewels
@@ -198,7 +207,7 @@ export default function Tree() {
 			? chosenAscendancy
 			: (ascendancies[0] ?? '')
 	const view = useMemo(() => layout(nodes ?? [], ascendancy, className), [nodes, ascendancy, className])
-	// A build saves its choices as PoB variant overrides. A pick on this page replaces them.
+	// A build saves its choices as PoB variant overrides. A pick on the tree page replaces them.
 	const saved = build?.treeSets.find(set => set.id === build.active.tree)?.overrides.variants
 	const chosen = useMemo(
 		() => Object.fromEntries(Object.entries({ ...saved, ...picks }).filter(([, id]) => id)),
@@ -217,8 +226,6 @@ export default function Tree() {
 		return new Set(view.list.flatMap(node => (met(node) ? [] : [node.id])))
 	}, [build, view, chosen])
 
-	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
-
 	useEffect(() => {
 		if (!className) return
 		const sets = build && activeWeaponSets(build)
@@ -236,6 +243,77 @@ export default function Tree() {
 			choices: chosen
 		})
 	}, [build, className, ascendancy, target, mutate, weapon, graph.data?.snapshot.revision, chosen])
+
+	return {
+		graph,
+		analysis,
+		options,
+		className,
+		ascendancies,
+		ascendancy,
+		view,
+		chosen,
+		locked,
+		jewels: jewels?.length ? { items: jewels, revision: graph.data?.snapshot.revision } : undefined,
+		/** Only classes with ascendancies have an art sheet. */
+		artClass: ascendancies.length ? className : ''
+	}
+}
+
+const noNearby = new Set<string>()
+
+/** A loaded build's tree: its allocation, path and jewels on the map. A click on a node shows the path to it. */
+export function BuildTree({ build, revision }: { build: NormalizedBuild; revision?: string }) {
+	const [target, setTarget] = useState('')
+	const { graph, analysis, view, locked, jewels, artClass } = usePassiveTree(build, revision, { target })
+	const result = analysis.data
+	const marks = useMemo(
+		() => ({
+			connected: new Set(result?.connected),
+			path: new Set(result?.path),
+			loose: new Set(result?.disconnected),
+			nearby: noNearby
+		}),
+		[result]
+	)
+	const error = graph.error ?? analysis.error
+	if (error)
+		return (
+			<p role="alert" className="error">
+				{error.message}
+			</p>
+		)
+	if (!graph.data) return <p className="muted">Loading…</p>
+	if (!graph.data.nodes.length) return <p className="muted">No passive tree data in this catalog.</p>
+	return (
+		<PassiveMap
+			view={view}
+			tree={graph.data.snapshot.tree}
+			artClass={artClass}
+			marks={marks}
+			allocated={build.nodes}
+			jewels={jewels}
+			locked={locked}
+			target={target}
+			onSelect={id => setTarget(id === target ? '' : id)}
+		/>
+	)
+}
+
+export default function Tree() {
+	const { build, revision } = useBuild()
+	const [chosenClass, setChosenClass] = useState('')
+	const [chosenAscendancy, setChosenAscendancy] = useState<string | null>(null)
+	const [weapon, setWeapon] = useState('')
+	const [target, setTarget] = useState('')
+	const [search, setSearch] = useState('')
+	const [showNearby, setShowNearby] = useState(false)
+	const [picks, setPicks] = useState<Record<string, string>>({})
+	const { graph, analysis, options, className, ascendancies, ascendancy, view, chosen, locked, jewels, artClass } =
+		usePassiveTree(build, revision, { chosenClass, chosenAscendancy, picks, weapon, target })
+	const nodes = graph.data?.nodes
+
+	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
 
 	const result = analysis.data
 	const marks = useMemo(
@@ -356,13 +434,10 @@ export default function Tree() {
 						<PassiveMap
 							view={view}
 							tree={graph.data?.snapshot.tree ?? ''}
-							// Only classes with ascendancies have an art sheet.
-							artClass={ascendancies.length ? className : ''}
+							artClass={artClass}
 							marks={marks}
 							allocated={build?.nodes}
-							jewels={
-								jewels?.length ? { items: jewels, revision: graph.data?.snapshot.revision } : undefined
-							}
+							jewels={jewels}
 							locked={locked}
 							target={target}
 							onSelect={selectTarget}

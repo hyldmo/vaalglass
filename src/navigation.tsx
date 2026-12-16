@@ -9,9 +9,9 @@ import {
 	ListFilter,
 	Map as MapIcon,
 	Menu,
-	MonitorDown,
 	Network,
 	NotebookText,
+	Plug,
 	Shapes,
 	Swords,
 	UserRound
@@ -28,7 +28,7 @@ const sections = [
 			['/build', 'Build editor', NotebookText],
 			['/compare', 'Compare', ArrowLeftRight],
 			['/game', 'Game files', UserRound],
-			['/helper', 'Desktop helper', MonitorDown]
+			['/helper', 'Integrations', Plug]
 		]
 	],
 	[
@@ -102,7 +102,7 @@ export function Navigation({ children }: { children?: ReactNode }) {
 					{children ?? (
 						<Link to="/build" className="outline-button">
 							<NotebookText size={16} aria-hidden="true" />
-							{build ? `Level ${build.level} ${build.className}` : 'Import build'}
+							{build ? `Level ${build.level} ${build.ascendancy || build.className}` : 'Import build'}
 						</Link>
 					)}
 				</div>

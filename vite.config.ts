@@ -7,20 +7,8 @@ const isTest = process.env.VITEST === 'true'
 
 const apiOrigin = `http://localhost:${process.env.API_PORT || 8788}`
 const proxy: ProxyOptions = {
-	target: apiOrigin,
-	changeOrigin: true,
-	configure(server) {
-		// Wrangler reconstructs the local URL with its own port. Forward only same-origin loopback requests.
-		server.on('proxyReq', (outgoing, request) => {
-			const origin = request.headers.origin
-			if (
-				origin === `http://${request.headers.host}` &&
-				/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
-			) {
-				outgoing.setHeader('Origin', apiOrigin)
-			}
-		})
-	}
+	// OAuth metadata and redirects must name the same origin as the studio.
+	target: apiOrigin
 }
 
 export default defineConfig({
@@ -83,7 +71,8 @@ export default defineConfig({
 		proxy: {
 			'/api': proxy,
 			'/filter': proxy,
-			'/mcp': proxy
+			'/mcp': proxy,
+			'/.well-known/oauth-': proxy
 		}
 	}
 })

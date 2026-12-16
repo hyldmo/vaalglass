@@ -3,7 +3,7 @@ import type { Calculator } from '../../workers/src/engine'
 import { useBuild } from '../lib/build'
 import type { Reply, Request } from './pob.worker'
 
-function browserCalculator(signal: AbortSignal, revision?: string): Calculator {
+export function browserCalculator(signal: AbortSignal, revision?: string): Calculator {
 	return jobs =>
 		new Promise((resolve, reject) => {
 			signal.throwIfAborted()

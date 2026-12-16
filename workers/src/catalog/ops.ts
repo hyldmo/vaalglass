@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { sharedFamily, supportFit, spawnWeight as weightFor } from '../rules/validate'
 import { type Catalog, CatalogGap, type Entry, type Kind } from './catalog'
 
@@ -15,6 +16,54 @@ export function summary(entry: Entry, note?: string): Summary {
 
 export function meta({ snapshot: { revision, game, tree, coverage } }: Catalog) {
 	return { revision, game, tree, coverage }
+}
+
+/** Image path without extension, then width and height in inventory cells. */
+export type ArtCells = [path: string, width: number, height: number]
+const artByCatalog = new WeakMap<Catalog, Record<'unique' | 'base' | 'gem', Record<string, ArtCells>>>()
+
+/** Inventory art by name for uniques, bases (runes included) and gems. Built once per loaded release. */
+export function art(catalog: Catalog) {
+	let maps = artByCatalog.get(catalog)
+	if (maps) return maps
+	maps = { unique: {}, base: {}, gem: {} }
+	// Gems sort before bases, so a gem base that repeats a gem name is skipped.
+	for (const { kind, name, fields } of catalog.entries) {
+		const found = fields.art as { path: string; width: number; height: number } | undefined
+		const group = kind === 'spell' || kind === 'support' ? 'gem' : kind
+		if (found && (group === 'gem' || group === 'unique' || (group === 'base' && !maps.gem[name])))
+			maps[group][name] ??= [found.path, found.width, found.height]
+	}
+	artByCatalog.set(catalog, maps)
+	return maps
+}
+
+// RePoE has art for uniques that PoB does not list, such as The Leviathan.
+const repoeUnique = z.object({
+	name: z.string(),
+	inventory_width: z.number().int().min(1).max(4),
+	inventory_height: z.number().int().min(1).max(4),
+	visual_identity: z.object({ dds_file: z.string().regex(/^Art\/[\w /'-]+\.dds$/) })
+})
+
+/** Unique art by name from RePoE, cached by Cloudflare for a day. Empty when RePoE cannot be reached. */
+export async function repoeUniqueArt(): Promise<Record<string, ArtCells>> {
+	try {
+		const response = await fetch('https://repoe-fork.github.io/poe2/uniques.json', {
+			cf: { cacheEverything: true, cacheTtl: 86_400 }
+		})
+		if (!response.ok) return {}
+		return Object.fromEntries(
+			Object.values((await response.json()) as Record<string, unknown>).flatMap(row => {
+				const parsed = repoeUnique.safeParse(row)
+				if (!parsed.success) return []
+				const { name, visual_identity, inventory_width, inventory_height } = parsed.data
+				return [[name, [visual_identity.dds_file.slice(0, -4), inventory_width, inventory_height] as ArtCells]]
+			})
+		)
+	} catch {
+		return {}
+	}
 }
 
 function score(entry: Entry, query: string) {

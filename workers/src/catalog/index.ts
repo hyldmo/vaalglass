@@ -15,11 +15,13 @@ import {
 	revisionSchema
 } from './catalog'
 import {
+	art,
 	availableMods,
 	explain,
 	inspect,
 	meta,
 	related,
+	repoeUniqueArt,
 	resolve,
 	search,
 	statSources,
@@ -102,7 +104,15 @@ export const router = t.router({
 		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => explain(catalog, input.topic))),
 	statSources: publicProcedure
 		.input(z.object({ stat: ref, revision }))
-		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => statSources(catalog, input.stat)))
+		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => statSources(catalog, input.stat))),
+	// About 420 kB of JSON, 58 kB gzipped, for game 1.0.0.4.3. Clients keep it for the session.
+	art: publicProcedure.input(z.object({ revision }).default({})).query(async ({ ctx, input }) => {
+		const [found, extra] = await Promise.all([
+			withCatalog(ctx.env, input.revision, catalog => ({ catalog: meta(catalog), ...art(catalog) })),
+			repoeUniqueArt()
+		])
+		return { ...found, unique: { ...extra, ...found.unique } }
+	})
 })
 
 export function register(mcp: McpServer, env: Bindings) {

@@ -1,11 +1,11 @@
-import { Check, Download, Unlink, X } from 'lucide-react'
+import { Check, Copy, Download, Unlink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccount } from './lib/account'
 import { authClient } from './lib/auth'
 import { trpc } from './lib/trpc'
 
 export function meta() {
-	return [{ title: 'Desktop helper · Vaalglass' }]
+	return [{ title: 'Integrations · Vaalglass' }]
 }
 
 const DOWNLOAD = '/api/helper/download'
@@ -14,24 +14,15 @@ function describe(error: { message?: string; error_description?: string } | null
 	return error?.error_description || error?.message || fallback
 }
 
-export default function Helper() {
+export default function Integrations() {
 	const { user, button, form, error } = useAccount()
 	const [userCode] = useState(() =>
 		typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('user_code')
 	)
 	return (
 		<main className="page">
-			<h1>Desktop helper</h1>
-			<p>
-				Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. It also
-				saves the filters and builds on that PC to your account, including the online filters the game synced,
-				so you can open them on any computer. Press F7 in the game to price the rewards in an open Runeshape
-				Combinations panel. Turn this off with In-game panels in the tray menu.
-			</p>
+			<h1>Integrations</h1>
 			<div className="actions">
-				<a className="primary-button" href={DOWNLOAD}>
-					<Download size={15} aria-hidden="true" /> Download for Windows
-				</a>
 				{user && <span className="muted">{user.name}</span>}
 				{button}
 			</div>
@@ -42,8 +33,58 @@ export default function Helper() {
 			)}
 			{form}
 			{userCode && <Approve key={user?.id} userCode={userCode} signedIn={Boolean(user)} />}
+			<McpConnection />
+			<section className="panel">
+				<h2>Desktop helper</h2>
+				<p>
+					Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. It
+					also saves the filters and builds on that PC to your account, including the online filters the game
+					synced, so you can open them on any computer. Press F7 in the game to price the rewards in an open
+					Runeshape Combinations panel. Turn this off with In-game panels in the tray menu.
+				</p>
+				<div className="actions">
+					<a className="primary-button" href={DOWNLOAD}>
+						<Download size={15} aria-hidden="true" /> Download for Windows
+					</a>
+				</div>
+			</section>
 			{user && <Connected key={user.id} />}
 		</main>
+	)
+}
+
+function McpConnection() {
+	const [url, setUrl] = useState('')
+	const [notice, setNotice] = useState('')
+	useEffect(() => setUrl(new URL('/mcp', window.location.origin).href), [])
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(url)
+			setNotice('MCP URL copied.')
+		} catch {
+			setNotice('Select the URL to copy it.')
+		}
+	}
+
+	return (
+		<section className="panel">
+			<h2>ChatGPT and other MCP clients</h2>
+			<p>
+				Add Vaalglass as a custom MCP server with OAuth to use the builds and loot filters saved to your
+				account.
+			</p>
+			<label className="field">
+				MCP URL
+				<input type="url" readOnly value={url} />
+			</label>
+			<div className="actions">
+				<button className="outline-button" type="button" onClick={copy} disabled={!url}>
+					<Copy size={15} aria-hidden="true" /> Copy MCP URL
+				</button>
+				{notice && <span role="status">{notice}</span>}
+			</div>
+		</section>
 	)
 }
 

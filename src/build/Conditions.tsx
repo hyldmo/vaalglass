@@ -1,0 +1,189 @@
+import { X } from 'lucide-react'
+import { useState } from 'react'
+import type { BuildEdit, ConfigValue, NormalizedBuild } from '../../workers/src/build'
+
+type Save = (name: string, value: ConfigValue | null) => void
+type Row = { name: string; label: string; value: ConfigValue }
+
+const ORDER = ['Conditions', 'Charges', 'Counts', 'Other', 'Quest rewards']
+const PREFIXES: Record<string, string> = { condition: 'Conditions', multiplier: 'Counts', use: 'Charges' }
+
+// "useFrenzyCharges" reads "Frenzy charges"; acronyms such as "ES" keep their case.
+const sentence = (key: string) =>
+	key
+		.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+		.replace(/([a-z\d])([A-Z])/g, '$1 $2')
+		.split(/[\s_]+/)
+		.map((word, index) =>
+			word.length > 1 && word === word.toUpperCase()
+				? word
+				: index
+					? word.toLowerCase()
+					: word[0].toUpperCase() + word.slice(1).toLowerCase()
+		)
+		.join(' ')
+
+function describe(key: string): [group: string, label: string] {
+	const quest = /^quest(Act \d+|Interlude \d+)(.*)$/.exec(key)
+	if (quest) return ['Quest rewards', `${quest[1]} · ${quest[2].replace(/([a-z'])([A-Z])/g, '$1 · $2')}`]
+	const prefix = /^(condition|multiplier|use)(.+)$/.exec(key)
+	return prefix ? [PREFIXES[prefix[1]], sentence(prefix[2])] : ['Other', sentence(key)]
+}
+
+export function Conditions({ build, apply }: { build: NormalizedBuild; apply: (...edits: BuildEdit[]) => void }) {
+	const set = build.configSets.find(entry => entry.id === build.active.config)
+	const setId = set?.id ?? '1'
+	const save: Save = (name, value) => apply({ op: 'config', set: setId, name, value })
+	const grouped = new Map<string, Row[]>()
+	for (const [name, value] of Object.entries(set?.inputs ?? {})) {
+		const [group, label] = describe(name)
+		grouped.set(group, [...(grouped.get(group) ?? []), { name, label, value }])
+	}
+	return (
+		<div className="conditions">
+			{ORDER.filter(group => grouped.has(group)).map(group => (
+				<Group key={group} name={group} rows={grouped.get(group) ?? []} save={save} />
+			))}
+			<details className="cond-group">
+				<summary>Raw options</summary>
+				<RawOptions key={setId} inputs={set?.inputs ?? {}} save={save} />
+			</details>
+		</div>
+	)
+}
+
+function Group({ name, rows, save }: { name: string; rows: Row[]; save: Save }) {
+	const list = (
+		<ul>
+			{rows.map(row => (
+				<li key={`${row.name}-${String(row.value)}`}>
+					<Option {...row} save={save} />
+				</li>
+			))}
+		</ul>
+	)
+	return name === 'Quest rewards' ? (
+		<details className="cond-group">
+			<summary>
+				{name}{' '}
+				<span className="muted">
+					{rows.filter(row => row.value === true).length} of {rows.length}
+				</span>
+			</summary>
+			{list}
+		</details>
+	) : (
+		<div className="cond-group">
+			<h3>{name}</h3>
+			{list}
+		</div>
+	)
+}
+
+function Option({ name, label, value, save }: Row & { save: Save }) {
+	if (typeof value === 'boolean')
+		return (
+			<label className="inline">
+				<input type="checkbox" checked={value} onChange={event => save(name, event.target.checked)} />
+				{label}
+			</label>
+		)
+	return (
+		<label className="inline">
+			<span>{label}</span>
+			<input
+				className={typeof value === 'number' ? 'num-input' : undefined}
+				type={typeof value === 'number' ? 'number' : 'text'}
+				step="any"
+				defaultValue={value}
+				onBlur={event => {
+					const next = typeof value === 'number' ? Number(event.target.value) : event.target.value
+					if (next !== value) save(name, next)
+				}}
+			/>
+		</label>
+	)
+}
+
+function RawOptions({ inputs, save }: { inputs: Record<string, ConfigValue>; save: Save }) {
+	const [type, setType] = useState<'number' | 'boolean' | 'string'>('number')
+	return (
+		<div className="build-form">
+			{Object.keys(inputs).length > 0 && (
+				<table className="data-table">
+					<tbody>
+						{Object.entries(inputs).map(([name, value]) => (
+							<tr key={`${name}-${String(value)}`}>
+								<th scope="row">{name}</th>
+								<td>{String(value)}</td>
+								<td>
+									<button
+										type="button"
+										className="quiet-button"
+										aria-label={`Remove ${name}`}
+										onClick={() => save(name, null)}
+									>
+										<X size={14} aria-hidden="true" />
+									</button>
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			)}
+			<form
+				className="actions"
+				key={Object.keys(inputs).length}
+				onSubmit={event => {
+					event.preventDefault()
+					const form = new FormData(event.currentTarget)
+					const raw = String(form.get('value'))
+					save(
+						String(form.get('name')).trim(),
+						type === 'boolean' ? raw === 'true' : type === 'number' ? Number(raw) : raw
+					)
+				}}
+			>
+				<label>
+					Option
+					<input name="name" required pattern="[A-Za-z][A-Za-z0-9_]{0,63}" placeholder="enemyLevel" />
+				</label>
+				<label>
+					Type
+					<select
+						name="type"
+						value={type}
+						onChange={event => setType(event.target.value as 'number' | 'boolean' | 'string')}
+					>
+						<option value="number">Number</option>
+						<option value="boolean">Boolean</option>
+						<option value="string">Text</option>
+					</select>
+				</label>
+				{type === 'boolean' ? (
+					<label>
+						Value
+						<select name="value" defaultValue="true">
+							<option value="true">True</option>
+							<option value="false">False</option>
+						</select>
+					</label>
+				) : (
+					<label>
+						Value
+						<input
+							name="value"
+							type={type === 'number' ? 'number' : 'text'}
+							step={type === 'number' ? 'any' : undefined}
+							required
+							placeholder={type === 'number' ? '83' : 'Pinnacle'}
+						/>
+					</label>
+				)}
+				<button type="submit" className="self-end outline-button">
+					Add
+				</button>
+			</form>
+		</div>
+	)
+}

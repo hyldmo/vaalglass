@@ -429,6 +429,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@better-auth/oauth-provider@npm:1.7.29":
+  version: 1.7.29
+  resolution: "@better-auth/oauth-provider@npm:1.7.29"
+  dependencies:
+    jose: "npm:^6.2.3"
+    zod: "npm:^4.5.4"
+  peerDependencies:
+    "@better-auth/core": ^1.7.29
+    "@better-auth/utils": ^0.4.2 || ^0.5.0
+    "@better-fetch/fetch": 1.3.3
+    better-auth: ^1.7.29
+    better-call: ~1.4.5
+  checksum: 10c0/b2f4f26a60de5694ad0d746037ce8f50eaa31177ec46d9988fd824e39720c7147f8c9748c992619d35e0fc28aa901f9ff2a3b436eb8132eaaafa900486cc4fca
+  languageName: node
+  linkType: hard
+
 "@better-auth/prisma-adapter@npm:1.7.29":
   version: 1.7.29
   resolution: "@better-auth/prisma-adapter@npm:1.7.29"
@@ -3035,15 +3051,23 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@vaalglass/workers@workspace:workers"
   dependencies:
+    "@better-auth/core": "npm:1.7.29"
+    "@better-auth/oauth-provider": "npm:1.7.29"
+    "@better-auth/utils": "npm:0.5.1"
+    "@better-fetch/fetch": "npm:1.3.3"
     "@hono/trpc-server": "npm:0.4.2"
     "@modelcontextprotocol/sdk": "npm:^1.32.2"
     "@trpc/server": "npm:11.9.0"
     "@vaalglass/db": "workspace:*"
     better-auth: "npm:^1.7.29"
     better-auth-steam: "npm:0.3.0"
+    better-call: "npm:1.4.6"
     esbuild: "npm:0.28.2"
     hono: "npm:^4.11.7"
+    jose: "npm:6.3.0"
+    kysely: "npm:0.29.9"
     miniflare: "npm:5.20261201.0-beta"
+    nanostores: "npm:1.5.5"
     re2js: "npm:^2.10.0"
     saxes: "npm:^6.0.0"
     typescript: "npm:5.9.3"
@@ -5662,7 +5686,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jose@npm:^6.1.3, jose@npm:^6.2.3":
+"jose@npm:6.3.0, jose@npm:^6.1.3, jose@npm:^6.2.3":
   version: 6.3.0
   resolution: "jose@npm:6.3.0"
   checksum: 10c0/2aee88737a925ca93c96687b3ea6ed17494017c5fc38ead15fa84eaa9db9410aad8236823a6a949dc177bc51c2736a1acb64b47bd57cf6de8d547396f01552a1
@@ -5811,7 +5835,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"kysely@npm:^0.28.17 || ^0.29.0":
+"kysely@npm:0.29.9, kysely@npm:^0.28.17 || ^0.29.0":
   version: 0.29.9
   resolution: "kysely@npm:0.29.9"
   checksum: 10c0/e8b3893bddf7035bb7db8b4e31f15cd1870551f525b4f69791e13ffc481e6f062cdb2f18c9c857da08f09277b62168a77e2d8b0f8e4388242adb4d1b88eae7ba
@@ -6495,7 +6519,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nanostores@npm:^1.3.0":
+"nanostores@npm:1.5.5, nanostores@npm:^1.3.0":
   version: 1.5.5
   resolution: "nanostores@npm:1.5.5"
   checksum: 10c0/8d7d2c8452e5e9345ed4bc053e7158334e7ab8e6488cd9400d365d81cc76867155bb579a658d7cb5791755216d32a59119518b2adb4078e0b2dbe2d5e46d6030

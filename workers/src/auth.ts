@@ -1,6 +1,8 @@
+import { oauthProvider } from '@better-auth/oauth-provider'
 import { type BetterAuthPlugin, betterAuth } from 'better-auth'
 import { bearer } from 'better-auth/plugins/bearer'
 import { deviceAuthorization } from 'better-auth/plugins/device-authorization'
+import { jwt } from 'better-auth/plugins/jwt'
 import { username } from 'better-auth/plugins/username'
 import { steamOpenID } from 'better-auth-steam'
 import { z } from 'zod'
@@ -9,10 +11,12 @@ export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<En
 	Partial<Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN'>>
 
 export const HELPER_CLIENT_ID = 'vaalglass-helper'
+export const MCP_SCOPE = 'mcp:read'
 
 const credentials = z.object({
 	username: z.string(),
-	password: z.string()
+	password: z.string(),
+	oauth_query: z.string().optional()
 })
 
 const usernameSignUp = {
@@ -62,6 +66,7 @@ export function authURL(env: Bindings, request: URL) {
 export function createAuth(env: Bindings, request: URL) {
 	const baseURL = authURL(env, request)
 	if (!baseURL) return null
+	const resource = new URL('/mcp', baseURL).href
 
 	return betterAuth({
 		appName: 'Vaalglass',
@@ -69,7 +74,7 @@ export function createAuth(env: Bindings, request: URL) {
 		secret: env.BETTER_AUTH_SECRET,
 		baseURL,
 		emailAndPassword: { enabled: true },
-		disabledPaths: ['/sign-in/email', '/sign-up/email'],
+		disabledPaths: ['/sign-in/email', '/sign-up/email', '/token'],
 		rateLimit: { enabled: true, storage: 'database' },
 		advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
 		plugins: [
@@ -78,6 +83,19 @@ export function createAuth(env: Bindings, request: URL) {
 			// The Vaalglass Helper signs in with a device code and then sends its session token as a bearer token.
 			deviceAuthorization({ validateClient: id => id === HELPER_CLIENT_ID, verificationUri: '/helper' }),
 			bearer(),
+			jwt({ disableSettingJwtHeader: true }),
+			oauthProvider({
+				loginPage: '/connect/sign-in',
+				consentPage: '/connect/consent',
+				scopes: [MCP_SCOPE, 'offline_access'],
+				grantTypes: ['authorization_code', 'refresh_token'],
+				allowDynamicClientRegistration: true,
+				allowUnauthenticatedClientRegistration: true,
+				clientRegistrationDefaultApplicationType: 'infer',
+				resources: [resource],
+				clientRegistrationDefaultResources: [resource],
+				accessTokenExpiresIn: 300
+			}),
 			...(env.STEAM_API_KEY ? [steamOpenID({ apiKey: env.STEAM_API_KEY })] : [])
 		]
 	})

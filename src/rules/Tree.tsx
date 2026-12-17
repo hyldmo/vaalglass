@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
+import { createTooltipController, Tooltip, TooltipContent } from '@ui-sdk/react/tooltip'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
 import type { AppRouter } from '../../workers/src/router'
 import { activeWeaponSets } from '../../workers/src/rules/validate'
+import { ItemTip, rarity } from '../build/ItemTip'
 import { describeBuild } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
@@ -44,6 +46,7 @@ type GraphNode = inferRouterOutputs<AppRouter>['rules']['graph']['nodes'][number
 type Box = [number, number, number]
 type Marks = { connected: Set<string>; path: Set<string>; loose: Set<string>; nearby: Set<string> }
 type State = 'Unallocated' | 'CanAllocate' | 'Allocated'
+type TreeSet = NormalizedBuild['treeSets'][number]
 
 function frameName(node: GraphNode, state: State) {
 	if (node.type === 'ascendancy-start') return 'frame:AscendancyStartNode'
@@ -194,7 +197,8 @@ function usePassiveTree(
 	const { mutate } = analysis
 
 	const nodes = graph.data?.nodes
-	const jewels = build?.treeSets.find(set => set.id === build.active.tree)?.jewels
+	const set = build?.treeSets.find(item => item.id === build.active.tree)
+	const jewels = set?.jewels
 	const options = useMemo(() => choices(nodes ?? []), [nodes])
 	const className = build?.className ?? (chosenClass || options.classes[0] || '')
 	// Alternates, such as Abyssal Lich, follow their base.
@@ -208,7 +212,7 @@ function usePassiveTree(
 			: (ascendancies[0] ?? '')
 	const view = useMemo(() => layout(nodes ?? [], ascendancy, className), [nodes, ascendancy, className])
 	// A build saves its choices as PoB variant overrides. A pick on the tree page replaces them.
-	const saved = build?.treeSets.find(set => set.id === build.active.tree)?.overrides.variants
+	const saved = set?.overrides.variants
 	const chosen = useMemo(
 		() => Object.fromEntries(Object.entries({ ...saved, ...picks }).filter(([, id]) => id)),
 		[saved, picks]
@@ -255,6 +259,7 @@ function usePassiveTree(
 		chosen,
 		locked,
 		jewels: jewels?.length ? { items: jewels, revision: graph.data?.snapshot.revision } : undefined,
+		attributes: set?.overrides,
 		/** Only classes with ascendancies have an art sheet. */
 		artClass: ascendancies.length ? className : ''
 	}
@@ -265,7 +270,9 @@ const noNearby = new Set<string>()
 /** A loaded build's tree: its allocation, path and jewels on the map. A click on a node shows the path to it. */
 export function BuildTree({ build, revision }: { build: NormalizedBuild; revision?: string }) {
 	const [target, setTarget] = useState('')
-	const { graph, analysis, view, locked, jewels, artClass } = usePassiveTree(build, revision, { target })
+	const { graph, analysis, view, chosen, locked, jewels, attributes, artClass } = usePassiveTree(build, revision, {
+		target
+	})
 	const result = analysis.data
 	const marks = useMemo(
 		() => ({
@@ -293,6 +300,8 @@ export function BuildTree({ build, revision }: { build: NormalizedBuild; revisio
 			marks={marks}
 			allocated={build.nodes}
 			jewels={jewels}
+			attributes={attributes}
+			chosen={chosen}
 			locked={locked}
 			target={target}
 			onSelect={id => setTarget(id === target ? '' : id)}
@@ -309,8 +318,20 @@ export default function Tree() {
 	const [search, setSearch] = useState('')
 	const [showNearby, setShowNearby] = useState(false)
 	const [picks, setPicks] = useState<Record<string, string>>({})
-	const { graph, analysis, options, className, ascendancies, ascendancy, view, chosen, locked, jewels, artClass } =
-		usePassiveTree(build, revision, { chosenClass, chosenAscendancy, picks, weapon, target })
+	const {
+		graph,
+		analysis,
+		options,
+		className,
+		ascendancies,
+		ascendancy,
+		view,
+		chosen,
+		locked,
+		jewels,
+		attributes,
+		artClass
+	} = usePassiveTree(build, revision, { chosenClass, chosenAscendancy, picks, weapon, target })
 	const nodes = graph.data?.nodes
 
 	const weaponSetKeys = Object.keys(build ? (activeWeaponSets(build) ?? {}) : {})
@@ -438,6 +459,8 @@ export default function Tree() {
 							marks={marks}
 							allocated={build?.nodes}
 							jewels={jewels}
+							attributes={attributes}
+							chosen={chosen}
 							locked={locked}
 							target={target}
 							onSelect={selectTarget}
@@ -622,6 +645,8 @@ const PassiveMap = memo(function PassiveMap({
 	marks,
 	allocated,
 	jewels,
+	attributes,
+	chosen,
 	locked,
 	target,
 	onSelect
@@ -632,6 +657,10 @@ const PassiveMap = memo(function PassiveMap({
 	marks: Marks
 	allocated?: string[]
 	jewels?: SocketedJewels
+	/** The build's attribute picks for "+5 to any Attribute" nodes. */
+	attributes?: TreeSet['overrides']
+	/** Chosen effect ID by variant node ID. */
+	chosen: Record<string, string>
 	/** Nodes whose unlock is not met. */
 	locked: Set<string>
 	target: string
@@ -641,6 +670,8 @@ const PassiveMap = memo(function PassiveMap({
 	const viewport = useRef<HTMLDivElement>(null)
 	const camera = useRef<Camera>({ live: view.full, drawn: view.full })
 	const drag = useRef({ x: 0, y: 0, box: view.full, moved: false })
+	// One tooltip for every node. Hovering a node moves it there.
+	const [tip] = useState(() => createTooltipController<GraphNode>())
 	const { data: sprites } = useQuery({
 		queryKey: ['tree-sprites', tree],
 		queryFn: () => loadSprites(tree, ['skills', 'skills-disabled', 'frame', 'group-background']),
@@ -765,6 +796,8 @@ const PassiveMap = memo(function PassiveMap({
 					aria-label="Passive tree map"
 					onPointerDown={event => {
 						drag.current = { x: event.clientX, y: event.clientY, box: camera.current.live, moved: false }
+						// A tap keeps a node's tooltip open, so a tap on empty map closes it.
+						if (!(event.target instanceof SVGCircleElement)) tip.close()
 					}}
 					onPointerMove={event => {
 						const start = drag.current
@@ -772,6 +805,7 @@ const PassiveMap = memo(function PassiveMap({
 						if (event.buttons !== 1 || !element) return
 						const [dx, dy] = [event.clientX - start.x, event.clientY - start.y]
 						if (!start.moved && Math.hypot(dx, dy) < 4) return
+						if (!start.moved) tip.close()
 						start.moved = true
 						const scale = unitsPerPixel(element, start.box[2])
 						const box: Box = [start.box[0] - dx * scale, start.box[1] - dy * scale, start.box[2]]
@@ -848,18 +882,14 @@ const PassiveMap = memo(function PassiveMap({
 										onSelect(node.id)
 									}
 								}}
-							>
-								<title>
-									{[
-										node.name,
-										node.text,
-										...node.variants.map(item => `• ${item.text}`),
-										locked.has(node.id) && `Locked: needs ${needs(node, view)}`
-									]
-										.filter(Boolean)
-										.join('\n')}
-								</title>
-							</circle>
+								onPointerEnter={event => {
+									// No tooltips while a drag pans across nodes.
+									if (!event.buttons) void tip.open({ payload: node, anchor: event.currentTarget })
+								}}
+								onPointerLeave={event => {
+									if (event.pointerType !== 'touch') tip.close()
+								}}
+							/>
 						)
 						if (!(sprites && frame)) return circle
 						const kind = node.kind === 'node' ? 'normal' : node.kind
@@ -882,6 +912,83 @@ const PassiveMap = memo(function PassiveMap({
 					})}
 				</svg>
 			</div>
+			<Tooltip controller={tip}>
+				<TooltipContent<GraphNode>
+					side="right"
+					align="start"
+					sideOffset={12}
+					collisionPadding={8}
+					className={({ payload: node }) => {
+						const jewel = node && jewelItem(node, jewels)
+						return `item-tip tip-${jewel ? rarity(jewel) : node && kindLabels[node.kind] ? node.kind : 'normal'}`
+					}}
+				>
+					{({ payload: node }) => {
+						if (!node) return null
+						const jewel = jewelItem(node, jewels)
+						if (jewel) return <ItemTip item={jewel} />
+						return (
+							<NodeTip
+								node={node}
+								attributes={attributes}
+								chosen={chosen[node.id]}
+								locked={locked.has(node.id) ? needs(node, view) : ''}
+							/>
+						)
+					}}
+				</TooltipContent>
+			</Tooltip>
 		</div>
 	)
 })
+
+/** A socketed jewel, shaped as an item for its tooltip. */
+function jewelItem(node: GraphNode, jewels?: SocketedJewels) {
+	const jewel = jewels?.items.find(item => item.nodeId === node.id)
+	// shortcut: the base name is not kept for tree jewels, so the tooltip shows the name only.
+	return jewel && { ...jewel, slot: '', base: jewel.name, rarity: /^Rarity: *(\w+)/im.exec(jewel.text)?.[1] ?? '' }
+}
+
+const kindLabels: Record<string, string> = { keystone: 'Keystone', notable: 'Notable' }
+
+/** A passive's tooltip, in the game's style: its stats, the chosen effect and what unlocks it. */
+function NodeTip({
+	node,
+	attributes,
+	chosen,
+	locked
+}: {
+	node: GraphNode
+	attributes?: TreeSet['overrides']
+	/** The chosen effect ID, when the node has a choice. */
+	chosen?: string
+	/** What a locked node needs. */
+	locked: string
+}) {
+	const attribute = (['strength', 'dexterity', 'intelligence'] as const).find(key =>
+		attributes?.[key].includes(node.id)
+	)
+	const text = attribute
+		? node.text.replace('any Attribute', attribute[0].toUpperCase() + attribute.slice(1))
+		: node.text
+	const picked = node.variants.filter(item => item.id === chosen)
+	const label = [node.ascendancy, kindLabels[node.kind]].filter(Boolean).join(' ')
+	return (
+		<>
+			<header>
+				<strong>{node.name}</strong>
+				{label && <span>{label}</span>}
+			</header>
+			{text && <section className="tip-mods whitespace-pre-line">{text}</section>}
+			{node.variants.length > 0 && (
+				<section className="tip-mods whitespace-pre-line">
+					{!picked.length && <p className="tip-props">Choose one:</p>}
+					{(picked.length ? picked : node.variants).map(item => (
+						<p key={item.id}>{item.text}</p>
+					))}
+				</section>
+			)}
+			{locked && <section className="tip-props">Locked: needs {locked}</section>}
+		</>
+	)
+}

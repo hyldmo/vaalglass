@@ -13,6 +13,7 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react'
 import type { BuildEdit, Item, NormalizedBuild } from '../../workers/src/build'
 import { SLOTS } from '../../workers/src/build/slots'
 import { type Art, useArt } from '../lib/art'
+import { details, ItemTip, rarity } from './ItemTip'
 import './equipment.css'
 
 type Place = [column: string, row: string]
@@ -45,32 +46,6 @@ const SIDE_ROWS = ['2 / 6', '6 / 10']
 // shortcut: reads two-handedness from the art path, so an item without art never ghosts into the off hand.
 const TWO_HANDED = /TwoHand|Bow|Staff|Crossbow|Talisman/i
 
-const PROPS = /^(Armour|Evasion Rating|Energy Shield|Quality|Rune):/
-const AFFIX = / \((implicit|rune|enchant)\)$/
-const clean = (line: string) => line.replace(/\{[^}]*\}/g, '').replace(AFFIX, '')
-
-/** Tooltip lines from Path of Building item text, or from text copied in the game. */
-function details(item: Item) {
-	const lines = item.text
-		.split('\n')
-		.map(line => line.trim())
-		.filter(Boolean)
-	const find = (pattern: RegExp) => lines.map(line => pattern.exec(line)?.[1]).find(Boolean)
-	const at = lines.findIndex(line => line.startsWith('Implicits:'))
-	const count = at < 0 ? 0 : Number(lines[at].slice(10))
-	// Game text lists its affixes in the blocks after the item level, and marks implicits, runes and enchants.
-	const blocks = item.text.split(/\n-{4,}\n/).map(block => block.split('\n').filter(Boolean))
-	const level = blocks.findIndex(block => block.some(line => line.startsWith('Item Level:')))
-	const affixes = blocks.slice(level < 0 ? 1 : level + 1).flat()
-	return {
-		props: lines.filter(line => PROPS.test(line) && line !== 'Quality: 0'),
-		implicits: (at < 0 ? affixes.filter(line => AFFIX.test(line)) : lines.slice(at + 1, at + 1 + count)).map(clean),
-		mods: (at < 0 ? affixes.filter(line => !AFFIX.test(line)) : lines.slice(at + 1 + count)).map(clean),
-		itemLevel: find(/^Item Level: (\d+)/),
-		requires: find(/^(?:LevelReq|Level): (\d+)/)
-	}
-}
-
 /** Rune names by socket, and null for an empty socket. Jewel sockets show the jewel instead. */
 function sockets(item: Item) {
 	const lines = item.text.split('\n')
@@ -82,8 +57,6 @@ function sockets(item: Item) {
 	const runes = lines.filter(line => line.startsWith('Rune:')).map(line => line.slice(5).trim())
 	return Array.from({ length: count }, (_, index) => runes[index] ?? null)
 }
-
-const rarity = (item: Item) => item.rarity.toLowerCase() || 'normal'
 
 function Picture({ art, className = 'item-art' }: { art?: Art; className?: string }) {
 	return art ? (
@@ -301,41 +274,6 @@ export function Equipment({
 				</DrawerContent>
 			</Drawer>
 		</div>
-	)
-}
-
-function ItemTip({ item }: { item: Item }) {
-	const { props, implicits, mods, itemLevel, requires } = details(item)
-	const meta = [itemLevel && `Item level ${itemLevel}`, requires && requires !== '0' && `Requires level ${requires}`]
-	return (
-		<>
-			<header>
-				<strong>{item.name}</strong>
-				{item.base !== item.name && <span>{item.base}</span>}
-			</header>
-			{props.length > 0 && (
-				<section className="tip-props">
-					{props.map(line => (
-						<p key={line}>{line}</p>
-					))}
-				</section>
-			)}
-			{meta.some(Boolean) && <section className="tip-props">{meta.filter(Boolean).join(' · ')}</section>}
-			{implicits.length > 0 && (
-				<section className="tip-implicit">
-					{implicits.map(line => (
-						<p key={line}>{line}</p>
-					))}
-				</section>
-			)}
-			{mods.length > 0 && (
-				<section className="tip-mods">
-					{mods.map(line => (
-						<p key={line}>{line}</p>
-					))}
-				</section>
-			)}
-		</>
 	)
 }
 

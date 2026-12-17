@@ -254,13 +254,18 @@ app.use('*', async (c, next) => {
 })
 
 // Only reviewed, public calculator bytes live in this prefix. Keep prior hashes readable during a release switch.
+// Cloudflare does not compress octet-stream, so a gzip copy at `<key>.gz` goes out as it is when present.
 app.get('/api/pob/:hash{[a-f0-9]{64}}', async c => {
-	const file = await c.env.CATALOG?.get(`browser/${c.req.param('hash')}`)
+	const key = `browser/${c.req.param('hash')}`
+	const packed = await c.env.CATALOG?.get(`${key}.gz`)
+	const file = packed ?? (await c.env.CATALOG?.get(key))
 	return file
 		? new Response(file.body, {
+				encodeBody: packed ? 'manual' : 'automatic',
 				headers: {
 					'Content-Type': 'application/octet-stream',
-					'Cache-Control': 'public, max-age=31536000, immutable',
+					...(packed && { 'Content-Encoding': 'gzip' }),
+					'Cache-Control': 'public, max-age=31536000, immutable, no-transform',
 					'X-Content-Type-Options': 'nosniff'
 				}
 			})

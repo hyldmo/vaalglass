@@ -21,7 +21,7 @@ import {
 	inspect,
 	meta,
 	related,
-	repoeUniqueArt,
+	repoeArt,
 	resolve,
 	search,
 	statSources,
@@ -105,13 +105,18 @@ export const router = t.router({
 	statSources: publicProcedure
 		.input(z.object({ stat: ref, revision }))
 		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => statSources(catalog, input.stat))),
-	// About 420 kB of JSON, 58 kB gzipped, for game 1.0.0.4.3. Clients keep it for the session.
+	// About 460 kB of JSON, 70 kB gzipped, for game 1.0.0.4.3. Clients keep it for the session.
 	art: publicProcedure.input(z.object({ revision }).default({})).query(async ({ ctx, input }) => {
 		const [found, extra] = await Promise.all([
 			withCatalog(ctx.env, input.revision, catalog => ({ catalog: meta(catalog), ...art(catalog) })),
-			repoeUniqueArt()
+			repoeArt()
 		])
-		return { ...found, unique: { ...extra, ...found.unique } }
+		return {
+			...found,
+			unique: { ...extra.unique, ...found.unique },
+			base: { ...extra.base, ...found.base },
+			gem: { ...extra.gem, ...found.gem }
+		}
 	})
 })
 

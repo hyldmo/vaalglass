@@ -38,32 +38,45 @@ export function art(catalog: Catalog) {
 	return maps
 }
 
-// RePoE has art for uniques that PoB does not list, such as The Leviathan.
-const repoeUnique = z.object({
+// RePoE has art for items that the catalog lacks, such as The Leviathan, or every base before a release with art.
+const repoeItem = z.object({
 	name: z.string(),
+	item_class: z.string().optional(),
+	release_state: z.string().optional(),
 	inventory_width: z.number().int().min(1).max(4),
 	inventory_height: z.number().int().min(1).max(4),
 	visual_identity: z.object({ dds_file: z.string().regex(/^Art\/[\w /'-]+\.dds$/) })
 })
 
-/** Unique art by name from RePoE, cached by Cloudflare for a day. Empty when RePoE cannot be reached. */
-export async function repoeUniqueArt(): Promise<Record<string, ArtCells>> {
+async function repoeRows(file: string) {
 	try {
-		const response = await fetch('https://repoe-fork.github.io/poe2/uniques.json', {
+		const response = await fetch(`https://repoe-fork.github.io/poe2/${file}`, {
 			cf: { cacheEverything: true, cacheTtl: 86_400 }
 		})
-		if (!response.ok) return {}
-		return Object.fromEntries(
-			Object.values((await response.json()) as Record<string, unknown>).flatMap(row => {
-				const parsed = repoeUnique.safeParse(row)
-				if (!parsed.success) return []
-				const { name, visual_identity, inventory_width, inventory_height } = parsed.data
-				return [[name, [visual_identity.dds_file.slice(0, -4), inventory_width, inventory_height] as ArtCells]]
-			})
-		)
+		if (!response.ok) return []
+		return Object.values((await response.json()) as Record<string, unknown>).flatMap(row => {
+			const parsed = repoeItem.safeParse(row)
+			return parsed.success ? [parsed.data] : []
+		})
 	} catch {
-		return {}
+		return []
 	}
+}
+
+/** Art by name from RePoE, cached by Cloudflare for a day. Empty when RePoE cannot be reached. */
+export async function repoeArt() {
+	const maps: ReturnType<typeof art> = { unique: {}, base: {}, gem: {} }
+	const [uniques, bases] = await Promise.all([repoeRows('uniques.json'), repoeRows('base_items.min.json')])
+	const cells = (row: z.output<typeof repoeItem>): ArtCells => [
+		row.visual_identity.dds_file.slice(0, -4),
+		row.inventory_width,
+		row.inventory_height
+	]
+	for (const row of uniques) maps.unique[row.name] ??= cells(row)
+	for (const row of bases)
+		if (row.release_state === 'released')
+			maps[row.item_class?.endsWith('Skill Gem') ? 'gem' : 'base'][row.name] ??= cells(row)
+	return maps
 }
 
 function score(entry: Entry, query: string) {

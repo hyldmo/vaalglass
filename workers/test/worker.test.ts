@@ -11,6 +11,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { afterAll, beforeAll, test } from 'vitest'
 import { unstable_getMiniflareWorkerOptions } from 'wrangler'
+import { type Check, summary } from '../src/companion/price'
+import { ringPrediction, ringText } from './stashsage'
 
 const openIdNamespace = 'http://specs.openid.net/auth/2.0'
 const steamPlayers = new Map([
@@ -42,6 +44,7 @@ beforeAll(async () => {
 			resourcePersistencePath: join(persist, 'v3'),
 			bindings: {
 				STEAM_API_KEY: 'steam-test-key',
+				STASHSAGE_API_KEY: 'stashsage-test-key',
 				BETTER_AUTH_SECRET: randomBytes(32).toString('hex')
 			},
 			outboundService: mockOutbound
@@ -752,6 +755,43 @@ test('helpers share runeshape trade prices per league once three players report 
 	assert.deepEqual(await read(['Rain of Blades'], 'Standard'), {})
 })
 
+test('F7 prices a copied rare from shared StashSage listings, and only its owner sees the check', async () => {
+	// Username accounts from their own addresses keep this test under the sign-in rate limits.
+	const register = async (username: string, address: string) => {
+		const registration = await fetch(new URL('/api/auth/sign-up/username', url), {
+			method: 'POST',
+			headers: { Origin: url.origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': address },
+			body: JSON.stringify({ username, password: randomBytes(24).toString('hex') })
+		})
+		assert.equal(registration.status, 200, await registration.clone().text())
+		return cookies(registration)
+	}
+	const owner = await register('PriceChecker', '198.51.100.4')
+	const other = await register('OtherPlayer', '198.51.100.5')
+	const check = (text: string, cookie?: string) => api('helper.checkItem', 'POST', { text }, cookie)
+	assert.equal((await check(ringText)).response.status, 401)
+	assert.equal((await check(ringText.replace('Rarity: Rare', 'Rarity: Magic'), owner)).response.status, 400)
+
+	const checked: Check = (await check(ringText, owner)).json.result.data
+	assert.equal(checked.league, 'Test League')
+	assert.equal(checked.asOf, '2026-12-14T06:00:00Z')
+	// The repeated Dusk Coil counts once, and the unpriced ring matches without setting the range.
+	assert.equal(summary(checked), '12–16 ex · 6 of 9')
+	const stored = (await api('helper.itemCheck', 'GET', undefined, owner)).json.result.data
+	assert.deepEqual(stored, checked)
+	// Only the parse is stored, never the copied text.
+	assert.ok(!JSON.stringify(stored).includes('Item Level'))
+	assert.equal((await api('helper.itemCheck', 'GET', undefined, other)).json.result.data, null)
+
+	const named = async (name: string) =>
+		((await check(ringText.replace('Gale Coil', name), owner)).json.result.data as Check).error
+	assert.equal(await named('Wrong Coil'), 'StashSage answered for another league.')
+	assert.equal(await named('Busy Coil'), 'StashSage is busy. Try again in 30 s.')
+	// During the cooldown a cached item still works, and a new one waits without asking StashSage.
+	assert.equal(summary((await check(ringText, other)).json.result.data), '12–16 ex · 6 of 9')
+	assert.match(String(await named('Late Coil')), /^StashSage is busy\. Try again in \d+ s\.$/)
+})
+
 test('the helper download follows the latest release manifest, and only into this repository', async () => {
 	const download = () => fetch(new URL('/api/helper/download', url), { redirect: 'manual' })
 	const setup = `${releases}/download/v1.1.0/VaalglassHelperSetup.exe`
@@ -793,6 +833,34 @@ async function mockOutbound(request: Request) {
 					}
 				]
 			}
+		})
+	}
+	if (request.method === 'POST' && endpoint.href === 'https://stashsage-serve.fly.dev/predict') {
+		assert.equal(request.headers.get('X-API-Key'), 'stashsage-test-key')
+		const body = await request.json<{ item_text: string; league: string }>()
+		assert.deepEqual({ ...body, item_text: '' }, { item_text: '', league: 'test-league', source: 'vaalglass' })
+		const name = body.item_text.split('\r\n')[2]
+		if (name === 'Busy Coil')
+			return Response.json({ error: { code: 'rate_limited' } }, { status: 429, headers: { 'Retry-After': '30' } })
+		if (name === 'Wrong Coil')
+			return Response.json({
+				...ringPrediction,
+				league: { id: 'test-league', label: 'Test League', defaulted: true }
+			})
+		assert.equal(body.item_text, ringText)
+		const [dusk, ...rest] = ringPrediction.knn.neighbors
+		const unpriced = { ...dusk, item_name: 'Ash Loop', price_exalts: null }
+		return Response.json({ ...ringPrediction, knn: { neighbors: [dusk, ...rest, dusk, unpriced] } })
+	}
+	if (request.method === 'GET' && endpoint.href === 'https://stashsage-serve.fly.dev/leagues') {
+		assert.equal(request.headers.get('X-API-Key'), 'stashsage-test-key')
+		// Old League is retired, so poe.ninja no longer lists it.
+		return Response.json({
+			default_league: 'test-league',
+			leagues: [
+				{ id: 'test-league', label: 'Test League' },
+				{ id: 'old-league', label: 'Old League' }
+			]
 		})
 	}
 	if (request.method === 'GET' && endpoint.href === 'https://poe.ninja/poe2/api/economy/leagues') {

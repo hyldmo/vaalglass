@@ -1524,3 +1524,217 @@ fieldset {
 		font-size: 15px;
 	}
 }
+
+/* F7 price check. The comparison sits beside the results on wide screens and below the trade button otherwise, so it
+   never covers the controls. */
+.price {
+	width: min(100%, 30rem);
+	font-variant-numeric: tabular-nums;
+}
+.price kbd {
+	padding: 1px 6px;
+	font: 600 0.78rem var(--sans);
+	color: var(--gold-hi);
+	border: 1px solid var(--gold-dim);
+	box-shadow: 0 1px var(--gold-dim);
+}
+.price-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--outline);
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+.price-head > :first-child {
+	color: var(--ink);
+}
+.price-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+	margin-bottom: 2px;
+}
+.price-estimate {
+	font: 600 1.9rem / 1.25 var(--display);
+	color: var(--gold-hi);
+}
+.price-estimate.plain {
+	font-size: 1.3rem;
+}
+.price-filters {
+	display: grid;
+	gap: 8px;
+	padding: 10px 0;
+	border-block: 1px dashed var(--outline);
+}
+.price-fields {
+	display: grid;
+	gap: 6px;
+}
+.price-filter {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 15% 17% 17%;
+	align-items: center;
+	column-gap: 6px;
+	font-size: 0.88rem;
+}
+.price-filter label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 30px;
+	line-height: 1.2;
+}
+.price-filter label input {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	margin: 0;
+}
+.price-filter > span {
+	text-align: right;
+}
+.price-filter:has(:checked) label {
+	font-weight: 600;
+	color: var(--gold-hi);
+}
+.price-filter-head {
+	font-size: 0.78rem;
+	color: var(--muted);
+}
+.price-filter-head > span:first-child {
+	text-align: left;
+}
+.price-filter-head > span:nth-last-child(-n + 2) {
+	padding-right: 7px;
+}
+.price-filter input[type="number"] {
+	height: 30px;
+	padding: 2px 6px;
+	text-align: right;
+	appearance: textfield;
+}
+.price-filter input::-webkit-inner-spin-button {
+	appearance: none;
+}
+.price-filter input:disabled {
+	opacity: 0.45;
+}
+.price-filter input[aria-invalid="true"] {
+	border-color: var(--ruby-hi);
+}
+.price-results {
+	position: relative;
+	display: grid;
+	gap: 8px;
+}
+.price-list-head,
+.page .price-offer {
+	display: grid;
+	column-gap: 6px;
+	align-items: center;
+	padding: 6px;
+	text-align: left;
+}
+.price-list-head {
+	padding-block: 0;
+	font-size: 0.78rem;
+	line-height: 1.2;
+	color: var(--muted);
+	overflow-wrap: normal;
+}
+.page .price-offer {
+	width: 100%;
+	min-height: 36px;
+	font-size: 0.88rem;
+	font-weight: 400;
+	color: var(--ink);
+	background: none;
+	border: 0;
+	border-top: 1px solid var(--outline);
+}
+.price-offer span:nth-last-child(2) {
+	font-size: 0.8rem;
+}
+.page .price-offer strong {
+	white-space: nowrap;
+	color: var(--gold-hi);
+}
+.page .price-offer:hover,
+.page .price-offer[aria-expanded="true"],
+.page .price-offer:focus-visible {
+	background: #1d140e;
+	box-shadow: inset 3px 0 var(--gold);
+}
+.page .price-offer.held {
+	background: #23170f;
+	box-shadow:
+		inset 3px 0 var(--gold),
+		inset 0 0 0 1px var(--gold-dim);
+}
+.price-footer {
+	padding-top: 10px;
+	border-top: 1px solid var(--outline);
+}
+.price-inspector {
+	gap: 8px;
+	margin-top: 4px;
+	box-shadow: 0 6px 18px #0008;
+}
+.price-inspector table {
+	font-size: 0.86rem;
+}
+.price-inspector :is(td, th) {
+	padding: 4px 6px;
+	text-align: right;
+}
+.price-inspector :is(td, th):first-child {
+	text-align: left;
+}
+.price-inspector td:not(:first-child) {
+	white-space: nowrap;
+}
+.price-inspector tr.emphasis {
+	font-weight: 600;
+	color: var(--gold-hi);
+	background: #23170f;
+}
+@media (min-width: 1180px) {
+	.price-inspector {
+		position: absolute;
+		top: 0;
+		left: calc(100% + 52px);
+		width: 21rem;
+		margin: 0;
+	}
+}
+@media (max-width: 390px) {
+	.price-filter,
+	.page .price-offer,
+	.price-inspector table {
+		font-size: 0.8rem;
+	}
+	.price-filter {
+		column-gap: 4px;
+	}
+	.page .price-offer,
+	.price-list-head {
+		padding-inline: 4px;
+	}
+	.price-offer span:nth-last-child(2) {
+		font-size: 0.74rem;
+	}
+	.panel .price-inspector {
+		padding: 10px;
+	}
+}
+.price-flag {
+	font-style: normal;
+	color: #ffb0a7;
+}

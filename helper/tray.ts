@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-const ACTIONS = ['open', 'quit', 'panels on', 'panels off'] as const
+const ACTIONS = ['open', 'quit', 'panels on', 'panels off', 'prices on', 'prices off'] as const
 type Action = (typeof ACTIONS)[number]
 
 // Console.In reads synchronously in Windows PowerShell 5.1, so read standard input with a StreamReader instead.
@@ -25,6 +25,22 @@ $panels.CheckOnClick = $true
 $panels.Checked = $env:VAALGLASS_PANELS -eq 'on'
 $panels.add_Click({ [Console]::Out.WriteLine($(if ($panels.Checked) { 'panels on' } else { 'panels off' })) })
 $null = $menu.Items.Add($panels)
+# Price checks start off. Turning them on explains what F7 copies and sends first.
+$prices = New-Object Windows.Forms.ToolStripMenuItem 'Price rare items (F7)'
+$prices.Checked = $env:VAALGLASS_PRICES -eq 'on'
+$prices.add_Click({
+	if ($prices.Checked) {
+		$prices.Checked = $false
+		[Console]::Out.WriteLine('prices off')
+		return
+	}
+	$text = "F7 on a hovered rare item presses Ctrl+C in Path of Exile 2. The item text replaces your clipboard.\`n\`nThe helper sends that text through Vaalglass to StashSage, which finds similar listings. Vaalglass keeps only the parsed stats with your account. The Price check page shows the result.\`n\`nTurn on price checks?"
+	if ([Windows.Forms.MessageBox]::Show($text, 'Vaalglass Helper', 'YesNo', 'Information') -eq 'Yes') {
+		$prices.Checked = $true
+		[Console]::Out.WriteLine('prices on')
+	}
+})
+$null = $menu.Items.Add($prices)
 $menu.Items.Add('Quit').add_Click({ [Console]::Out.WriteLine('quit') })
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ [Console]::Out.WriteLine('open') })
@@ -54,11 +70,12 @@ $timer.Start()
 /**
  * Shows the helper in the Windows notification area. A hidden PowerShell child owns the icon, so the helper needs
  * no native module. Returns a function that sets the status line in the menu and the tooltip.
- * The In-game panels item starts checked when `panels` is true and reports each change.
+ * The In-game panels and Price rare items entries start checked when `panels` and `prices` are true and report each change.
  */
 export function startTray(
 	version: string,
 	panels: boolean,
+	prices: boolean,
 	onAction: (action: Action) => void,
 	log: (line: string) => void
 ) {
@@ -79,7 +96,8 @@ export function startTray(
 				...process.env,
 				VAALGLASS_EXE: process.execPath,
 				VAALGLASS_VERSION: version,
-				VAALGLASS_PANELS: panels ? 'on' : 'off'
+				VAALGLASS_PANELS: panels ? 'on' : 'off',
+				VAALGLASS_PRICES: prices ? 'on' : 'off'
 			}
 		}
 	)

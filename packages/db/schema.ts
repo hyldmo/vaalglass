@@ -161,6 +161,39 @@ export const gameStates = sqliteTable('game_states', {
 	updatedAt: integer('updated_at').notNull()
 })
 
+/** The latest F7 price check the Vaalglass Helper sent, one row per user, so the Price page shows it. It holds the parsed
+ * item and StashSage's listings, never the copied item text. */
+export const itemChecks = sqliteTable('item_checks', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	check: text().notNull(),
+	updatedAt: integer('updated_at').notNull()
+})
+
+/**
+ * StashSage answers for one hour, shared by every player who checks the same item text in the same league. A row
+ * without a result is a claim: one check is asking StashSage, and duplicate checks wait for its answer.
+ */
+export const priceCache = sqliteTable(
+	'price_cache',
+	{
+		league: text().notNull(),
+		hash: text().notNull(),
+		result: text(),
+		claim: text(),
+		expiresAt: integer('expires_at').notNull()
+	},
+	table => [primaryKey({ columns: [table.league, table.hash] })]
+)
+
+/** One row per StashSage prediction, so every Worker instance shares its per-key limit. A 429 sets `until`. */
+export const priceCalls = sqliteTable('price_calls', {
+	claim: text().primaryKey(),
+	at: integer().notNull(),
+	until: integer().notNull()
+})
+
 /** The build editor's active build and baseline as share codes, one row per user, so every computer opens the same build. */
 export const buildDrafts = sqliteTable('build_drafts', {
 	userId: text('user_id')

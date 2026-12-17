@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
 import { compareUpgrade, marketPrices, priceHistory, upgradePrices, valueBuild } from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
+import { type Check, defaults, evaluate, readItem, statsFor, tradeLink } from '../src/companion/price'
 import { readRewards } from '../src/companion/runeshape'
+import { ringPrediction, ringText } from './stashsage'
 
 const league = 'Test League'
 
@@ -345,6 +347,139 @@ test('reads runeshape rewards from OCR lines and skips text outside the panel', 
 			['Explosive Transmutation', 1],
 			['Animus Splinters', 1],
 			['Greater Exalted Orb', 3]
+		]
+	)
+})
+
+test('F7 filters saved listings locally and suggests a range only from four or more matches', () => {
+	const item = readItem(ringText)
+	assert.ok(item)
+	assert.deepEqual(
+		item.mods.map(mod => [mod.pattern, mod.value]),
+		[
+			['+#% to Rarity of Items found', 12],
+			['+# to maximum Life', 84],
+			['+#% to Fire Resistance', 43],
+			['+#% to Cold Resistance', 28],
+			['+# Life Regeneration per second', 3]
+		]
+	)
+	const check: Check = {
+		league,
+		item,
+		asOf: ringPrediction.release.training_data_as_of,
+		listings: ringPrediction.knn.neighbors.map(n => ({
+			name: n.item_name,
+			base: n.base_type,
+			price: n.price_exalts,
+			mods: n.mods
+		})),
+		checkedAt: 0
+	}
+	assert.deepEqual(defaults(check), {
+		'# to maximum life': { on: true, min: 79 },
+		'total-res': { on: true, min: 67 }
+	})
+	const filters = { '# to maximum life': { on: true, min: 80 }, 'total-res': { on: true, min: 68 } }
+	const ranged = evaluate(check, filters)
+	assert.equal(ranged.matches.length, 5)
+	assert.deepEqual(ranged.range, [12, 16])
+	assert.equal(evaluate(check, { ...filters, '# to maximum life': { on: false, min: 80 } }).matches.length, 7)
+	const fire = evaluate(check, { ...filters, '#% to fire resistance': { on: true, min: 43 } })
+	assert.deepEqual([fire.matches.map(m => m.name), fire.range, fire.reason], [['Rift Loop'], null, 'Too few matches'])
+	assert.equal(evaluate(check, { 'total-res': { on: true, min: 80, max: 70 } }).reason, 'Check your limits')
+	assert.equal(evaluate(check, { 'total-res': { on: true } }).reason, 'No filters selected')
+
+	const { url, manual } = tradeLink(check, { ...filters, '# life regeneration per second': { on: true, min: 3 } })
+	const search = new URL(url ?? '')
+	assert.equal(search.pathname, '/trade2/search/poe2/Test%20League')
+	const query = JSON.parse(search.searchParams.get('q') ?? '')
+	assert.equal(query.query.type, 'Gold Ring')
+	assert.deepEqual(query.query.stats[0].filters, [
+		{ id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 68 } },
+		{ id: 'explicit.stat_3299347043', value: { min: 80 } }
+	])
+	assert.deepEqual(manual, ['Life Regeneration per second ≥ 3'])
+	assert.equal(tradeLink({ ...check, league: '' }, filters).url, null)
+
+	// A listing without rolls or base data can match nothing it cannot show, and only listings on the same base set a range.
+	const unknown = { ...check, listings: check.listings.map(({ mods, ...listing }) => listing) }
+	assert.equal(evaluate(unknown, filters).matches.length, 0)
+	const unplaced = { ...check, listings: check.listings.map(({ base, ...listing }) => listing) }
+	assert.deepEqual(
+		[evaluate(unplaced, filters).matches.length, evaluate(unplaced, filters).reason],
+		[5, 'Too few matches']
+	)
+	const total = statsFor(check).find(stat => stat.key === 'total-res')
+	const rolls = [
+		{ pattern: '+#% to all Elemental Resistances', value: 10, display: '+10% to all Elemental Resistances' },
+		{ pattern: '#% to fire and chaos resistances', value: 12, display: '12% to fire and chaos resistances' },
+		{ pattern: '+#% to maximum Fire Resistance', value: 2, display: '+2% to maximum Fire Resistance' }
+	]
+	assert.equal(total?.read({ mods: rolls }), 42)
+
+	const mace = readItem(
+		[
+			'Item Class: Two Hand Maces',
+			'Rarity: Rare',
+			'Stone Breaker',
+			'Warpick',
+			'--------',
+			'Physical Damage: 160-320 (augmented)',
+			'Critical Hit Chance: 7.00%',
+			'Attacks per Second: 1.50',
+			'--------',
+			'Item Level: 80',
+			'--------',
+			'+80% increased Physical Damage'
+		].join('\n')
+	)
+	assert.equal(mace?.pdps, 360)
+	assert.ok(mace)
+	assert.deepEqual(defaults({ item: mace, listings: [] }), { pdps: { on: true, min: 342 } })
+	// StashSage's physical DPS keys are unverified, so listings without one cannot pass a DPS bound.
+	const weapons: Check = {
+		league,
+		item: mace,
+		asOf: null,
+		listings: [{ name: 'Skull Knell', price: 92, mods: [] }],
+		checkedAt: 0
+	}
+	assert.equal(evaluate(weapons, defaults(weapons)).reason, 'Saved listings cannot verify Physical DPS')
+	assert.equal(readItem(ringText.replace('Rarity: Rare', 'Rarity: Unique')), null)
+
+	// A real advanced copy from the game: modifier headers and roll ranges.
+	const dagger = readItem(
+		[
+			'Item Class: Daggers',
+			'Rarity: Rare',
+			'Phoenix Gutter',
+			'Glass Shank',
+			'--------',
+			'Physical Damage: 6-10 (augmented)',
+			'Lightning Damage: 1-6 (lightning)',
+			'Critical Hit Chance: 15.00%',
+			'Attacks per Second: 1.85',
+			'--------',
+			'Item Level: 3',
+			'--------',
+			'{ Prefix Modifier "Heavy" (Tier: 8) — Damage, Physical, Attack }',
+			'42(40-49)% increased Physical Damage',
+			'{ Prefix Modifier "Humming" (Tier: 10) — Damage, Elemental, Lightning, Attack }',
+			'Adds 1 to 6(4-6) Lightning Damage',
+			'{ Suffix Modifier "of the Mongoose" (Tier: 8) — Attribute }',
+			'+5(5-8) to Dexterity'
+		].join('\r\n')
+	)
+	assert.deepEqual(
+		[dagger?.pdps, dagger?.mods.map(mod => [mod.pattern, mod.value])],
+		[
+			14.8,
+			[
+				['#% increased Physical Damage', 42],
+				['Adds # to # Lightning Damage', 3.5],
+				['+# to Dexterity', 5]
+			]
 		]
 	)
 })

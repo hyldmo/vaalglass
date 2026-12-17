@@ -1,15 +1,19 @@
-// F7 in Path of Exile 2 reads the Runeshape Combinations panel with Windows OCR and lists its rewards by value beside it.
+// F7 in Path of Exile 2 copies a hovered rare item and shows its price check, or reads the Runeshape Combinations panel with
+// Windows OCR and lists its rewards by value beside it.
 // Exchange prices come from poe.ninja through the server. poe.ninja has no gem prices, so the server shares the trade
 // prices that helpers found in the last hour. For the rest, this PC asks GGG's trade API, the way desktop trade tools do,
 // and shares what it finds.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { type Check, readItem, summary } from '../workers/src/companion/price.ts'
 import { readRewards } from '../workers/src/companion/runeshape.ts'
 
 type Line = { text: string; left: number; top: number; right: number; bottom: number }
 /** The game window on screen, the OCR scale and the OCR lines in scaled image pixels. */
 type Scan = { left: number; top: number; width: number; height: number; scale: number; lines: Line[] }
+/** The text one Ctrl+C copied from a hovered rare item, or why F7 used none, with the cursor and a text height. */
+type Copied = { item?: string; skip?: string; x: number; y: number; size: number }
 type Query = <T>(procedure: string, input?: unknown) => Promise<T>
 type Prices = { league: string; prices: { name: string; value: number }[] }
 /** Text, kind ('best', 'dim' or ''), right edge and top in screen pixels. */
@@ -20,7 +24,7 @@ const TRADE = 'https://www.pathofexile.com/api/trade2'
 // Every reward with a poe.ninja price is in one of these.
 const CATEGORIES = ['Currency', 'Runes', 'Verisium', 'Expedition', 'UncutGems', 'Ritual']
 
-// Watches F7 while Path of Exile 2 has focus and prints the OCR lines of its window as JSON.
+// Watches F7 while Path of Exile 2 has focus. It prints a hovered rare item's text, or else the OCR lines of the window, as JSON.
 // Each JSON line on stdin redraws the price tags, or hides them when it has none. It prints "hidden" when the player hides them.
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -113,6 +117,9 @@ public static class Native {
 	[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 	[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 	[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+	[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+	[DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+	[DllImport("user32.dll")] public static extern IntPtr GetClipboardOwner();
 	public struct Rect { public int Left, Top, Right, Bottom; }
 }
 '@
@@ -132,14 +139,52 @@ $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globaliz
 if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
 $file = Join-Path $env:TEMP 'vaalglass-runeshape.bmp'
 
-function Read-Window {
+function Find-Game {
 	$window = [Native]::GetForegroundWindow()
 	$id = [uint32]0
 	$null = [Native]::GetWindowThreadProcessId($window, [ref]$id)
 	if ((Get-Process -Id $id).ProcessName -notlike 'PathOfExile*') { return }
 	$script:game = $window
+	$script:process = $id
 	$rect = New-Object Native+Rect
 	$null = [Native]::GetWindowRect($window, [ref]$rect)
+	$rect
+}
+
+# One Ctrl+C copies the hovered item's text, as StashSage's own app does. The copied text replaces the clipboard, and
+# the old clipboard is never read. Returns $false when the game copied nothing, so F7 reads the Runeshape panel.
+function Read-Item($rect) {
+	$sequence = [Native]::GetClipboardSequenceNumber()
+	[Native]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+	[Native]::keybd_event(0x43, 0, 0, [UIntPtr]::Zero)
+	[Native]::keybd_event(0x43, 0, 2, [UIntPtr]::Zero)
+	[Native]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+	for ($i = 0; $i -lt 12 -and [Native]::GetClipboardSequenceNumber() -eq $sequence; $i++) { Start-Sleep -Milliseconds 25 }
+	if ([Native]::GetClipboardSequenceNumber() -eq $sequence) { return $false }
+	# The game writes the clipboard in several steps. Read once it stops changing.
+	for ($i = 0; $i -lt 10; $i++) {
+		$last = [Native]::GetClipboardSequenceNumber()
+		Start-Sleep -Milliseconds 30
+		if ([Native]::GetClipboardSequenceNumber() -eq $last) { break }
+	}
+	$cursor = [Windows.Forms.Cursor]::Position
+	$found = @{ x = $cursor.X; y = $cursor.Y; size = [Math]::Max(12, [int](($rect.Bottom - $rect.Top) / 45)) }
+	$owner = [uint32]0
+	$null = [Native]::GetWindowThreadProcessId([Native]::GetClipboardOwner(), [ref]$owner)
+	if ([Native]::GetForegroundWindow() -ne $script:game) { $found.skip = 'The game lost focus' }
+	# PoE2 copies without an owner window, so only an update another program owns is refused.
+	elseif ($owner -ne 0 -and $owner -ne $script:process) { $found.skip = 'Another program changed the clipboard' }
+	else {
+		$text = $null
+		# The game can still hold the clipboard open for a moment.
+		for ($i = 0; $i -lt 5 -and -not $text; $i++) { try { $text = [Windows.Forms.Clipboard]::GetText() } catch { Start-Sleep -Milliseconds 20 } }
+		if ($text -match '(?m)^Rarity: Rare\r?$') { $found.item = $text } else { $found.skip = 'F7 prices rare items only' }
+	}
+	[Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject $found))
+	$true
+}
+
+function Read-Window($rect) {
 	$width = $rect.Right - $rect.Left
 	$height = $rect.Bottom - $rect.Top
 	$bitmap = New-Object Drawing.Bitmap $width, $height
@@ -182,16 +227,23 @@ $reader = New-Object IO.StreamReader -ArgumentList ([Console]::OpenStandardInput
 $script:next = $reader.ReadLineAsync()
 $script:down = $false
 $script:game = [IntPtr]::Zero
+# Price checks copy items only after the player turns them on in the tray menu.
+$script:copy = $false
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 50
 $timer.Add_Tick({
+	# Sleeps and clipboard reads pump messages, so a tick can start inside another. Only the outer tick runs.
+	if ($script:busy) { return }
+	$script:busy = $true
 	try {
 		while ($script:next.IsCompleted) {
 			$text = $script:next.Result
 			# The helper closed stdin, so it has exited.
 			if ($null -eq $text) { [Windows.Forms.Application]::Exit(); return }
 			$message = ConvertFrom-Json $text
-			if ($message.tags) { $overlay.Present($message.tags) } else { $overlay.Hide() }
+			if ($null -ne $message.copy) { $script:copy = $message.copy }
+			elseif ($message.tags) { $overlay.Present($message.tags) }
+			else { $overlay.Hide() }
 			$script:next = $reader.ReadLineAsync()
 		}
 		# The high bit is set while F7 is down.
@@ -204,9 +256,14 @@ $timer.Add_Tick({
 				$overlay.Hide()
 				[Console]::Out.WriteLine('hidden')
 			}
-		} elseif ($fresh) { Read-Window }
+		} elseif ($fresh) {
+			$rect = Find-Game
+			if ($rect -and -not ($script:copy -and (Read-Item $rect))) { Read-Window $rect }
+		}
 	} catch {
 		[Console]::Error.WriteLine($_)
+	} finally {
+		$script:busy = $false
 	}
 })
 $timer.Start()
@@ -307,7 +364,7 @@ const short = (value: number) => String(Number(value.toPrecision(2)))
 
 /**
  * Returns a switch for the F7 reader. While it is on, the reader restarts a minute after it stops.
- * Off stops it, so the helper neither watches keys nor reads the screen.
+ * Off stops it, so the helper neither watches keys nor reads the screen. With prices on, F7 also copies a hovered item.
  */
 export function watchRuneshapes(query: Query, mutate: Query, log: (line: string) => void, userAgent: string) {
 	const agent = `${userAgent} (contact: https://github.com/hyldmo/vaalglass/issues)`
@@ -316,6 +373,41 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 	let restart: NodeJS.Timeout | undefined
 	let latest = 0
 	let hide: NodeJS.Timeout | undefined
+	let copy = false
+
+	/** Draws the tags of one F7 press unless a newer press replaced them, and hides them after a while. */
+	function present(id: number, tags: Tag[], size: number, ms: number) {
+		if (id !== latest) return
+		send?.({ tags: tags.map(tag => [...tag, size].join('\t')).join('\n') })
+		clearTimeout(hide)
+		hide = setTimeout(() => {
+			// Later updates for this press no longer show the overlay.
+			latest++
+			send?.({})
+		}, ms)
+	}
+
+	/** Prices a copied rare item from the server's StashSage listings. The Price page shows the full check. */
+	async function check(copied: Copied) {
+		const id = ++latest
+		// Left of the cursor, so the tag stays clear of the game's tooltip.
+		const tag = (text: string, kind: string): Tag => [
+			text,
+			kind,
+			copied.x - copied.size,
+			copied.y - copied.size * 2
+		]
+		// Only one complete rare item leaves this PC.
+		if (!(copied.item && readItem(copied.item)))
+			return present(id, [tag(copied.skip ?? 'F7 prices complete rare items only', 'dim')], copied.size, 3_000)
+		present(id, [tag('Checking price…', 'dim')], copied.size, 30_000)
+		const line = await mutate<Check>('helper.checkItem', { text: copied.item }).then(summary, error => {
+			// The error never holds the item text.
+			log(`Could not check an item price: ${error}`)
+			return 'Price unavailable'
+		})
+		present(id, [tag(line, '')], copied.size, 30_000)
+	}
 
 	async function price(scan: Scan) {
 		const id = ++latest
@@ -350,19 +442,7 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 			const [x, y] = screen(left, box.top)
 			return [x - Math.round(size * 0.6), y]
 		}
-		const show = (tags: Tag[]) => {
-			if (id !== latest) return
-			send?.({ tags: tags.map(tag => [...tag, size].join('\t')).join('\n') })
-			clearTimeout(hide)
-			hide = setTimeout(
-				() => {
-					// Later price updates for this scan no longer show the overlay.
-					latest++
-					send?.({})
-				},
-				found.length ? 30_000 : 3_000
-			)
-		}
+		const show = (tags: Tag[]) => present(id, tags, size, found.length ? 30_000 : 3_000)
 		if (!found.length) {
 			const right = Math.round(scan.left + scan.width / 2 + size * 7)
 			return show([['No runeshape rewards found', 'dim', right, Math.round(scan.top + size * 4)]])
@@ -429,7 +509,8 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 	}
 
 	function start() {
-		const script = Buffer.from(SCRIPT, 'utf16le').toString('base64')
+		// Windows caps a command line at 32,767 characters, so indentation and comment lines stay out of the encoded script.
+		const script = Buffer.from(SCRIPT.replace(/^\s*#.*$|^\s+/gm, ''), 'utf16le').toString('base64')
 		const child = spawn(
 			'powershell.exe',
 			['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', script],
@@ -438,6 +519,7 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 		reader = child
 		child.stdin.on('error', () => undefined)
 		send = message => child.stdin.write(`${JSON.stringify(message)}\n`)
+		send({ copy })
 		createInterface({ input: child.stdout }).on('line', line => {
 			if (line === 'hidden') {
 				// The player hid the tags, so later prices for this scan stay hidden.
@@ -446,7 +528,9 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 				return
 			}
 			try {
-				price(JSON.parse(line) as Scan).catch(error => log(`Could not price runeshapes: ${error}`))
+				const read = JSON.parse(line) as Scan | Copied
+				if ('x' in read) check(read).catch(error => log(`Could not show an item price: ${error}`))
+				else price(read).catch(error => log(`Could not price runeshapes: ${error}`))
 			} catch {
 				log(`The runeshape reader printed ${line.slice(0, 200)}`)
 			}
@@ -462,9 +546,11 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 			restart = setTimeout(start, 60_000)
 		})
 	}
-	return (on: boolean) => {
+	return (on: boolean, prices: boolean) => {
 		clearTimeout(restart)
+		copy = prices
 		if (on && !reader) start()
+		send?.({ copy })
 		if (on || !reader) return
 		reader.kill()
 		reader = undefined

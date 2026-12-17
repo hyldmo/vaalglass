@@ -3,6 +3,7 @@ import { and, type createDb, desc, eq, like, ne, sql } from '@vaalglass/db'
 import {
 	buildDrafts,
 	gameStates,
+	itemChecks,
 	savedBuildParts,
 	savedBuilds,
 	savedFilters,
@@ -18,7 +19,9 @@ import * as catalog from './catalog'
 import * as combat from './combat'
 import * as companion from './companion'
 import { leagues } from './companion/economy'
+import { type Check, normal, readItem } from './companion/price'
 import { rewards } from './companion/runeshape'
+import { comparables, resolveLeague } from './companion/stashsage'
 import { validateFilter } from './filter'
 import * as rules from './rules'
 import * as status from './status'
@@ -389,6 +392,45 @@ export const appRouter = t.router({
 			const [row] = await ctx.db.select().from(gameStates).where(eq(gameStates.userId, ctx.user.id))
 			// Parsing again gives rows that older helpers stored the current shape.
 			return row ? { ...gameReport.parse(JSON.parse(row.state)), updated_at: row.updatedAt } : null
+		}),
+		// F7 on a rare item. The copied text goes to StashSage and is never stored, so the Price page keeps only the parse.
+		checkItem: protectedProcedure
+			.input(z.object({ text: z.string().min(1).max(10_000) }))
+			.mutation(async ({ ctx, input }) => {
+				const item = readItem(input.text)
+				if (!item) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Copy a complete rare item.' })
+				const checkedAt = Date.now()
+				const key = ctx.env.STASHSAGE_API_KEY
+				const league = key
+					? await resolveLeague(key, (await leagues()).leagues)
+					: 'Price checks are not set up on this server.'
+				const { mods = [], ...found } =
+					typeof league === 'string'
+						? { asOf: null, listings: [], error: league }
+						: await comparables(ctx.env.DB, key as string, league, input.text)
+				// The local parse keeps every displayed roll. StashSage's parse only adds rolls it lacks.
+				const own = new Set(item.mods.map(mod => normal(mod.pattern)))
+				const check: Check = {
+					...found,
+					league: typeof league === 'string' ? '' : league.trade,
+					item: { ...item, mods: [...item.mods, ...mods.filter(mod => !own.has(normal(mod.pattern)))] },
+					checkedAt
+				}
+				const row = { check: JSON.stringify(check), updatedAt: checkedAt }
+				// A check that started earlier never replaces the answer to a later one.
+				await ctx.db
+					.insert(itemChecks)
+					.values({ userId: ctx.user.id, ...row })
+					.onConflictDoUpdate({
+						target: itemChecks.userId,
+						set: row,
+						setWhere: sql`excluded.updated_at >= ${itemChecks.updatedAt}`
+					})
+				return check
+			}),
+		itemCheck: protectedProcedure.query(async ({ ctx }) => {
+			const [row] = await ctx.db.select().from(itemChecks).where(eq(itemChecks.userId, ctx.user.id))
+			return row ? (JSON.parse(row.check) as Check) : null
 		}),
 		sessions: protectedProcedure.query(({ ctx }) =>
 			ctx.db

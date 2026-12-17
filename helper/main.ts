@@ -23,8 +23,15 @@ const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : jo
 const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
 const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
 
-/** `panels: false` turns the in-game panels off. */
-type State = { server: string; token?: string; prompted?: boolean; panels?: boolean; files: Record<string, Saved> }
+/** `panels: false` turns the in-game panels off. `prices: true` lets F7 copy rare items after the player agreed. */
+type State = {
+	server: string
+	token?: string
+	prompted?: boolean
+	panels?: boolean
+	prices?: boolean
+	files: Record<string, Saved>
+}
 type Listing = { key: string; folder: Folder; name: string; version: string }
 class Unauthorized extends Error {}
 
@@ -38,7 +45,7 @@ let documents: string
 let pairingUrl: string | undefined
 let shown = 'Starting'
 let tray: ((status: string) => void) | undefined
-let panels: ((on: boolean) => void) | undefined
+let panels: ((on: boolean, prices: boolean) => void) | undefined
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -434,16 +441,21 @@ async function main() {
 		tray = startTray(
 			VERSION,
 			state.panels !== false,
+			state.prices === true,
 			action => {
 				if (action === 'open') return show()
 				if (action === 'quit') {
 					log('Quit from the tray')
 					process.exit(0)
 				}
-				state.panels = action === 'panels on'
+				const [name, value] = action.split(' ')
+				if (name === 'prices') state.prices = value === 'on'
+				else state.panels = value === 'on'
 				save()
-				log(`In-game panels ${state.panels ? 'on' : 'off'}`)
-				panels?.(state.panels)
+				log(
+					`In-game panels ${state.panels !== false ? 'on' : 'off'}, price checks ${state.prices ? 'on' : 'off'}`
+				)
+				panels?.(state.panels !== false, state.prices === true)
 			},
 			log
 		)
@@ -456,7 +468,7 @@ async function main() {
 	documents = await documentsDir()
 	if (process.platform === 'win32') {
 		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT)
-		panels(state.panels !== false)
+		panels(state.panels !== false, state.prices === true)
 	}
 	await loop()
 }

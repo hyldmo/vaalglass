@@ -8,7 +8,9 @@ import { steamOpenID } from 'better-auth-steam'
 import { z } from 'zod'
 
 export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<Env, 'DB'> &
-	Partial<Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN'>>
+	Partial<
+		Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN' | 'STASHSAGE_API_KEY'>
+	>
 
 export const HELPER_CLIENT_ID = 'vaalglass-helper'
 export const MCP_SCOPE = 'mcp:read'

@@ -5,6 +5,7 @@ import {
 	BookOpen,
 	ChartNoAxesCombined,
 	CircleDot,
+	Coins,
 	FileClock,
 	ListFilter,
 	Map as MapIcon,
@@ -28,7 +29,8 @@ const sections = [
 			['/build', 'Build editor', NotebookText],
 			['/compare', 'Compare', ArrowLeftRight],
 			['/game', 'Game files', UserRound],
-			['/helper', 'Integrations', Plug]
+			['/helper', 'Integrations', Plug],
+			['/price', 'Price check', Coins]
 		]
 	],
 	[

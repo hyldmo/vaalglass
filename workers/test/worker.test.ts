@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -26,13 +27,19 @@ let worker: Miniflare
 let url: URL
 let mcpAccount: { token: string; cookie: string }
 const client = new Client({ name: 'worker-contract', version: '1.0.0' })
+// Node runs wrangler itself, because Windows cannot spawn the yarn.cmd shim without a shell.
+const wrangler = (...args: string[]) =>
+	execFileSync(process.execPath, [
+		join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin/wrangler.js'),
+		...args
+	])
 
 beforeAll(async () => {
 	scratch = await mkdtemp(join(tmpdir(), 'vaalglass-test-'))
 	const persist = join(scratch, 'state')
 	const bundle = join(scratch, 'bundle')
-	execFileSync('yarn', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', persist])
-	execFileSync('yarn', ['wrangler', 'deploy', '--dry-run', '--outdir', bundle])
+	wrangler('d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', persist)
+	wrangler('deploy', '--dry-run', '--outdir', bundle)
 	const { workerOptions } = unstable_getMiniflareWorkerOptions('wrangler.jsonc')
 	worker = new Miniflare(
 		convertV4MiniflareOptions({

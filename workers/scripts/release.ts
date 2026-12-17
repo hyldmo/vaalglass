@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { z } from 'zod'
 import { activeRelease } from '../src/engine.ts'
 
@@ -130,7 +131,10 @@ if (activating) {
 	const temp = join(root, 'releases', `.staging-${randomUUID()}`)
 	mkdirSync(temp, { recursive: true })
 	writeFileSync(join(temp, 'catalog.json'), data)
-	for (const [name, bytes] of assets) writeFileSync(join(temp, name), bytes)
+	for (const [name, bytes] of assets) {
+		writeFileSync(join(temp, name), bytes)
+		writeFileSync(join(temp, `${name}.gz`), gzipSync(bytes, { level: 9 }))
+	}
 	writeFileSync(join(temp, 'review.json'), JSON.stringify(review, null, 2))
 	writeFileSync(join(temp, 'comparison.json'), JSON.stringify(comparison, null, 2))
 	const quote = (value: string) => `'${value.replaceAll("'", "''")}'`

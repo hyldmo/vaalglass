@@ -178,18 +178,33 @@ test('tRPC pins catalog releases from R2 and reports missing revisions', async (
 })
 
 test('tRPC serves inventory art by name for bases, uniques and gems', async () => {
-	const unique = (name: string, path: string) => ({
+	const item = (name: string, path: string, extra = {}) => ({
 		name,
 		inventory_width: 2,
 		inventory_height: 3,
-		visual_identity: { dds_file: `${path}.dds` }
+		visual_identity: { dds_file: `${path}.dds` },
+		...extra
 	})
-	vi.stubGlobal('fetch', async () =>
-		Response.json({
-			1: unique('The Leviathan', 'Art/2DItems/Armours/BodyArmours/Uniques/TheLeviathan'),
-			2: unique('Hollow Vigil', 'Art/2DItems/Armours/BodyArmours/Uniques/Other'),
-			3: unique('Bad Path', 'https://example.com/x')
-		})
+	const released = (item_class: string) => ({ item_class, release_state: 'released' })
+	vi.stubGlobal('fetch', async (url: string) =>
+		Response.json(
+			url.endsWith('/uniques.json')
+				? {
+						1: item('The Leviathan', 'Art/2DItems/Armours/BodyArmours/Uniques/TheLeviathan'),
+						2: item('Hollow Vigil', 'Art/2DItems/Armours/BodyArmours/Uniques/Other'),
+						3: item('Bad Path', 'https://example.com/x')
+					}
+				: {
+						a: item(
+							'Death Mail',
+							'Art/2DItems/Armours/BodyArmours/Basetypes/BodyStrDex06',
+							released('Body Armour')
+						),
+						b: item('Perforate', 'Art/2DItems/Gems/New/DuelistPerforateGem', released('Active Skill Gem')),
+						c: item('Ashwood Wand', 'Art/2DItems/Other', released('Wand')),
+						d: item('Test Mail', 'Art/2DItems/Unreleased', { item_class: 'Body Armour' })
+					}
+		)
 	)
 	const caller = t.createCallerFactory(router)({ env: {} } as never)
 	const art = await caller.art().finally(() => vi.unstubAllGlobals())
@@ -199,6 +214,9 @@ test('tRPC serves inventory art by name for bases, uniques and gems', async () =
 	assert.deepEqual(art.base['Ashwood Wand'], ['Art/2DItems/Weapons/OneHandWeapons/Wands/FixtureWand1', 1, 3])
 	assert.deepEqual(art.unique['Hollow Vigil'], ['Art/2DItems/Armours/BodyArmours/Uniques/Hollow Vigil', 2, 3])
 	assert.deepEqual(art.gem['Volatile Fuel'], ['Art/2DItems/Gems/Fixture/Support/VolatileFuel', 1, 1])
+	assert.deepEqual(art.base['Death Mail'], ['Art/2DItems/Armours/BodyArmours/Basetypes/BodyStrDex06', 2, 3])
+	assert.deepEqual(art.gem.Perforate, ['Art/2DItems/Gems/New/DuelistPerforateGem', 2, 3])
+	assert.equal(art.base['Test Mail'], undefined)
 })
 
 test('the importer rebuilds the bundled release, applies corrections and rejects broken sources', async () => {

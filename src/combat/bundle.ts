@@ -10,15 +10,41 @@ import {
 
 type Run = (module: WebAssembly.Module, bundle: Uint8Array, job: Job) => Promise<Calculation>
 
-async function asset(hash: string) {
-	const response = await fetch(`/api/pob/${hash}`)
-	if (!response.ok)
-		throw new Error('A browser calculator file is missing. Please retry after the release is restored.')
+const store = 'calculator'
+
+async function verified(response: Response, hash: string) {
 	const bytes = await response.arrayBuffer()
 	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-	if (Array.from(digest, v => v.toString(16).padStart(2, '0')).join('') !== hash)
-		throw new Error('Browser calculator integrity check failed. No calculation ran.')
-	return bytes
+	return Array.from(digest, v => v.toString(16).padStart(2, '0')).join('') === hash ? bytes : undefined
+}
+
+// Every calculation runs in a fresh worker. The HTTP cache can refuse a file this big, so keep it in Cache Storage.
+async function asset(hash: string) {
+	const url = `/api/pob/${hash}`
+	const load = async () => {
+		const cache = await globalThis.caches?.open(store).catch(() => undefined)
+		const cached = await cache?.match(url)
+		const kept = cached && (await verified(cached, hash))
+		if (kept) return kept
+		const response = await fetch(url)
+		if (!response.ok)
+			throw new Error('A browser calculator file is missing. Please retry after the release is restored.')
+		const bytes = await verified(response, hash)
+		if (!bytes) throw new Error('Browser calculator integrity check failed. No calculation ran.')
+		// A full disk only costs the next calculation a download.
+		await cache?.put(url, new Response(bytes)).catch(() => undefined)
+		return bytes
+	}
+	// Workers that start together wait for one download.
+	return globalThis.navigator?.locks ? navigator.locks.request(url, load) : load()
+}
+
+/** Delete calculator files of earlier releases. */
+async function prune(keep: string[]) {
+	const cache = await globalThis.caches?.open(store)
+	if (!cache) return
+	for (const request of await cache.keys())
+		if (!keep.some(hash => request.url.endsWith(hash))) await cache.delete(request)
 }
 
 export async function runBundle(jobs: Job[], revision: string | undefined, run: Run): ReturnType<Calculator> {
@@ -42,6 +68,7 @@ export async function runBundle(jobs: Job[], revision: string | undefined, run: 
 		asset(release.wasm.runtime).then(b => WebAssembly.compile(b)),
 		asset(release.wasm.bundle)
 	])
+	await prune([release.wasm.runtime, release.wasm.bundle]).catch(() => undefined)
 	const bundle = new Uint8Array(bytes)
 	const results = []
 	for (const { treeVersion: _, ...job } of jobs) {

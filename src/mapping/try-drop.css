@@ -31,9 +31,3 @@
 .try-drop-items .item-tip {
 	pointer-events: auto;
 }
-.try-drop-undo {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 10px;
-}

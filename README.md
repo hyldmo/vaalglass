@@ -35,12 +35,12 @@ For older builds, select **Catalog revision** on the Catalog or Mechanics page. 
 Open **Mapping** with your current PoB2 draft. **Map check** recalculates it in your browser and shows which resistance to fix first, the damage that would save you, maximum hits, unmet requirements and mana use. It labels saved values if it cannot recalculate. Without a build you can enter resistances from your character sheet.
 
 - **Check a Waystone.** Hover it in the game, press Ctrl+C and paste the English text. Paste another to compare revives, rewards and overlapping threats. Hit estimates isolate the resistance changes on the stone. Check unassessed lines, Atlas effects and boss mechanics separately.
-- **Find gear.** Pick a slot to see what you need with the old item removed. Adjust the minimum resistance rolls and league before opening the trade site. The search uses explicit rolls and the same base for a replacement.
+- **Find gear.** Pick a slot to see what you need with the old item removed. Split large gaps across several purchases. Adjust the minimum resistance rolls and league before opening the trade site. The search uses explicit rolls and can stick to the same base for a replacement.
 - **Try loot.** Paste an English item copy from the game or trade site. Check the slot, what you lose, unsatisfied requirements and any lines PoB skipped. Switch slots to try the other ring or weapon set.
 - **Next passives.** Choose **Rank with PoB** to compare the nearest paths by main skill DPS or effective health per point. Check the cost, attribute choices and defence losses before adding a path.
 - **Map runs.** Choose `logs/Client.txt` from your game folder to see the full log locally. On supported browsers the file refreshes while this view is open. The Windows helper syncs the latest 100 runs to your account. Re-entering a map counts as another visit to the same run. Deaths depend on identifying your character from a checkpoint respawn. The log cannot tell you what killed you or whether you cleared the map.
 
-Trying gear and ranking paths leave your build alone. **Equip in draft** and **Add to draft** update your active draft and offer **Undo**. Your comparison baseline stays pinned. Nothing spends points, equips items in game or makes a purchase.
+Trying gear and ranking paths leave your build alone. **Equip in draft** and **Add to draft** update your active draft. You can switch to **Map check**, review the result and **Undo** the last change while you stay in Mapping. Your comparison baseline stays pinned. Nothing spends points, equips items in game or makes a purchase.
 
 ## Find upgrades within a budget
 

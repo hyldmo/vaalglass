@@ -10,6 +10,7 @@ import { format, Notes, statLabel } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { Findings, Snapshot } from '../rules/shared'
+import type { DraftProps } from './Mapping'
 
 const goals = { CombinedDPS: 'Main skill DPS', TotalEHP: 'Effective health' } as const
 type Goal = keyof typeof goals
@@ -36,9 +37,9 @@ const withPath = (build: NormalizedBuild, path: string[]) =>
 	editBuild(build.xml, [buildEdit.parse({ op: 'nodes', id: build.active.tree, nodes: [...build.nodes, ...path] })])
 
 /** Cheapest legal paths to nearby notables, and their PoB gain per passive point on request. */
-export function NextPassives({ build }: { build: NormalizedBuild }) {
+export function NextPassives({ build, apply }: DraftProps) {
 	const titleId = useId()
-	const { revision, build: draft, dirty, setBuild } = useBuild()
+	const { revision } = useBuild()
 	const graph = trpc.rules.graph.useQuery({ revision })
 	const analysis = trpc.rules.tree.useMutation()
 	const { mutate } = analysis
@@ -60,13 +61,12 @@ export function NextPassives({ build }: { build: NormalizedBuild }) {
 
 	const [goal, setGoal] = useState<Goal>('CombinedDPS')
 	const [ranking, setRanking] = useState<Ranking>()
-	const [notice, setNotice] = useState<{ text: string; draft?: string; undo?: () => void }>()
+	const [applyError, setApplyError] = useState('')
 	const controller = useRef<AbortController>(null)
 	const key = `${snapshot}\n${build.xml}`
 	// biome-ignore lint/correctness/useExhaustiveDependencies: A new build or revision, or leaving the page, stops the calculation.
 	useEffect(() => () => controller.current?.abort(), [key])
 	const current = ranking?.key === key ? ranking : undefined
-	const isDraft = draft?.xml === build.xml
 	const result =
 		analysis.variables?.nodes === build.nodes && analysis.variables.revision === snapshot
 			? analysis.data
@@ -116,21 +116,12 @@ export function NextPassives({ build }: { build: NormalizedBuild }) {
 	}
 
 	function add(name: string, path: string[]) {
-		let next: NormalizedBuild
 		try {
-			next = withPath(build, path)
+			setApplyError('')
+			apply(withPath(build, path), `Added ${name} to your draft.`)
 		} catch (error) {
-			return setNotice({ text: message(error) })
+			setApplyError(message(error))
 		}
-		setBuild(next, true)
-		setNotice({
-			text: `Added ${name} to your draft. Your compare baseline did not change.`,
-			draft: next.xml,
-			undo: () => {
-				setBuild(build, dirty)
-				setNotice(undefined)
-			}
-		})
 	}
 
 	const label = (id: string) => {
@@ -209,8 +200,10 @@ export function NextPassives({ build }: { build: NormalizedBuild }) {
 					' Paths add shared passives. Weapon-set passives stay as saved.'}{' '}
 				Ranking runs Path of Building in your browser, one path at a time.
 			</p>
-			{!isDraft && (
-				<p className="meta-strip">Open this build as your draft to add a path or show it on the tree.</p>
+			{applyError && (
+				<p role="alert" className="error">
+					{applyError}
+				</p>
 			)}
 			{error && (
 				<p role="alert" className="error">
@@ -222,19 +215,12 @@ export function NextPassives({ build }: { build: NormalizedBuild }) {
 					{current.error} Your build did not change.
 				</p>
 			)}
-			<p role="status" className="meta-strip">
-				{current?.pending
-					? `Calculating ${current.base ? `path ${Math.min(done + 1, nearby.length)} of ${nearby.length}` : 'your build'}…`
-					: (notice?.text ?? '')}
-				{!current?.pending && notice?.undo && draft?.xml === notice.draft && (
-					<>
-						{' '}
-						<button type="button" className="table-link" onClick={notice.undo}>
-							Undo
-						</button>
-					</>
-				)}
-			</p>
+			{current?.pending && (
+				<p role="status" className="meta-strip">
+					Calculating{' '}
+					{current.base ? `path ${Math.min(done + 1, nearby.length)} of ${nearby.length}` : 'your build'}…
+				</p>
+			)}
 			{base && !base[goal] && (
 				<p className="muted">PoB calculated no {goals[goal]} for this build. Rank by the other goal.</p>
 			)}
@@ -300,24 +286,22 @@ export function NextPassives({ build }: { build: NormalizedBuild }) {
 									{note}
 								</p>
 							))}
-							{isDraft && (
-								<div className="actions">
-									<button
-										type="button"
-										className="compact-button outline-button"
-										aria-label={`Add to draft: ${row.name}`}
-										onClick={() => add(row.name, row.path)}
-									>
-										Add to draft
-									</button>
-									<Link
-										to={`/tree?target=${encodeURIComponent(row.id)}`}
-										aria-label={`Show on tree: ${row.name}`}
-									>
-										Show on tree
-									</Link>
-								</div>
-							)}
+							<div className="actions">
+								<button
+									type="button"
+									className="compact-button outline-button"
+									aria-label={`Add to draft: ${row.name}`}
+									onClick={() => add(row.name, row.path)}
+								>
+									Add to draft
+								</button>
+								<Link
+									to={`/tree?target=${encodeURIComponent(row.id)}`}
+									aria-label={`Show on tree: ${row.name}`}
+								>
+									Show on tree
+								</Link>
+							</div>
 						</li>
 					))}
 				</ol>

@@ -1,12 +1,11 @@
-import { Undo2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useState } from 'react'
 import { useLocation } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
 import { ItemTip, rarity } from '../build/ItemTip'
 import { useCalculation } from '../combat/local'
 import { DiffTable, describeBuild, format, Notes, statLabel } from '../combat/shared'
-import { useBuild } from '../lib/build'
 import { activeItems, fits, readDrop, slotLabel, type Trial, tryDrop } from './loot'
+import type { DraftProps } from './Mapping'
 import './try-drop.css'
 
 const settings = {}
@@ -40,7 +39,7 @@ function choose(text: string, choice: string, build: NormalizedBuild) {
 	return { drop, slots, slot: slots.includes(choice) ? choice : slot }
 }
 
-function Result({ trial, onEquip }: { trial: Trial; onEquip?: (trial: Trial) => void }) {
+function Result({ trial, onEquip }: { trial: Trial; onEquip: (trial: Trial) => void }) {
 	const id = useId()
 	const verdict = VERDICTS[trial.verdict]
 	return (
@@ -92,28 +91,20 @@ function Result({ trial, onEquip }: { trial: Trial; onEquip?: (trial: Trial) => 
 			{trial.verified && <DiffTable baselineLabel="Now" candidateLabel="With item" rows={trial.rows} />}
 			<Notes title="Assumptions" items={trial.assumptions} />
 			<div className="actions">
-				{onEquip ? (
-					<>
-						<button type="button" className="outline-button" onClick={() => onEquip(trial)}>
-							Equip in draft
-						</button>
-						<span className="meta-strip">Keeps your pinned baseline and other edits. You can undo it.</span>
-					</>
-				) : (
-					<span className="meta-strip">Open this build as your draft to equip the item.</span>
-				)}
+				<button type="button" className="outline-button" onClick={() => onEquip(trial)}>
+					Equip in draft
+				</button>
+				<span className="meta-strip">Keeps your pinned baseline and other edits. You can undo it.</span>
 			</div>
 		</section>
 	)
 }
 
 /** Paste a copied item and see what it changes on the build, calculated by PoB in this browser. */
-export function TryDrop({ build }: { build: NormalizedBuild }) {
-	const { build: draft, setBuild, dirty } = useBuild()
+export function TryDrop({ build, apply }: DraftProps) {
 	const { state } = useLocation()
 	const [text, setText] = useState<string>(() => state?.text ?? '')
 	const [choice, setChoice] = useState<string>(() => state?.slot ?? '')
-	const [undo, setUndo] = useState<{ previous: NormalizedBuild; dirty: boolean; xml: string; note: string }>()
 	const trial = useCalculation(tryDrop, settings, build.xml)
 	const plan = choose(text, choice, build)
 	const worn = activeItems(build)
@@ -134,14 +125,7 @@ export function TryDrop({ build }: { build: NormalizedBuild }) {
 	}, [])
 
 	function equip(result: Trial) {
-		if (!draft) return
-		setUndo({
-			previous: draft,
-			dirty,
-			xml: result.candidate.xml,
-			note: `${result.drop.name} is in ${slotLabel(result.slot)} in your draft.`
-		})
-		setBuild(result.candidate, true)
+		apply(result.candidate, `Equipped ${result.drop.name} in ${slotLabel(result.slot)} in your draft.`)
 		setText('')
 		setChoice('')
 	}
@@ -263,22 +247,7 @@ export function TryDrop({ build }: { build: NormalizedBuild }) {
 					No result. {trial.error.message} Vaalglass gives no verdict without a PoB calculation.
 				</p>
 			)}
-			{undo && draft?.xml === undo.xml && (
-				<p role="status" className="try-drop-undo">
-					{undo.note}
-					<button
-						type="button"
-						className="quiet-button"
-						onClick={() => {
-							setBuild(undo.previous, undo.dirty)
-							setUndo(undefined)
-						}}
-					>
-						<Undo2 size={15} aria-hidden="true" /> Undo
-					</button>
-				</p>
-			)}
-			{trial.data && <Result trial={trial.data} onEquip={draft?.xml === trial.data.source ? equip : undefined} />}
+			{trial.data?.source === build.xml && <Result trial={trial.data} onEquip={equip} />}
 		</section>
 	)
 }

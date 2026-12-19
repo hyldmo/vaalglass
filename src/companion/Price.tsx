@@ -74,7 +74,7 @@ function Latest() {
 		return (
 			<section className="panel price">
 				<p>
-					Price checks are off until you turn on Price rare items (F7) in the tray menu of the{' '}
+					Price checks are off until you turn on Price rares and check Waystones (F7) in the tray menu of the{' '}
 					<Link to="/helper">desktop helper</Link>. Then hover a rare item in Path of Exile 2 and press F7.
 					The check appears here.
 				</p>

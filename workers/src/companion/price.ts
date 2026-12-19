@@ -86,7 +86,8 @@ export function readItem(text: string): Item | null {
 	const field = (key: string) => head.find(line => line.startsWith(`${key}: `))?.slice(key.length + 2)
 	const [name, base] = head.filter(line => !line.includes(': '))
 	const level = sections.findIndex(section => section.some(line => line.startsWith('Item Level: ')))
-	if (field('Rarity') !== 'Rare' || !field('Item Class') || !base || level < 0) return null
+	const itemClass = field('Item Class')
+	if (field('Rarity') !== 'Rare' || !itemClass || /^Waystones?$/i.test(itemClass) || !base || level < 0) return null
 	const physical = /^Physical Damage: (\d+)-(\d+)/m.exec(text)
 	const speed = /^Attacks per Second: ([\d.]+)/m.exec(text)
 	const mods = sections
@@ -106,7 +107,7 @@ export function readItem(text: string): Item | null {
 			}
 		})
 	return {
-		itemClass: field('Item Class') ?? '',
+		itemClass,
 		name,
 		base,
 		pdps:

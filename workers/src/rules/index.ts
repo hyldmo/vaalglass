@@ -218,7 +218,7 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'analyze_passive_tree',
-		'Check passive allocations for connection to the class start, ascendancy, weapon-set, unlock and multiple-choice rules, then find the cheapest legal path to a target and nearby unallocated notables. Paths never pass through keystones, masteries, choice options or nodes the catalog marks as terminal, never use locked nodes, and count free nodes as 0 points.',
+		'Check class, ascendancy, weapon-set, unlock and choice rules. Return a cheapest shared path to a target and to each nearby notable or keystone, with ordered node IDs, effects and point costs. Paths exclude locked and weapon-set-only passives, stop at terminal nodes and count free nodes as 0 points.',
 		treeArgs,
 		input => tree(env, input)
 	)

@@ -1,0 +1,39 @@
+.try-drop-form {
+	display: grid;
+	gap: 12px;
+}
+.try-drop-form textarea {
+	width: 100%;
+	min-height: 9rem;
+	resize: vertical;
+}
+.try-drop-slot {
+	max-width: 420px;
+}
+.try-drop-items {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: 16px;
+}
+.try-drop-items figure {
+	display: grid;
+	gap: 6px;
+	max-width: 100%;
+	margin: 0;
+}
+.try-drop-items figcaption {
+	font: 600 0.68rem var(--display);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+.try-drop-items .item-tip {
+	pointer-events: auto;
+}
+.try-drop-undo {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}

@@ -10,8 +10,9 @@ import {
 import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { Plus, X } from 'lucide-react'
 import { type ReactNode, type RefObject, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type { BuildEdit, Item, NormalizedBuild } from '../../workers/src/build'
-import { SLOTS } from '../../workers/src/build/slots'
+import { SLOTS, WEAPON_SETS } from '../../workers/src/build/slots'
 import { type Art, useArt } from '../lib/art'
 import { details, ItemTip, rarity } from './ItemTip'
 import './equipment.css'
@@ -21,11 +22,6 @@ type Place = [column: string, row: string]
 type Target = { slot?: string; label: string }
 
 const ROMAN = ['I', 'II', 'III']
-const WEAPONS: Record<number, [main: string, off: string]> = {
-	1: ['Weapon 1', 'Weapon 2'],
-	2: ['Weapon 1 Swap', 'Weapon 2 Swap'],
-	3: ['Weapon 1 Set 3', 'Weapon 2 Set 3']
-}
 // Half-cell grid of the in-game inventory: 20 columns, a tab row and 16 rows.
 const PLACES: Record<string, Place> = {
 	Helmet: ['9 / 13', '2 / 6'],
@@ -98,13 +94,11 @@ export function Equipment({
 		setShown(saved)
 	}
 	const others = [1, 2, 3].filter(set => set !== shown)
-	const [main, off] = WEAPONS[shown].map(slot => bySlot.get(slot))
+	const [main, off] = WEAPON_SETS[shown - 1].map(slot => bySlot.get(slot))
 	const mainArt = main && art.item(main)
 
-	const jewels = new Map(
-		Object.values(WEAPONS)
-			.flat()
-			.map(slot => [slot, items.find(item => item.slot.startsWith(`${slot} Jewel Socket`))])
+	const jewels = new Map<string, Item | undefined>(
+		WEAPON_SETS.flat().map(slot => [slot, items.find(item => item.slot.startsWith(`${slot} Jewel Socket`))])
 	)
 	const placed = new Set([
 		...jewels.keys(),
@@ -202,14 +196,24 @@ export function Equipment({
 			{tabs('Main hand', '3 / 7')}
 			{tabs('Off hand', '15 / 19')}
 			{others.map((set, index) =>
-				weapon(WEAPONS[set][0], `Set ${ROMAN[set - 1]} main hand`, ['1 / 3', SIDE_ROWS[index]], 'inv-side')
+				weapon(
+					WEAPON_SETS[set - 1][0],
+					`Set ${ROMAN[set - 1]} main hand`,
+					['1 / 3', SIDE_ROWS[index]],
+					'inv-side'
+				)
 			)}
 			{others.map((set, index) =>
-				weapon(WEAPONS[set][1], `Set ${ROMAN[set - 1]} off hand`, ['19 / 21', SIDE_ROWS[index]], 'inv-side')
+				weapon(
+					WEAPON_SETS[set - 1][1],
+					`Set ${ROMAN[set - 1]} off hand`,
+					['19 / 21', SIDE_ROWS[index]],
+					'inv-side'
+				)
 			)}
-			{weapon(WEAPONS[shown][0], 'Main hand', ['3 / 7', '2 / 10'])}
+			{weapon(WEAPON_SETS[shown - 1][0], 'Main hand', ['3 / 7', '2 / 10'])}
 			{weapon(
-				WEAPONS[shown][1],
+				WEAPON_SETS[shown - 1][1],
 				'Off hand',
 				['15 / 19', '2 / 10'],
 				'',
@@ -294,6 +298,7 @@ function ItemPanel({
 	save: (slot: string, text: string | null) => void
 }) {
 	const [pasting, setPasting] = useState(!item)
+	const navigate = useNavigate()
 	const lines = item && details(item)
 	return (
 		<>
@@ -335,7 +340,11 @@ function ItemPanel({
 					onSubmit={event => {
 						event.preventDefault()
 						const form = new FormData(event.currentTarget)
-						save(target.slot ?? String(form.get('slot')), String(form.get('text')))
+						const slot = target.slot ?? String(form.get('slot'))
+						const text = String(form.get('text'))
+						if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'compare')
+							navigate('/mapping?tab=loot', { state: { text, slot } })
+						else save(slot, text)
 					}}
 				>
 					{!target.slot && (
@@ -367,6 +376,9 @@ function ItemPanel({
 								Cancel
 							</button>
 						)}
+						<button type="submit" name="compare" className="quiet-button">
+							Compare before equipping
+						</button>
 					</div>
 				</form>
 			) : (

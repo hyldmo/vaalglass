@@ -3,16 +3,16 @@ import type { NormalizedBuild } from '../build/model'
 export const elements = ['Fire', 'Cold', 'Lightning', 'Chaos'] as const
 type Stats = Record<string, number>
 
-/** The 1.0 tree's Chaos Inoculation allocation. One life alone doesn't establish immunity. */
-function hasCI(build?: NormalizedBuild) {
-	if (!(build && /^1[._]0(?:[._]0)*$/.test(build.treeVersion) && build.nodes.includes('56349'))) return false
+/** Check an allocation in the 1.0 tree only, including passives specific to one weapon set. */
+export function allocated(build: NormalizedBuild | undefined, node: string, weaponSet?: number) {
+	if (!(build && /^1[._]0(?:[._]0)*$/.test(build.treeVersion) && build.nodes.includes(node))) return false
 	const sets = build.treeSets.find(set => set.id === build.active.tree)?.weaponSets ?? {}
-	const active = build.itemSets.find(set => set.id === build.active.items)?.weaponSet ?? 1
-	return !Object.values(sets).some(nodes => nodes.includes('56349')) || !!sets[active]?.includes('56349')
+	const active = weaponSet ?? build.itemSets.find(set => set.id === build.active.items)?.weaponSet ?? 1
+	return !Object.values(sets).some(nodes => nodes.includes(node)) || !!sets[active]?.includes(node)
 }
 
-export function mappingPlan(stats: Stats, build?: NormalizedBuild) {
-	const chaosInoculation = hasCI(build)
+export function mappingPlan(stats: Stats, build?: NormalizedBuild, weaponSet?: number) {
+	const chaosInoculation = allocated(build, '56349', weaponSet)
 	const resists = elements.flatMap(type => {
 		const value = stats[`${type}Resist`]
 		if (!Number.isFinite(value) || value < -200 || value > 90 || (type === 'Chaos' && chaosInoculation)) return []
@@ -29,7 +29,7 @@ export function mappingPlan(stats: Stats, build?: NormalizedBuild) {
 		.sort((a, b) => Number(a.type === 'Chaos') - Number(b.type === 'Chaos') || b.lessDamage - a.lessDamage)
 	const hits = ['Physical', ...elements]
 		.map(type => ({ type, value: stats[`${type}MaximumHitTaken`] }))
-		.filter(row => Number.isFinite(row.value))
+		.filter(row => Number.isFinite(row.value) && !(row.type === 'Chaos' && chaosInoculation))
 		.sort((a, b) => a.value - b.value)
 	const requirements = ['Strength', 'Dexterity', 'Intelligence'].flatMap(type => {
 		const key = type.slice(0, 3)

@@ -19,6 +19,7 @@ import * as catalog from './catalog'
 import * as combat from './combat'
 import * as companion from './companion'
 import { leagues } from './companion/economy'
+import { syncedRuns } from './companion/game'
 import { type Check, normal, readItem } from './companion/price'
 import { rewards } from './companion/runeshape'
 import { comparables, resolveLeague } from './companion/stashsage'
@@ -109,7 +110,23 @@ const gameReport = z.object({
 			gateway: label.nullable(),
 			last_event_at: stamp.nullable(),
 			lines_read: count,
-			events_recognized: count
+			events_recognized: count,
+			// Helpers older than map runs send none, and their rows parse without it.
+			runs: z
+				.array(
+					z.object({
+						code: label,
+						name: label.nullable(),
+						level: count,
+						started_at: stamp,
+						ended_at: stamp.nullable(),
+						seconds: count,
+						entries: count,
+						deaths: z.array(z.object({ name: label, count })).max(20)
+					})
+				)
+				.max(syncedRuns)
+				.optional()
 		})
 		.nullable(),
 	config: z

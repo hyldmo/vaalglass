@@ -717,6 +717,19 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	const { updated_at, ...stored } = (await api('helper.game', 'GET', undefined, owner)).json.result.data
 	assert.deepEqual(stored, report)
 	assert.equal(typeof updated_at, 'number')
+	const run = {
+		code: 'MapRiverside',
+		name: 'Riverside',
+		level: 72,
+		started_at: report.game.last_event_at,
+		ended_at: null,
+		seconds: 0,
+		entries: 1,
+		deaths: [{ name: 'Kalandra', count: 1 }]
+	}
+	const game = { ...report.game, runs: [{ ...run, seed: 78423, raw: 'client line' }] }
+	assert.equal((await send({ ...report, game }, owner)).response.status, 200)
+	assert.deepEqual((await api('helper.game', 'GET', undefined, owner)).json.result.data.game.runs, [run])
 	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
 })
 

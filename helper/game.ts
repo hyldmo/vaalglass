@@ -4,7 +4,7 @@ import { openAsBlob } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { gameState, readGameConfig, readLogFile } from '../workers/src/companion/game.ts'
+import { gameState, readGameConfig, readLogFile, syncedRuns } from '../workers/src/companion/game.ts'
 
 const LOG = join('Path of Exile 2', 'logs', 'Client.txt')
 let steam: Promise<string | undefined> | undefined
@@ -53,7 +53,7 @@ export async function syncGame(documents: string, send: (report: object) => Prom
 		.then(readGameConfig)
 		.catch(() => null)
 	if (!(cursor || config)) return
-	const report = { game: cursor ? gameState(cursor.state) : null, config }
+	const report = { game: cursor ? gameState(cursor.state, cursor.state.runs.slice(-syncedRuns)) : null, config }
 	// lines_read grows on almost every poll during play, and that alone is not worth a database write.
 	const json = JSON.stringify(report, (key, value) => (key === 'lines_read' ? undefined : value))
 	if (json === sent) return

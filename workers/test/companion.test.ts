@@ -231,7 +231,8 @@ test('reads Client.txt into a snapshot without chat, addresses or other players'
 		gateway: 'lon01',
 		last_event_at: '2026-12-13 18:04:00',
 		lines_read: 16,
-		events_recognized: 10
+		events_recognized: 10,
+		runs: []
 	})
 	const shared = JSON.stringify(snapshot)
 	for (const secret of ['SecretFriend', '198.51.100.7', '203.0.113.9', 'private-marker', 'Spoofer', 'Stranger']) {
@@ -258,6 +259,71 @@ test('reads Client.txt into a snapshot without chat, addresses or other players'
 		['Altchar', 'Kalandra_Test']
 	)
 	assert.equal(next.lines_read, 22)
+})
+
+test('groups map runs by instance, skips hideout time and shares only your own deaths', () => {
+	const line = (time: string, message: string) => `2026/12/13 ${time} 1000 abcd [DEBUG Client 42] ${message}`
+	const area = (time: string, level: number, code: string, seed: number, name?: string) => [
+		line(time, `Generating level ${level} area "${code}" with seed ${seed}`),
+		...(name ? [line(time, '[SCENE] Set Source [(null)]'), line(time, `[SCENE] Set Source [${name}]`)] : [])
+	]
+	const log = [
+		...area('20:00:00', 65, 'HideoutFelled', 1, 'Felled Hideout'),
+		...area('20:01:00', 80, 'MapRiverside', 4229399266, 'Riverside'),
+		line('20:03:00', ': Kalandra_Test has been slain.'),
+		// Your own death respawns you in the same map. It neither ends the visit nor starts a new run.
+		...area('20:03:04', 80, 'MapRiverside', 4229399266, 'Riverside'),
+		line('20:04:00', ': Partymember has been slain.'),
+		...area('20:05:00', 81, 'Abyss_Depths2', 993971715, 'Abyssal Depths'),
+		...area('20:07:00', 80, 'MapRiverside', 4229399266),
+		...area('20:08:00', 65, 'HideoutFelled', 1, 'Felled Hideout'),
+		line('20:12:00', ': Kalandra_Test has been slain.'),
+		...area('20:18:00', 80, 'MapRiverside', 4229399266),
+		...area('20:20:00', 65, 'HideoutFelled', 1, 'Felled Hideout'),
+		...area('20:21:00', 81, 'MapBluff_NoBoss', 42, 'Bluff'),
+		line('20:22:00', ': Kalandra_Test has been slain.'),
+		line('20:22:30', 'Tile hash: 1'),
+		// The game closed inside the map. Its visit ends at the last line before the next launch.
+		'2026/12/13 21:00:00 ***** LOG FILE OPENING *****',
+		...area('21:01:00', 65, 'HideoutFelled', 1, 'Felled Hideout'),
+		...area('21:02:00', 82, 'MapCrimsonShores', 7, 'Crimson Shores')
+	].join('\n')
+	const cut = log.indexOf('2026/12/13 20:04:00')
+	const { runs } = gameState(readClientLog(log.slice(cut), readClientLog(log.slice(0, cut))))
+	assert.deepEqual(runs, [
+		{
+			code: 'MapCrimsonShores',
+			name: 'Crimson Shores',
+			level: 82,
+			started_at: '2026-12-13 21:02:00',
+			ended_at: null,
+			seconds: 0,
+			entries: 1,
+			deaths: []
+		},
+		{
+			code: 'MapBluff_NoBoss',
+			name: 'Bluff',
+			level: 81,
+			started_at: '2026-12-13 20:21:00',
+			ended_at: '2026-12-13 20:22:30',
+			seconds: 90,
+			entries: 1,
+			deaths: [{ name: 'Kalandra_Test', count: 1 }]
+		},
+		{
+			code: 'MapRiverside',
+			name: 'Riverside',
+			level: 80,
+			started_at: '2026-12-13 20:01:00',
+			ended_at: '2026-12-13 20:20:00',
+			seconds: 7 * 60 + 2 * 60,
+			entries: 2,
+			deaths: [{ name: 'Kalandra_Test', count: 1 }]
+		}
+	])
+	const shared = JSON.stringify(runs)
+	for (const secret of ['4229399266', '993971715', 'Partymember']) assert.ok(!shared.includes(secret), secret)
 })
 
 test('summarizes the game config without account details or raw settings', () => {

@@ -237,10 +237,19 @@ export function summary(check: Check) {
  * known filter for need manual entry.
  */
 export function tradeLink(check: Check, filters: Filters) {
+	return equipmentSearch(check.league, check.item.base, statsFor(check), filters)
+}
+
+export function equipmentSearch(
+	league: string,
+	base: string | undefined,
+	fields: Pick<Stat, 'key' | 'label'>[],
+	filters: Filters
+) {
 	const manual: string[] = []
 	const stats: { id: string; value: { min?: number; max?: number } }[] = []
 	let pdps: { min?: number; max?: number } | undefined
-	for (const stat of statsFor(check)) {
+	for (const stat of fields) {
 		const { on, min, max } = filters[stat.key] ?? { on: false }
 		if (!on || (min === undefined && max === undefined)) continue
 		const value = { min, max }
@@ -254,7 +263,7 @@ export function tradeLink(check: Check, filters: Filters) {
 	const query = {
 		query: {
 			status: { option: 'online' },
-			type: check.item.base,
+			type: base,
 			stats: [{ type: 'and', filters: stats }],
 			filters: {
 				type_filters: { filters: { rarity: { option: 'nonunique' } } },
@@ -263,8 +272,8 @@ export function tradeLink(check: Check, filters: Filters) {
 		},
 		sort: { price: 'asc' }
 	}
-	const url = check.league
-		? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(check.league)}?q=${encodeURIComponent(JSON.stringify(query))}`
+	const url = league
+		? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(query))}`
 		: null
 	return { url, manual }
 }

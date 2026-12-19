@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { mappingPlan } from '../src/companion/mapping'
-import { readItem } from '../src/companion/price'
+import { equipmentSearch, readItem } from '../src/companion/price'
 import { readWaystone, waystoneTag } from '../src/companion/waystones'
 
 test('F7 handles Waystones locally, including incomplete copies, and leaves rare pricing to gear', () => {
@@ -30,4 +30,21 @@ Corrupted`.replaceAll('\n', '\r\n')
 		{ type: 'Dexterity', gap: 17 },
 		{ type: 'Spirit', gap: 8 }
 	])
+})
+
+test('a resistance search opens the chosen league with only the requested explicit rolls', () => {
+	const fields = [
+		{ key: '#% to fire resistance', label: 'Fire' },
+		{ key: '#% to chaos resistance', label: 'Chaos' }
+	]
+	const { url, manual } = equipmentSearch('Test League', undefined, fields, {
+		'#% to fire resistance': { on: true, min: 23 },
+		'#% to chaos resistance': { on: false, min: 12 }
+	})
+	assert.deepEqual(manual, [])
+	const link = new URL(url!)
+	assert.equal(link.pathname, '/trade2/search/poe2/Test%20League')
+	const { query } = JSON.parse(link.searchParams.get('q')!)
+	assert.equal(query.type, undefined)
+	assert.deepEqual(query.stats[0].filters, [{ id: 'explicit.stat_3372524247', value: { min: 23 } }])
 })

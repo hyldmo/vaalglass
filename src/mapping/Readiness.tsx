@@ -1,0 +1,403 @@
+import { ExternalLink, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { editBuild, type NormalizedBuild } from '../../workers/src/build/model'
+import { engineOptions } from '../../workers/src/combat/service'
+import { elements, mappingPlan } from '../../workers/src/companion/mapping'
+import { equipmentSearch } from '../../workers/src/companion/price'
+import type { Calculation } from '../../workers/src/engine'
+import { BuildImport } from '../build/Import'
+import { browserCalculator } from '../combat/local'
+import { describeBuild, format, Notes } from '../combat/shared'
+import { useBuild } from '../lib/build'
+import { trpc } from '../lib/trpc'
+import { Waystones } from './Waystones'
+
+type Plan = ReturnType<typeof mappingPlan>
+
+function useDefences(build: NormalizedBuild | null, slot = '') {
+	const { revision } = useBuild()
+	const [result, setResult] = useState<{
+		build: NormalizedBuild
+		revision?: string
+		slot: string
+		data?: Calculation
+		error?: Error
+	}>()
+	const current = result?.build === build && result.revision === revision && result.slot === slot ? result : undefined
+	useEffect(() => {
+		if (!build || current) return
+		const request = new AbortController()
+		const source = { build, slot, revision }
+		const calculate = browserCalculator(request.signal, revision)
+		async function run(build: NormalizedBuild) {
+			const current = slot
+				? editBuild(build.xml, [{ op: 'item', set: build.active.items, slot, text: null }])
+				: build
+			return calculate([engineOptions(current, { build: current.xml, clean: false })])
+		}
+		run(build).then(
+			([data]) => {
+				if (!request.signal.aborted) setResult({ ...source, data })
+			},
+			error => {
+				if (!request.signal.aborted) setResult({ ...source, error })
+			}
+		)
+		return () => request.abort()
+	}, [build, revision, slot, current])
+	return { data: current?.data, error: current?.error, isPending: !!build && !current }
+}
+
+export function Readiness() {
+	const { build, setBuild } = useBuild()
+	const [manual, setManual] = useState(false)
+	const result = useDefences(manual ? null : build)
+	const [sheet, setSheet] = useState<Record<string, number>>({})
+	const fromSheet = manual || !build
+	const stats = fromSheet ? sheet : (result.data?.stats ?? build.stats)
+	const plan = mappingPlan(stats, fromSheet ? undefined : build)
+	return (
+		<div className="map-columns grid">
+			<div className="map-stack">
+				<section className="panel">
+					<div className="table-head">
+						<h2>
+							<ShieldCheck aria-hidden="true" size={20} /> Defences
+						</h2>
+						{build && <Link to="/build">{describeBuild(build)}</Link>}
+					</div>
+					{build && (
+						<div className="actions">
+							<button
+								type="button"
+								className="quiet-button compact-button"
+								onClick={() => setManual(!manual)}
+							>
+								{manual ? 'Use PoB values' : 'Enter character sheet values'}
+							</button>
+						</div>
+					)}
+					{!fromSheet ? (
+						<>
+							<p className="meta-strip" role="status">
+								{result.data
+									? `Calculated in PoB2 · ${result.data.skill} · Set ${result.data.weaponSet}`
+									: `${result.isPending ? 'Calculating… ' : ''}${Object.keys(stats).length ? 'Saved PoB values may predate edits.' : 'No saved stats in this build.'}`}
+							</p>
+							{result.error && (
+								<details className="meta-strip">
+									<summary>Fresh calculation unavailable</summary>
+									{result.error.message}
+								</details>
+							)}
+							<Notes title="Unsupported details" items={result.data?.unsupported ?? build.warnings} />
+						</>
+					) : (
+						<>
+							{build ? (
+								<p className="muted text-sm">
+									Using character sheet resistances for this check. Your draft stays unchanged.
+								</p>
+							) : (
+								<>
+									<p className="muted text-sm">
+										Import your build for a full check, or enter the resistances on your character
+										sheet.
+									</p>
+									<BuildImport
+										compact
+										onImport={next => {
+											setManual(false)
+											setBuild(next)
+										}}
+									/>
+								</>
+							)}
+							<div className="map-fields">
+								{elements.map(type => {
+									const key = `${type}Resist`
+									return (
+										<label key={type}>
+											{type} %
+											<input
+												type="number"
+												min={-200}
+												max={90}
+												defaultValue={sheet[key]}
+												placeholder="—"
+												onChange={event => {
+													const next = { ...sheet }
+													if (event.target.validity.valid && event.target.value)
+														next[key] = event.target.valueAsNumber
+													else delete next[key]
+													setSheet(next)
+												}}
+											/>
+										</label>
+									)
+								})}
+							</div>
+						</>
+					)}
+					<DefenceReport plan={plan} />
+				</section>
+				{(plan.resists.length > 0 || result.data) && (
+					<Shopping plan={plan} build={result.data && build ? build : null} />
+				)}
+			</div>
+			<div className="map-stack">
+				<Waystones plan={plan} />
+				{!fromSheet && <CombatReport stats={stats} plan={plan} />}
+			</div>
+		</div>
+	)
+}
+
+function DefenceReport({ plan }: { plan: Plan }) {
+	const { gaps, resists, requirements } = plan
+	const top = gaps[0]
+	const full = resists.filter(r => r.type !== 'Chaos').length === 3
+	return (
+		<>
+			{requirements.length > 0 && (
+				<div className="map-callout error">
+					Short by {requirements.map(r => `${format(r.gap)} ${r.type}`).join(' · ')}. Check your gear, gems
+					and reservations.
+				</div>
+			)}
+			{top ? (
+				<div className="map-callout">
+					<strong>
+						Find +{format(top.gap)}% {top.type} resistance
+					</strong>
+					<p>
+						At {format(top.cap)}% you’d take {format(top.lessDamage)}% less {top.type.toLowerCase()} damage
+						from the same hit, all else equal.
+					</p>
+				</div>
+			) : (
+				full && <p className="delta-pos">All three elemental targets met.</p>
+			)}
+			{resists.length > 0 && (
+				<dl className="map-resists num">
+					{resists.map(row => (
+						<div key={row.type}>
+							<dt>{row.type}</dt>
+							<dd>
+								<progress
+									aria-label={`${row.type} resistance`}
+									max={Math.max(1, row.cap)}
+									value={Math.max(0, row.value)}
+								/>
+								<span>
+									{format(row.value)} / {format(row.cap)}%
+								</span>
+								<span className={row.gap ? 'delta-neg' : 'delta-pos'}>
+									{row.gap
+										? `+${format(row.gap)} needed`
+										: row.over > 0
+											? `+${format(row.over)} spare`
+											: 'Met'}
+								</span>
+							</dd>
+						</div>
+					))}
+				</dl>
+			)}
+			{resists.some(r => r.assumed) && (
+				<p className="meta-strip">Uses 75% or your higher displayed value when the actual cap is unknown.</p>
+			)}
+			{plan.chaosInoculation && (
+				<p className="meta-strip">Chaos Inoculation allocated. Chaos resistance excluded.</p>
+			)}
+		</>
+	)
+}
+
+function CombatReport({ stats, plan }: { stats: Record<string, number>; plan: Plan }) {
+	const { hits, mana } = plan
+	if (!(hits.length || mana)) return null
+	return (
+		<section className="panel num">
+			<h2>Hit limits & sustain</h2>
+			{hits.length > 0 && (
+				<>
+					<p className="muted text-sm">Largest single hit by type in this configuration, weakest first.</p>
+					<dl className="map-hits">
+						{hits.map(({ type, value }) => (
+							<div key={type}>
+								<dt>{type}</dt>
+								<dd>{format(value)}</dd>
+							</div>
+						))}
+					</dl>
+				</>
+			)}
+			{mana && (
+				<div className="map-callout">
+					<strong className={mana.balance < 0 ? 'delta-neg' : 'delta-pos'}>
+						{format(Math.abs(mana.balance))} mana/s {mana.balance < 0 ? 'short' : 'spare'} on regen alone
+					</strong>
+					<p>
+						{format(mana.cost)} spent per second vs {format(mana.regen)} regenerated. Excludes leech, flasks
+						and other skills.
+					</p>
+				</div>
+			)}
+			<div className="table-head meta-strip">
+				{stats.CombinedDPS !== undefined && <span>Main skill · {format(stats.CombinedDPS)} DPS</span>}
+				<Link to="/combat">Inspect in Combat →</Link>
+			</div>
+		</section>
+	)
+}
+
+function Shopping({ plan, build }: { plan: Plan; build: NormalizedBuild | null }) {
+	const [slot, select] = useState('')
+	const worn =
+		build?.items.filter(item => /^(?:Ring \d|Amulet|Belt|Helmet|Body Armour|Boots|Gloves)$/.test(item.slot)) ?? []
+	const item = worn.find(i => i.slot === slot)
+	const without = useDefences(item ? build : null, slot)
+	const needs = item && without.data ? mappingPlan(without.data.stats, build ?? undefined) : plan
+	const [league, setLeague] = useState<string>()
+	const leagues = trpc.companion.leagues.useQuery(undefined, { retry: false })
+	const chosen = league ?? leagues.data?.leagues[0]?.name ?? ''
+	return (
+		<section className="panel">
+			<div className="table-head">
+				<h2>Find gear</h2>
+				<Link to="/trade#upgrades">Unique upgrades →</Link>
+			</div>
+			{worn.length > 0 && (
+				<label>
+					Plan a replacement
+					<select value={item?.slot ?? ''} onChange={event => select(event.target.value)}>
+						<option value="">Current shortfalls</option>
+						{worn.map(i => (
+							<option key={i.slot} value={i.slot}>
+								{i.slot} · {i.name}
+							</option>
+						))}
+					</select>
+				</label>
+			)}
+			{item && !without.data ? (
+				<p role="status">{without.error?.message ?? `Recalculating without ${item.name}…`}</p>
+			) : (
+				<>
+					{item && (
+						<>
+							<p className="meta-strip">
+								PoB2 with {item.slot} empty. Check attributes, sockets and any lost maximum resistance
+								before buying.
+							</p>
+							<Notes title="Unsupported details" items={without.data?.unsupported ?? []} />
+							{needs.requirements.length > 0 && (
+								<p className="delta-neg">
+									Also need {needs.requirements.map(r => `${format(r.gap)} ${r.type}`).join(' · ')}
+								</p>
+							)}
+						</>
+					)}
+					{needs.gaps.length ? (
+						<>
+							<p className="meta-strip">
+								{item
+									? 'These gaps include the stats lost in the swap.'
+									: 'These are net gains. Allow for stats you lose in a swap.'}{' '}
+								Searches explicit rolls. Clear a field to skip it.
+							</p>
+							<label>
+								Trade league
+								<input
+									list="map-leagues"
+									placeholder="Enter league"
+									value={chosen}
+									onChange={event => setLeague(event.target.value)}
+								/>
+								<datalist id="map-leagues">
+									{leagues.data?.leagues.map(entry => (
+										<option key={entry.id} value={entry.name} />
+									))}
+								</datalist>
+							</label>
+							<TradeSearch
+								key={JSON.stringify([item?.slot, needs.gaps])}
+								gaps={needs.gaps}
+								base={item?.base}
+								league={chosen.trim()}
+							/>
+						</>
+					) : (
+						<p className="muted text-sm">No shortfall in the reported resistances.</p>
+					)}
+				</>
+			)}
+		</section>
+	)
+}
+
+function TradeSearch({ gaps, base, league }: { gaps: Plan['gaps']; base?: string; league: string }) {
+	const fields = gaps.map(row => ({ key: `#% to ${row.type.toLowerCase()} resistance`, label: row.type }))
+	const [pieces, setPieces] = useState('1')
+	const [sameBase, setSameBase] = useState(true)
+	const [minimums, setMinimums] = useState(() => gaps.map(row => String(Math.ceil(row.gap))))
+	const filters = Object.fromEntries(
+		fields.map(({ key }, i) => [key, { on: Number(minimums[i]) > 0, min: Number(minimums[i]) }])
+	)
+	const { url } = equipmentSearch(league, sameBase ? base : undefined, fields, filters)
+	return (
+		<>
+			<div className="actions">
+				<label>
+					Split gaps across items
+					<input
+						type="number"
+						min={1}
+						step={1}
+						value={pieces}
+						onChange={event => {
+							const { value, valueAsNumber: count, validity } = event.target
+							setPieces(value)
+							if (validity.valid && count >= 1)
+								setMinimums(gaps.map(row => String(Math.ceil(row.gap / count))))
+						}}
+					/>
+				</label>
+				{base && (
+					<label className="inline">
+						<input
+							type="checkbox"
+							checked={sameBase}
+							onChange={event => setSameBase(event.target.checked)}
+						/>
+						Only {base}
+					</label>
+				)}
+			</div>
+			<h3>Minimum rolls per item</h3>
+			<div className="map-fields">
+				{fields.map(({ label }, i) => (
+					<label key={label}>
+						{label} %
+						<input
+							type="number"
+							min={0}
+							value={minimums[i]}
+							onChange={event => setMinimums(minimums.with(i, event.target.value))}
+						/>
+					</label>
+				))}
+			</div>
+			<div className="actions">
+				{url && minimums.some(v => Number(v) > 0) && (
+					<a href={url} target="_blank" rel="noreferrer" className="outline-button">
+						Search trade <ExternalLink size={14} aria-hidden="true" />
+					</a>
+				)}
+				<Link to="/mapping?tab=loot">Test a drop →</Link>
+			</div>
+		</>
+	)
+}

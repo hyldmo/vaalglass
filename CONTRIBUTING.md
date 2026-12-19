@@ -98,6 +98,10 @@ curl --fail-with-body --silent --show-error \
 
 ## Build tools
 
+The Mapping page combines local PoB calculations with the catalog. `analyze_passive_tree` and `rules.tree` return ordered node IDs in each nearby path. `plan_mapping` accepts a saved build or an unverified Combat snapshot and an optional English Waystone. It also accepts a Waystone alone. The web page and F7 share the [Waystone reader](workers/src/companion/waystones.ts). See the [1.0 clipboard format](https://github.com/Kvan7/Exiled-Exchange-2/issues/1109) and [penetration rules](https://poe2db.tw/us/Resistance_Penetration).
+
+`get_live_game_state` parses the submitted log excerpt, including visits grouped by map instance. The Windows helper sends a bounded summary via `helper.reportGame`. Keep seeds and raw lines out of reports. Earlier helpers omit `runs`.
+
 The browser and public MCP endpoint share the PoB parser, rules and calculation contracts. The menu routes are registered in [src/routes.ts](src/routes.ts). IndexedDB stores linked folder handles and local drafts, including the active build, comparison baseline and catalog revision. Explicit account saves use the owner-scoped `savedBuilds` router. Keep private content in POST bodies. Never put a build, raw game file or token in a query key, shared cache, issue draft or log.
 
 Start with `health_check`, `check_tree_freshness`, `check_for_updates` and `pob_status`. Read `poe2://game-data/items`, `poe2://game-data/skills` and `poe2://game-data/passives`. Use `tools/list` to see the current input schemas. The prompts `analyze_build` and `optimize_for_goal` work with submitted content. `pob_load_build`, `pob_get_build`, `pob_get_passive_tree` and `pob_get_calcs` have no desktop side effects. `report_error` produces a draft for review and never sends it.

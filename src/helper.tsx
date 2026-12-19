@@ -1,5 +1,6 @@
 import { Check, Copy, Download, Unlink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useAccount } from './lib/account'
 import { authClient } from './lib/auth'
 import { trpc } from './lib/trpc'
@@ -41,6 +42,12 @@ export default function Integrations() {
 					also saves the filters and builds on that PC to your account, including the online filters the game
 					synced, so you can open them on any computer. Press F7 in the game to price the rewards in an open
 					Runeshape Combinations panel. Turn this off with In-game panels in the tray menu.
+				</p>
+				<p>
+					The helper also sends map visits and deaths to your account for{' '}
+					<Link to="/mapping?tab=runs">Map runs</Link>. Enable Price rares and check Waystones in the tray to
+					see warnings with F7. This replaces the clipboard with the hovered item's text. Waystone checks stay
+					on your PC.
 				</p>
 				<div className="actions">
 					<a className="primary-button" href={DOWNLOAD}>

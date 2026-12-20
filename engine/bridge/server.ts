@@ -122,7 +122,7 @@ const server = createServer((request, response) => {
 		if (response.closed) return
 		if (!outcome) return send(response, 503, { error: 'The engine is busy. Try again shortly.' })
 		if (outcome.status !== 200) return send(response, outcome.status, { error: outcome.body.error })
-		const { stats, skill, weaponSet, assumptions, unsupported } = outcome.body as Record<string, unknown[]>
+		const { stats, skill, weaponSet, assumptions, unsupported, options } = outcome.body as Record<string, unknown[]>
 		send(response, 200, {
 			stats,
 			skill,
@@ -133,7 +133,8 @@ const server = createServer((request, response) => {
 				...(parsed.clean ? ['Clean upstream engine. No Vaalglass fixes were applied.'] : []),
 				...versions.limitations
 			],
-			unsupported
+			unsupported,
+			options
 		})
 	})
 })

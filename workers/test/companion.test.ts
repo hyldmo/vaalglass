@@ -1,7 +1,14 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Helpers assert the results they receive.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
-import { compareUpgrade, marketPrices, priceHistory, upgradePrices, valueBuild } from '../src/companion/economy'
+import {
+	compareUpgrade,
+	marketPrices,
+	planGear,
+	priceHistory,
+	upgradePrices,
+	valueBuild
+} from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
 import { type Check, defaults, evaluate, readItem, statsFor, tradeLink } from '../src/companion/price'
 import { readRewards } from '../src/companion/runeshape'
@@ -198,6 +205,81 @@ test('values the exchange parts of a build and ranks an upgrade by its cost', as
 		value: 18,
 		estimated: true
 	})
+})
+
+test('plans the gear a target build needs in buying order, with a trade search for each rare', async () => {
+	const helmet = {
+		slot: 'Helmet',
+		name: 'Crown of Eyes',
+		base: 'Hubris Circlet',
+		rarity: 'UNIQUE',
+		text: 'Rarity: UNIQUE\nCrown of Eyes\nHubris Circlet\ndifferent roll\nLevelReq: 50'
+	}
+	const target = {
+		items: [
+			helmet,
+			{
+				slot: 'Body Armour',
+				name: 'Doom Shell',
+				base: 'Vaal Cuirass',
+				rarity: 'RARE',
+				text: [
+					'Rarity: RARE',
+					'Doom Shell',
+					'Vaal Cuirass',
+					'Rune: Greater Desert Rune',
+					'LevelReq: 75',
+					'Implicits: 1',
+					'{enchant}{rune}+12% to Fire Resistance',
+					'+84 to maximum Life',
+					'+40% to Fire Resistance',
+					'{desecrated}+30% to Cold Resistance'
+				].join('\n')
+			},
+			{
+				slot: 'Weapon 1',
+				name: 'Gale Skewer',
+				base: 'Hungering Longsword',
+				rarity: 'RARE',
+				text: 'Rarity: RARE\nGale Skewer\nHungering Longsword\nLevelReq: 65\nImplicits: 0\n{fractured}+3 to Level of all Melee Skills\n170% increased Physical Damage'
+			},
+			{ slot: 'Charm 1', name: 'Antidote Charm', base: 'Antidote Charm', rarity: 'MAGIC', text: 'Rarity: MAGIC' }
+		],
+		skills: [{ name: 'Fireball', supports: ["Ahn's Citadel"] }]
+	}
+	const query = (search: string | null) => JSON.parse(new URL(search!).searchParams.get('q')!).query
+
+	const plan = await planGear(target, undefined, league, 'exalted', 500)
+	assert.deepEqual(
+		plan.steps.map(step => [step.slot, step.item, step.price, step.requires_level]),
+		[
+			['Weapon 1', 'Gale Skewer', null, 65],
+			['Helmet', 'Crown of Eyes', 194, 50],
+			['Body Armour', 'Doom Shell', null, 75]
+		]
+	)
+	assert.deepEqual([plan.total, plan.unpriced, plan.remaining], [404, 2, 96])
+	const [sword, crown, chest] = plan.steps
+	assert.equal(query(sword.search).type, 'Hungering Longsword')
+	assert.deepEqual(query(sword.search).stats[0].filters, [
+		{ id: 'explicit.stat_9187492', value: { min: 3 } },
+		{ id: 'explicit.stat_1509134228', value: { min: 153 } }
+	])
+	assert.deepEqual([query(crown.search).name, query(crown.search).type], ['Crown of Eyes', 'Hubris Circlet'])
+	assert.deepEqual(chest.socketed, [{ name: 'Greater Desert Rune', quantity: 1, value: 10 }])
+	assert.deepEqual('look_for' in chest && chest.look_for, ['Total elemental resistance ≥ 63%', 'Maximum Life ≥ 76'])
+	assert.equal(query(chest.search).filters.req_filters, undefined)
+
+	const mine = { level: 68, items: [helmet], skills: target.skills }
+	const rest = await planGear(target, mine, league, 'exalted')
+	assert.deepEqual(
+		rest.steps.map(step => step.slot),
+		['Weapon 1', 'Body Armour']
+	)
+	assert.deepEqual([rest.total, rest.gems, rest.remaining], [10, [], null])
+	const filters = query(rest.steps[1].search).filters
+	assert.equal(filters.type_filters.filters.category.option, 'armour.chest')
+	assert.deepEqual(filters.req_filters, { filters: { lvl: { max: 68 } } })
 })
 
 test('reads Client.txt into a snapshot without chat, addresses or other players', () => {

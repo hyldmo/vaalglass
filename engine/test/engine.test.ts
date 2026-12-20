@@ -67,6 +67,21 @@ test('clean mode runs upstream without Vaalglass fixes', async () => {
 	assert.equal(patched.body.stats.HitSpeed, recorded('twister-spear.xml').patched.stats.HitSpeed)
 })
 
+test('reports the configuration options that PoB shows because of an item', async () => {
+	const leviathan = fixture('control.xml').replace(
+		/(<Item id="2">)[\s\S]*?(<\/Item>)/,
+		'$1\nRarity: UNIQUE\nThe Leviathan\nChieftain Cuirass\nImplicits: 0\nGain 1 Leviathan Scale every 4 seconds\n$2'
+	)
+	const [plain, worn] = await Promise.all([
+		calculate({ xml: fixture('control.xml') }),
+		calculate({ xml: leviathan, configuration: { multiplierLeviathanScale: 3 } })
+	])
+	assert.equal(plain.status, 200)
+	assert.equal(plain.body.options.multiplierLeviathanScale, undefined)
+	assert.equal(worn.status, 200)
+	assert.equal(worn.body.options.multiplierLeviathanScale, 3)
+})
+
 test('calculates the skill group the caller chose and never substitutes another skill', async () => {
 	// Group 1 comes from a missing item, so PoB drops it before it calculates. Group 2 is still Fireball.
 	const main = await calculate({ xml: fixture('skill-groups.xml'), skill: 2 })

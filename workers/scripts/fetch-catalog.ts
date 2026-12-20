@@ -21,8 +21,13 @@ const repo = 'https://repoe-fork.github.io/pob-data/poe2/'
 const official = `https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/${pin.tree}/data.json`
 const checksums: Record<string, string> = {}
 async function download(url: string, expected?: string) {
-	const response = await fetch(url, { signal: AbortSignal.timeout(60000) })
-	if (!response.ok) throw new Error(`${url} returned ${response.status}`)
+	let response: Response | undefined
+	for (let attempt = 0; attempt < 3; attempt++) {
+		response = await fetch(url, { signal: AbortSignal.timeout(60000) })
+		if (response.ok || (response.status !== 429 && response.status < 500) || attempt === 2) break
+		await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt))
+	}
+	if (!response?.ok) throw new Error(`${url} returned ${response?.status}`)
 	const raw = await response.text()
 	const hash = createHash('sha256').update(raw).digest('hex')
 	if (expected && hash !== expected) throw new Error(`Checksum mismatch for ${url}`)
@@ -40,12 +45,18 @@ async function gameFile(file: string) {
 	if (!metadata?.sha256) throw new Error(`Missing checksum for ${file}`)
 	return JSON.parse(await download(`${exile + file}.min.json`, metadata.sha256))
 }
-async function checkExporter() {
-	const index = await download(repo)
-	if (!index.includes(`PoE 2 ${pin.pob}<`))
-		throw new Error('PoB export changed. Run discovery and review compatibility.')
+async function exportedPob() {
+	const version = (await download(repo)).match(/PoE 2 (v[0-9.]+)</)?.[1]
+	if (!version) throw new Error('PoB export version not found. Run discovery and review compatibility.')
+	return version
 }
-await checkExporter()
+const missing: string[] = []
+// The PoB export can lag a PoB2 release by days. Record the gap and keep the rest.
+const exporterVersion = await exportedPob()
+if (exporterVersion !== pin.pob) {
+	missing.push(`PoB data export is from ${exporterVersion}, not ${pin.pob}.`)
+	console.warn(missing.at(-1))
+}
 const tree = JSON.parse(await download(official))
 const ascendants = new Map<string, string>()
 for (const cls of tree.classes) for (const asc of cls.ascendancies) ascendants.set(asc.id, asc.name)
@@ -62,7 +73,6 @@ const bases: Record<string, any> = Object.fromEntries(
 )
 const mods = await gameFile('mods')
 const translations = await gameFile('stat_translations/stat_descriptions')
-const missing: string[] = []
 for (const [id, base] of Object.entries<any>(bases)) {
 	if (!(base.name && ['released', 'unique_only'].includes(base.release_state))) {
 		delete bases[id]
@@ -192,7 +202,8 @@ for (const file of files) {
 		uniques[key] = { name, base, mods, variants, grants, ...jewel }
 	}
 }
-await checkExporter()
+if ((await exportedPob()) !== exporterVersion)
+	throw new Error('PoB export changed during the fetch. Run discovery and review compatibility.')
 
 // Inventory art by entry ID. RePoE keys items by game ID, and uniques by name.
 // Art is optional. When RePoE lags the game or fails to load, the import records a gap and keeps the rest.
@@ -252,7 +263,7 @@ function source(id: string, name: string, url: string, revision: string, files: 
 }
 const sources = [
 	source('exiledata', 'ExileData', exile, pin.game, ['base_items.json', 'mods.json', 'stat_translations.json']),
-	source('pob', 'RePoE PoB2 export', repo, `${pin.pob}@${pin.exporter}`, [
+	source('pob', 'RePoE PoB2 export', repo, `${exporterVersion}@${pin.exporter}`, [
 		'gems.json',
 		'effects.json',
 		'uniques.json'

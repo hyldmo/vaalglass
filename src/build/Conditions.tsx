@@ -34,12 +34,23 @@ function describe(key: string): [group: string, label: string] {
 	return prefix ? [PREFIXES[prefix[1]], sentence(prefix[2])] : ['Other', sentence(key)]
 }
 
-export function Conditions({ build, apply }: { build: NormalizedBuild; apply: (...edits: BuildEdit[]) => void }) {
+/** Shows the saved options, then the options PoB shows for this build that have no saved value, such as Leviathan Scales. */
+export function Conditions({
+	build,
+	apply,
+	options = {}
+}: {
+	build: NormalizedBuild
+	apply: (...edits: BuildEdit[]) => void
+	options?: Record<string, ConfigValue>
+}) {
 	const set = build.configSets.find(entry => entry.id === build.active.config)
 	const setId = set?.id ?? '1'
 	const save: Save = (name, value) => apply({ op: 'config', set: setId, name, value })
+	const inputs = set?.inputs ?? {}
 	const grouped = new Map<string, Row[]>()
-	for (const [name, value] of Object.entries(set?.inputs ?? {})) {
+	// Saved options come first and keep their saved values.
+	for (const [name, value] of Object.entries({ ...inputs, ...options, ...inputs })) {
 		const [group, label] = describe(name)
 		grouped.set(group, [...(grouped.get(group) ?? []), { name, label, value }])
 	}
@@ -50,7 +61,7 @@ export function Conditions({ build, apply }: { build: NormalizedBuild; apply: (.
 			))}
 			<details className="cond-group">
 				<summary>Raw options</summary>
-				<RawOptions key={setId} inputs={set?.inputs ?? {}} save={save} />
+				<RawOptions key={setId} inputs={inputs} save={save} />
 			</details>
 		</div>
 	)

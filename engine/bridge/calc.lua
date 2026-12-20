@@ -360,6 +360,31 @@ note(assumptions, "Passive tree %s, as saved in the build.", build.spec.treeVers
 local configSet = build.configTab.configSets[build.configTab.activeConfigSetId]
 note(assumptions, "Configuration set '%s'.", configSet and configSet.title or "Default")
 
+-- Options that PoB's Configuration tab shows because of this build, such as # of Leviathan Scales for The Leviathan,
+-- with the value PoB calculates with. Options that PoB always shows are left out.
+local options = { }
+for _, varData in ipairs(require("Modules.ConfigOptions")) do
+	local control = varData.var and build.configTab.varControls[varData.var]
+	local gated = false
+	for key in pairs(varData) do
+		gated = gated or key:match("^if") ~= nil
+	end
+	if configSet and gated and control and type(control.shown) == "function" then
+		-- A visibility check that fails on this build hides the option, as it would in PoB.
+		local ok, shown = pcall(control.shown)
+		if ok and shown then
+			local value = configSet.input[varData.var]
+			if value == nil then
+				value = configSet.placeholder[varData.var]
+			end
+			if value == nil then
+				value = build.configTab.defaultState[varData.var]
+			end
+			options[varData.var] = value
+		end
+	end
+end
+
 local slotNames = { }
 for slotName in pairs(env.player.itemList) do
 	slotNames[#slotNames + 1] = slotName
@@ -388,5 +413,6 @@ finish(0, {
 	weaponSet = env.weaponSet,
 	assumptions = assumptions,
 	unsupported = unsupported,
+	options = options,
 	upgrades = job.upgrades and dofile("/bridge/upgrades.lua")(build, job.upgrades, list) or nil,
 })

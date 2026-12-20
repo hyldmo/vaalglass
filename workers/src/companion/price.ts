@@ -56,7 +56,14 @@ const TRADE_STATS: Record<string, string> = {
 	'#% to fire resistance': 'explicit.stat_3372524247',
 	'#% to cold resistance': 'explicit.stat_4220027924',
 	'#% to lightning resistance': 'explicit.stat_1671376347',
-	'#% to chaos resistance': 'explicit.stat_2923486259'
+	'#% to chaos resistance': 'explicit.stat_2923486259',
+	'# to level of all melee skills': 'explicit.stat_9187492',
+	'# to level of all attack skills': 'explicit.stat_3035140377',
+	'# to level of all spell skills': 'explicit.stat_124131830',
+	'# to level of all projectile skills': 'explicit.stat_1202301673',
+	'# to level of all minion skills': 'explicit.stat_2162097452',
+	'#% increased movement speed': 'explicit.stat_2250533757',
+	'#% increased physical damage': 'explicit.stat_1509134228'
 }
 
 const numbers = (line: string) => line.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []
@@ -69,6 +76,35 @@ export function combine(mods: Mod[]) {
 		found.set(normal(mod.pattern), seen ? { ...seen, value: seen.value + mod.value } : mod)
 	}
 	return [...found.values()]
+}
+
+/** Rolls from modifier lines. Property lines and lines without a number are skipped. */
+function rolls(lines: string[]) {
+	return combine(
+		lines
+			.filter(line => !(line.includes(': ') || line.startsWith('{')) && /\d/.test(line))
+			.map(line => {
+				// Advanced copies add each roll's range, as in 42(40-49)% increased Physical Damage.
+				const display = line
+					.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, '')
+					.replace(/ \((implicit|rune|enchant|crafted|desecrated|fractured)\)$/, '')
+				const values = numbers(display)
+				return {
+					pattern: display.replace(/\d+(?:\.\d+)?/g, '#'),
+					value: values.reduce((sum, value) => sum + value, 0) / values.length,
+					display
+				}
+			})
+	)
+}
+
+/** The rolls of a Path of Building item. Implicit, rune and enchant lines are left out: they come with a base or a socket. */
+export function buildRolls(text: string) {
+	const lines = text.split('\n').map(line => line.trim())
+	const at = lines.findIndex(line => line.startsWith('Implicits: '))
+	return rolls(
+		lines.slice(at + 1 + (Number(lines[at]?.slice(11)) || 0)).map(line => line.replace(/^(\{[^}]*\})+/, ''))
+	)
 }
 
 /** Reads the text that Ctrl+C copies from a rare item in Path of Exile 2. Null for anything else or an incomplete copy. */
@@ -90,22 +126,6 @@ export function readItem(text: string): Item | null {
 	if (field('Rarity') !== 'Rare' || !itemClass || /^Waystones?$/i.test(itemClass) || !base || level < 0) return null
 	const physical = /^Physical Damage: (\d+)-(\d+)/m.exec(text)
 	const speed = /^Attacks per Second: ([\d.]+)/m.exec(text)
-	const mods = sections
-		.slice(level + 1)
-		.flat()
-		.filter(line => !(line.includes(': ') || line.startsWith('{')) && /\d/.test(line))
-		.map(line => {
-			// Advanced copies add each roll's range, as in 42(40-49)% increased Physical Damage.
-			const display = line
-				.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, '')
-				.replace(/ \((implicit|rune|enchant|crafted|desecrated|fractured)\)$/, '')
-			const values = numbers(display)
-			return {
-				pattern: display.replace(/\d+(?:\.\d+)?/g, '#'),
-				value: values.reduce((sum, value) => sum + value, 0) / values.length,
-				display
-			}
-		})
 	return {
 		itemClass,
 		name,
@@ -114,7 +134,7 @@ export function readItem(text: string): Item | null {
 			physical && speed
 				? Math.round(((Number(physical[1]) + Number(physical[2])) / 2) * Number(speed[1]) * 10) / 10
 				: undefined,
-		mods: combine(mods)
+		mods: rolls(sections.slice(level + 1).flat())
 	}
 }
 
@@ -139,7 +159,7 @@ const label = (pattern: string) =>
 	pattern.replace(/^[+-]?#%? (to )?/, '').replace(/^./, letter => letter.toUpperCase()) || pattern
 
 /** Every stat on the item or its listings. A listing without rolls or DPS figures reads as unknown, not zero. */
-export function statsFor(check: Pick<Check, 'item' | 'listings'>): Stat[] {
+export function statsFor(check: { item: Pick<Item, 'pdps' | 'mods'>; listings: Pick<Listing, 'mods'>[] }): Stat[] {
 	const stats: Stat[] = []
 	if (check.item.pdps) stats.push({ key: PDPS, label: 'Physical DPS', unit: '', read: entry => entry.pdps })
 	const patterns = new Map<string, string>()
@@ -240,11 +260,47 @@ export function tradeLink(check: Check, filters: Filters) {
 	return equipmentSearch(check.league, check.item.base, statsFor(check), filters)
 }
 
+const tradeUrl = (league: string, query: object) =>
+	league
+		? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(query))}`
+		: null
+
+/** The official trade search for a unique item, cheapest first. */
+export const uniqueSearch = (league: string, name: string, base: string) =>
+	tradeUrl(league, { query: { status: { option: 'online' }, name, type: base }, sort: { price: 'asc' } })
+
+/**
+ * A trade search for buying an item with rolls like these, cheapest first. It bounds total elemental resistance and
+ * every other stat the trade site can filter at 90% of the roll. Single resistances stay off: the total covers them.
+ */
+export function shoppingSearch(
+	league: string,
+	base: string | undefined,
+	mods: Mod[],
+	where: { category?: string; level?: number }
+) {
+	const item = { mods }
+	const fields = statsFor({ item, listings: [] }).filter(
+		stat =>
+			TRADE_STATS[stat.key] &&
+			(stat.key === TOTAL_RES || !stat.key.endsWith(' resistance')) &&
+			(stat.read(item) ?? 0) > 0
+	)
+	const filters = Object.fromEntries(
+		fields.map(stat => [stat.key, { on: true, min: Math.ceil((stat.read(item) ?? 0) * 0.9) }])
+	)
+	return {
+		url: equipmentSearch(league, base, fields, filters, where).url,
+		look_for: fields.map(stat => `${stat.label} ≥ ${filters[stat.key].min}${stat.unit}`)
+	}
+}
+
 export function equipmentSearch(
 	league: string,
 	base: string | undefined,
 	fields: Pick<Stat, 'key' | 'label'>[],
-	filters: Filters
+	filters: Filters,
+	where: { category?: string; level?: number } = {}
 ) {
 	const manual: string[] = []
 	const stats: { id: string; value: { min?: number; max?: number } }[] = []
@@ -266,14 +322,17 @@ export function equipmentSearch(
 			type: base,
 			stats: [{ type: 'and', filters: stats }],
 			filters: {
-				type_filters: { filters: { rarity: { option: 'nonunique' } } },
-				...(pdps && { weapon_filters: { filters: { pdps } } })
+				type_filters: {
+					filters: {
+						rarity: { option: 'nonunique' },
+						...(where.category && { category: { option: where.category } })
+					}
+				},
+				...(pdps && { equipment_filters: { filters: { pdps } } }),
+				...(where.level && { req_filters: { filters: { lvl: { max: where.level } } } })
 			}
 		},
 		sort: { price: 'asc' }
 	}
-	const url = league
-		? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(query))}`
-		: null
-	return { url, manual }
+	return { url: tradeUrl(league, query), manual }
 }

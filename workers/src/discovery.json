@@ -1,11 +1,11 @@
 {
-	"checked": "2026-12-16T22:31:15.233Z",
-	"game": "1.0.0.4.3",
-	"live": "1.0.0.4.3",
+	"checked": "2026-12-20T22:28:19.367Z",
+	"game": "1.0.0.5.3",
+	"live": "1.0.0.5.3",
 	"tree": "1.0.0",
-	"pob": "v0.26.0",
-	"engine": "3d6df1a6600976d50131baa5698e606f31e51db5",
+	"pob": "v0.27.0",
+	"engine": "fe64d19f40608af7595d4a737441c7651aa33e2f",
 	"exporter": "ba4d3177de72ed0242a2705dc2f803502d728383",
-	"manifest": "https://data.exiledata.dev/poe2/1.0.0.4.3/manifest.json",
-	"checksum": "fd48c0fb101d7dae9d73e4aa912f1b56d9929b2eecb65c2a84165dcf28f4d784"
+	"manifest": "https://data.exiledata.dev/poe2/1.0.0.5.3/manifest.json",
+	"checksum": "05d8e282d9ab56cf9f3547f618e5931dd3eaa676a4fc9bfa6e97cac18ad7869e"
 }

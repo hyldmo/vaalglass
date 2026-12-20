@@ -15,7 +15,11 @@
 			],
 			"game": ["1.0"],
 			"upstream": {
-				"verifiedOn": ["9a094f80853e72e5ca4a71530363dd5ea478dcb0", "3d6df1a6600976d50131baa5698e606f31e51db5"],
+				"verifiedOn": [
+					"9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+					"3d6df1a6600976d50131baa5698e606f31e51db5",
+					"fe64d19f40608af7595d4a737441c7651aa33e2f"
+				],
 				"fixedIn": "1c90fe157c7d2c19a7043cd622548b8bd47c69cd",
 				"retiredIn": "3d6df1a6600976d50131baa5698e606f31e51db5"
 			},
@@ -31,7 +35,12 @@
 			"title": "Derive Twister hit rate from its hit interval",
 			"status": "retired",
 			"type": "data",
-			"overrides": [{ "kind": "skill", "id": "TwisterPlayer" }],
+			"overrides": [
+				{
+					"kind": "skill",
+					"id": "TwisterPlayer"
+				}
+			],
 			"purpose": "PoB2 v0.25.0 ships the twister_hit_interval_ms stat without a stat map, so Twister's hit rate follows attack speed. This backports the upstream stat map entry as a structured override.",
 			"affects": "Twister hit rate and DPS. The hit interval value itself is unchanged game data from the pinned release.",
 			"evidence": [
@@ -47,7 +56,271 @@
 			"fixture": {
 				"build": "twister-spear.xml",
 				"expect": {
-					"stats": { "HitSpeed": { "value": 1.5151515151515151, "tolerance": 1e-9 } }
+					"stats": {
+						"HitSpeed": {
+							"value": 1.5151515151515151,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0003",
+			"title": "Parse Treefingers' main hand Strength line and Ngamahu's Chosen's Rage line",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0003-treefingers-ngamahu-rage.patch",
+			"regenerateModCache": true,
+			"purpose": "PoB2 v0.27.0 cannot parse 'Ignore Strength Requirements of main hand Weapon' (Treefingers) or 'Grants up to your maximum Rage on use' (Ngamahu's Chosen), so both lines are ignored. This backports the open upstream ModParser and CalcPerform change unchanged, without its tests and ModCache diff.",
+			"affects": "The Strength requirement of the main hand weapon with Treefingers, and Rage with Ngamahu's Chosen. Changes ModParser.lua, so ModCache is regenerated.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2988"],
+			"fixture": {
+				"build": "treefingers-rage.xml",
+				"expect": {
+					"stats": {
+						"StrRequirementsOnWeapon 1": 0,
+						"StrRequirementsOnWeapon 2": 48,
+						"MaximumRage": 30
+					},
+					"supported": ["Ignore Strength Requirements of main hand Weapon"]
+				}
+			}
+		},
+		{
+			"id": "vg-0004",
+			"title": "Count Barrage repeats as extra hits, and fix Detonating Arrow and Sand Disk hit rates",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0004-barrage-detonating-arrow-sand-disk.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 adds the Barrage repeat multiplier as a ratio where PoB expects a percentage, so Barrage adds almost no DPS. It also gives Detonating Arrow its fire gain on the wrong stat set and maps the Sand Disk hit frequency only for Perforate. This backports the open upstream change for the runtime Lua and data files, without its export templates.",
+			"affects": "DPS of Barrageable attacks while Barrage is active, Detonating Arrow stages and explosion, and the hit rate of every Sand Disk skill part.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2985"],
+			"fixture": {
+				"build": "barrage-bow.xml",
+				"expect": {
+					"stats": {
+						"TotalDPS": {
+							"value": 24.439999999999998,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0005",
+			"title": "Apply Long Fuse detonation damage",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0005-long-fuse-detonation-damage.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 has no stat map for support_long_fuse_detonation_damage_+%_final, so Long Fuse I, Long Fuse II and Planned Fuse add no damage. This backports the open upstream stat map entry unchanged.",
+			"affects": "Damage of skills supported by Long Fuse I, Long Fuse II or Planned Fuse.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2961"],
+			"fixture": {
+				"build": "long-fuse.xml",
+				"expect": {
+					"stats": {
+						"AverageDamage": {
+							"value": 36.296,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0006",
+			"title": "Map the Charge Regulation Power Charge critical hit chance stat",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "data",
+			"overrides": [
+				{
+					"kind": "skill",
+					"id": "ChargeRegulationPlayer"
+				}
+			],
+			"purpose": "PoB2 v0.27.0 maps charge_mastery_crit_chance_+%_final_with_power_charges, but the gem grants charge_mastery_crit_chance_+%_with_power_charges. The Power Charge critical hit chance bonus is ignored. This backports the open upstream change as a structured override: the same modifier, as increased critical hit chance.",
+			"affects": "Critical hit chance with Charge Regulation while you have a Power Charge.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2956"],
+			"fixture": {
+				"build": "charge-regulation.xml",
+				"request": {
+					"configuration": {
+						"usePowerCharges": true
+					}
+				},
+				"expect": {
+					"stats": {
+						"CritChance": {
+							"value": 9.1,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0007",
+			"title": "Use the game values for Rage loss delay and rate",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0007-rage-loss-game-values.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 hard-codes a 2 second Rage loss delay and 10 Rage lost per second. The game data in the same release gives 4 seconds and 300 Rage per minute. This backports the open upstream change, which reads the game constants.",
+			"affects": "The displayed inherent Rage loss delay and Rage loss per second.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2910"],
+			"fixture": {
+				"build": "rage-loss.xml",
+				"request": {
+					"configuration": {
+						"multiplierRage": 10
+					}
+				},
+				"expect": {
+					"stats": {
+						"InherentRageLossDelay": 4,
+						"InherentRageLoss": 5
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0008",
+			"title": "Let Zenith apply above 90% of maximum Mana",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0008-zenith-above-90-mana.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 applies Zenith only on Full Mana, which also turns on every Full Mana bonus. This backports the open upstream change, which adds a separate above 90% of maximum Mana condition.",
+			"affects": "Spell damage with Zenith I or Zenith II. Adds the conditionAbove90Mana configuration option.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2939"],
+			"fixture": {
+				"build": "zenith-mana.xml",
+				"request": {
+					"configuration": {
+						"conditionAbove90Mana": true
+					}
+				},
+				"expect": {
+					"stats": {
+						"AverageDamage": {
+							"value": 231.3875,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0009",
+			"title": "Map Uruk's Smelting Armour Break and Physical Damage taken",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0009-uruks-smelting.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 has no stat map for Uruk's Smelting, so its more Armour Break and its increased Physical Damage taken debuff are ignored. This backports the open upstream change, which adds both stat maps and a stack count option.",
+			"affects": "Armour Break and Physical damage against enemies with Uruk's Smelting stacks. Adds the multiplierUruksSmeltingStacks configuration option.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2883"],
+			"fixture": {
+				"build": "uruks-smelting.xml",
+				"request": {
+					"configuration": {
+						"multiplierUruksSmeltingStacks": 4
+					}
+				},
+				"expect": {
+					"stats": {
+						"AverageDamage": {
+							"value": 20.592,
+							"tolerance": 1e-9
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0010",
+			"title": "Remove the extra hit from Dark Effigy DPS",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0010-dark-effigy-extra-hit.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 multiplies Vile Effusion DPS by one plus the number of Chaos damage over time Debuffs on the enemy. With no Debuff the skill fires no projectile, but PoB still shows one hit of DPS. This backports the open upstream change unchanged.",
+			"affects": "Vile Effusion (Dark Effigy) DPS.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2938"],
+			"fixture": {
+				"build": "dark-effigy.xml",
+				"expect": {
+					"stats": {
+						"TotalDPS": 0
+					}
+				}
+			}
+		},
+		{
+			"id": "vg-0011",
+			"title": "Map Elemental Confluence damage per Elemental Ailment, and cap Stoicism at 30%",
+			"status": "active",
+			"game": ["1.0"],
+			"upstream": {
+				"verifiedOn": ["fe64d19f40608af7595d4a737441c7651aa33e2f"]
+			},
+			"type": "lua",
+			"file": "lua/0011-elemental-confluence-stoicism.patch",
+			"regenerateModCache": false,
+			"purpose": "PoB2 v0.27.0 has no stat map for the Elemental Confluence more attack damage per Elemental Ailment on the target, and caps Stoicism at 20%. This backports the open upstream change for the runtime files, without its tests.",
+			"affects": "Attack damage with Elemental Confluence against ailing enemies, and the Stoicism I and II cap.",
+			"evidence": ["https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2962"],
+			"fixture": {
+				"build": "elemental-confluence.xml",
+				"request": {
+					"configuration": {
+						"conditionEnemyIgnited": true,
+						"conditionEnemyShocked": true
+					}
+				},
+				"expect": {
+					"stats": {
+						"AverageDamage": {
+							"value": 22.7136,
+							"tolerance": 1e-9
+						}
+					}
 				}
 			}
 		}

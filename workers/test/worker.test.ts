@@ -129,6 +129,7 @@ test('exposes the tools, resources and prompts only after MCP sign-in', async ()
 			'list_all_supports',
 			'list_all_uniques',
 			'list_neversink_filters',
+			'plan_mapping',
 			'pob_get_build',
 			'pob_get_calcs',
 			'pob_get_passive_tree',
@@ -716,6 +717,19 @@ test('keeps the helper game state private to its owner and stores only known, bo
 	const { updated_at, ...stored } = (await api('helper.game', 'GET', undefined, owner)).json.result.data
 	assert.deepEqual(stored, report)
 	assert.equal(typeof updated_at, 'number')
+	const run = {
+		code: 'MapRiverside',
+		name: 'Riverside',
+		level: 72,
+		started_at: report.game.last_event_at,
+		ended_at: null,
+		seconds: 0,
+		entries: 1,
+		deaths: [{ name: 'Kalandra', count: 1 }]
+	}
+	const game = { ...report.game, runs: [{ ...run, seed: 78423, raw: 'client line' }] }
+	assert.equal((await send({ ...report, game }, owner)).response.status, 200)
+	assert.deepEqual((await api('helper.game', 'GET', undefined, owner)).json.result.data.game.runs, [run])
 	assert.equal((await api('helper.game', 'GET', undefined, other)).json.result.data, null)
 })
 
@@ -927,6 +941,46 @@ function cookies(response: Response) {
 		.map(cookie => cookie.split(';')[0])
 		.join('; ')
 }
+
+test('mapping connects an advanced Waystone copy to a character without returning build notes', async () => {
+	const build = `<PathOfBuilding2><Build level="73"><PlayerStat stat="FireResist" value="50"/><PlayerStat stat="ColdResist" value="75"/><PlayerStat stat="ColdResistOverCap" value="20"/><PlayerStat stat="ChaosResist" value="-10"/></Build><Notes>private-marker</Notes></PathOfBuilding2>`
+	const waystone = `Item Class: Waystones
+Rarity: Rare
+Last Passage
+Waystone (Tier 8)
+--------
+Monster Level: 72
+Revives Available: 0 (augmented)
+--------
+Item Level: 74
+--------
+{ Prefix Modifier "Infernal" (Tier: 1) }
+Monsters deal 17(15-19)% of Damage as Extra Fire
+-6% maximum Player Resistances
+Monster Damage Penetrates 12% Elemental Resistances
+Unfamiliar effect`
+	const result = await client.callTool({ name: 'plan_mapping', arguments: { build, waystone } })
+	assert.ok(!result.isError)
+	assert.doesNotMatch(JSON.stringify(result.structuredContent), /private-marker/)
+	assert.partialDeepStrictEqual(result.structuredContent, {
+		source: 'saved PoB stats',
+		gaps: [
+			{ type: 'Fire', gap: 25, lessDamage: 50 },
+			{ type: 'Chaos', gap: 85 }
+		],
+		waystone: {
+			tier: 8,
+			level: 72,
+			revives: 0,
+			stacked: true,
+			unknown: ['Unfamiliar effect'],
+			hits: [
+				{ type: 'Fire', after: 38, more: 24 },
+				{ type: 'Cold', after: 57, more: 72 }
+			]
+		}
+	})
+})
 
 test('three-set share codes survive MCP edits, native export reports a missing revision, and diagnostics stay private', async () => {
 	const xml = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')

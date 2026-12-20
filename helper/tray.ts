@@ -26,7 +26,7 @@ $panels.Checked = $env:VAALGLASS_PANELS -eq 'on'
 $panels.add_Click({ [Console]::Out.WriteLine($(if ($panels.Checked) { 'panels on' } else { 'panels off' })) })
 $null = $menu.Items.Add($panels)
 # Price checks start off. Turning them on explains what F7 copies and sends first.
-$prices = New-Object Windows.Forms.ToolStripMenuItem 'Price rare items (F7)'
+$prices = New-Object Windows.Forms.ToolStripMenuItem 'Price rares and check Waystones (F7)'
 $prices.Checked = $env:VAALGLASS_PRICES -eq 'on'
 $prices.add_Click({
 	if ($prices.Checked) {
@@ -34,7 +34,7 @@ $prices.add_Click({
 		[Console]::Out.WriteLine('prices off')
 		return
 	}
-	$text = "F7 on a hovered rare item presses Ctrl+C in Path of Exile 2. The item text replaces your clipboard.\`n\`nThe helper sends that text through Vaalglass to StashSage, which finds similar listings. Vaalglass keeps only the parsed stats with your account. The Price check page shows the result.\`n\`nTurn on price checks?"
+	$text = "F7 presses Ctrl+C in Path of Exile 2. The hovered item replaces your clipboard. Waystone warnings stay on this PC.\`n\`nFor rare gear, the helper sends the text through Vaalglass to StashSage, which finds similar listings. Vaalglass keeps only the parsed stats with your account. The Price check page shows the result.\`n\`nTurn on item checks?"
 	if ([Windows.Forms.MessageBox]::Show($text, 'Vaalglass Helper', 'YesNo', 'Information') -eq 'Yes') {
 		$prices.Checked = $true
 		[Console]::Out.WriteLine('prices on')

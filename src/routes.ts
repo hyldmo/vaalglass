@@ -2,6 +2,7 @@ import { index, type RouteConfig, route } from '@react-router/dev/routes'
 export default [
 	index('./studio.tsx'),
 	route('build', './build/Build.tsx'),
+	route('mapping', './mapping/Mapping.tsx'),
 	route('compare', './combat/Compare.tsx'),
 	route('catalog', './catalog/Catalog.tsx'),
 	route('mechanics', './catalog/Mechanics.tsx'),

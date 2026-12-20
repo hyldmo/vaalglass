@@ -330,7 +330,7 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 		for (const id of connect([...shared, ...nodes], ` (weapon set ${set})`).keys()) reached.add(id)
 
 	// Cheapest-first search outward from the connected allocation through legal, open, passable nodes.
-	// Free nodes cost 0, so each cost bucket can grow while it is read.
+	// Free nodes cost 0, so each cost bucket can grow while it is read. A shared path never uses a weapon set's nodes.
 	const connected = reach(new Set(shared), true, open)
 	const distance = new Map<string, number>()
 	const previous = new Map<string, string>()
@@ -346,7 +346,14 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			for (const next of graph.get(id)!.neighbors) {
 				const node = graph.get(next)!
 				const step = cost + (node.free ? 0 : 1)
-				if (connected.has(next) || granted.has(next) || node.placeholder || !legal(node) || !open(node))
+				if (
+					connected.has(next) ||
+					granted.has(next) ||
+					exclusive.has(next) ||
+					node.placeholder ||
+					!legal(node) ||
+					!open(node)
+				)
 					continue
 				if (step >= (distance.get(next) ?? Number.POSITIVE_INFINITY)) continue
 				distance.set(next, step)
@@ -358,15 +365,18 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			}
 		}
 
+	const trace = (id: string) => {
+		const steps: string[] = []
+		for (let step: string | undefined = id; step && !connected.has(step); step = previous.get(step))
+			steps.unshift(step)
+		return steps
+	}
 	let path: string[] | null = null
 	const target = input.target ? graph.get(input.target) : undefined
 	if (input.target && !target) skipped.push(`Target "${input.target}" is not in this catalog's tree.`)
-	else if (target && connected.has(target.id)) path = []
-	else if (target && distance.has(target.id)) {
-		path = []
-		for (let step: string | undefined = target.id; step && !connected.has(step); step = previous.get(step))
-			path.unshift(step)
-	} else if (target && !open(target))
+	else if (target && reached.has(target.id)) path = []
+	else if (target && distance.has(target.id)) path = trace(target.id)
+	else if (target && !open(target))
 		findings.push({
 			severity: 'warning',
 			code: 'locked-target',
@@ -394,7 +404,10 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			name,
 			kind: node.kind,
 			cost,
-			stats: version(node)?.stats ?? node.stats
+			stats: version(node)?.stats ?? node.stats,
+			text: version(node)?.text ?? node.text,
+			/** Nodes to allocate, in order, ending at this one. */
+			path: trace(node.id)
 		}))
 
 	return {

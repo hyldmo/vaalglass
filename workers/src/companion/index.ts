@@ -4,12 +4,15 @@ import { z } from 'zod'
 import type { Bindings } from '../auth'
 import { parseBuild } from '../build'
 import { MAX_CONTENT_CHARS } from '../build/codec'
+import { calculation } from '../engine'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
 import { compareUpgrade, exchangeHour, leagues, marketPrices, priceHistory, upgradePrices, valueBuild } from './economy'
 import { gameState, readClientLog, readGameConfig } from './game'
+import { mappingPlan } from './mapping'
 import { categories, currencies } from './market'
 import { sharedQuotes } from './quotes'
+import { readWaystone } from './waystones'
 
 const league = z
 	.string()
@@ -69,6 +72,36 @@ export function register(mcp: McpServer, env: Bindings) {
 	const db = createDb(env.DB)
 	addTool(
 		mcp,
+		'plan_mapping',
+		'Find resistance and attribute gaps, maximum hits, mana sustain and Waystone risks from saved PoB stats or an unverified Combat snapshot. Assumed caps use a 75% baseline. Never guarantees survival.',
+		{
+			build: build.optional(),
+			snapshot: calculation.optional(),
+			waystone: z
+				.string()
+				.trim()
+				.min(1)
+				.max(20_000)
+				.optional()
+				.describe('One English Waystone copied with Ctrl+C.')
+		},
+		async ({ build, snapshot, waystone }) => {
+			if (build && snapshot) throw new Error('Choose either a build or a snapshot.')
+			if (!(build || snapshot || waystone)) throw new Error('Supply a build, a snapshot or a Waystone.')
+			const saved = build ? await parseBuild(build) : undefined
+			const plan = mappingPlan(snapshot?.stats ?? saved?.stats ?? {}, saved)
+			const stone = waystone && readWaystone(waystone, plan)
+			if (waystone && !stone) throw new Error('Paste one complete English Waystone.')
+			return {
+				source: snapshot ? 'user-provided snapshot' : saved ? 'saved PoB stats' : 'Waystone only',
+				warnings: snapshot?.unsupported ?? saved?.warnings ?? [],
+				...plan,
+				waystone: stone
+			}
+		}
+	)
+	addTool(
+		mcp,
 		'get_exchange_hour',
 		'GGG historical PoE 2 currency trading volume and ratios for one completed hour.',
 		hourArgs,
@@ -118,7 +151,7 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'get_live_game_state',
-		'Read a pasted Client.txt excerpt: your characters with level and deaths (newest first, found once one respawns at a checkpoint), area, AFK and gateway. Chat, addresses, other players and raw lines are dropped.',
+		'Read a Client.txt excerpt for your characters, map visits and deaths, area, AFK and gateway. A checkpoint respawn identifies a character. Visits do not prove completion. Drops chat, addresses, other players, seeds and raw lines.',
 		{
 			client_log: z
 				.string()

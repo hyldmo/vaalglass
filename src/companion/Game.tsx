@@ -11,7 +11,7 @@ type Handle = FileSystemFileHandle & {
 	queryPermission?: (descriptor: { mode: 'read' }) => Promise<PermissionState>
 	requestPermission?: (descriptor: { mode: 'read' }) => Promise<PermissionState>
 }
-type Source = { handle: Handle } | { file: File }
+export type Source = { handle: Handle } | { file: File }
 interface Log {
 	source: Source
 	state: LogState
@@ -22,7 +22,7 @@ interface Log {
 	note?: string
 }
 
-async function open(source: Source) {
+export async function open(source: Source) {
 	if ('file' in source) return source.file
 	const { handle } = source
 	if (
@@ -34,7 +34,7 @@ async function open(source: Source) {
 	return handle.getFile()
 }
 
-function explain(error: unknown) {
+export function explain(error: unknown) {
 	const name = error instanceof DOMException ? error.name : ''
 	if (name === 'NotAllowedError') return 'Read access was withdrawn. Choose the file again.'
 	if (name === 'NotFoundError') return 'File was moved or deleted. Choose it again.'
@@ -42,7 +42,7 @@ function explain(error: unknown) {
 	return error instanceof Error ? error.message : String(error)
 }
 
-function FileButton({
+export function FileButton({
 	label,
 	accept,
 	onChoose,
@@ -109,7 +109,11 @@ export default function Game() {
 		setHidden(names)
 	}
 	const read = log ? gameState(log.state) : (live?.game ?? null)
-	const snapshot = read && { ...read, characters: read.characters.filter(({ name }) => !hidden.includes(name)) }
+	const snapshot = read && {
+		...read,
+		characters: read.characters.filter(({ name }) => !hidden.includes(name)),
+		runs: read.runs?.map(run => ({ ...run, deaths: run.deaths.filter(({ name }) => !hidden.includes(name)) }))
+	}
 	const character = snapshot?.characters[0]
 	const settings = config?.summary ?? live?.config ?? null
 

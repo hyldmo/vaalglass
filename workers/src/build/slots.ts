@@ -1,11 +1,12 @@
+export const WEAPON_SETS = [
+	['Weapon 1', 'Weapon 2'],
+	['Weapon 1 Swap', 'Weapon 2 Swap'],
+	['Weapon 1 Set 3', 'Weapon 2 Set 3']
+] as const
+
 /** Path of Building 2 equipment slot names, including the second and third weapon sets. */
 export const SLOTS = [
-	'Weapon 1',
-	'Weapon 2',
-	'Weapon 1 Swap',
-	'Weapon 2 Swap',
-	'Weapon 1 Set 3',
-	'Weapon 2 Set 3',
+	...WEAPON_SETS.flat(),
 	'Helmet',
 	'Body Armour',
 	'Gloves',

@@ -6,6 +6,7 @@ import {
 	ChartNoAxesCombined,
 	CircleDot,
 	Coins,
+	Compass,
 	FileClock,
 	ListFilter,
 	Map as MapIcon,
@@ -27,6 +28,7 @@ const sections = [
 		[
 			['/', 'Loot filters', ListFilter],
 			['/build', 'Build editor', NotebookText],
+			['/mapping', 'Mapping', Compass],
 			['/compare', 'Compare', ArrowLeftRight],
 			['/game', 'Game files', UserRound],
 			['/helper', 'Integrations', Plug],

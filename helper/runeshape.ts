@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type Check, readItem, summary } from '../workers/src/companion/price.ts'
 import { readRewards } from '../workers/src/companion/runeshape.ts'
+import { waystoneTag } from '../workers/src/companion/waystones.ts'
 
 type Line = { text: string; left: number; top: number; right: number; bottom: number }
 /** The game window on screen, the OCR scale and the OCR lines in scaled image pixels. */
@@ -178,7 +179,7 @@ function Read-Item($rect) {
 		$text = $null
 		# The game can still hold the clipboard open for a moment.
 		for ($i = 0; $i -lt 5 -and -not $text; $i++) { try { $text = [Windows.Forms.Clipboard]::GetText() } catch { Start-Sleep -Milliseconds 20 } }
-		if ($text -match '(?m)^Rarity: Rare\r?$') { $found.item = $text } else { $found.skip = 'F7 prices rare items only' }
+		if ($text -match '(?m)^(Rarity: Rare|Item Class: Waystones?)\r?$') { $found.item = $text } else { $found.skip = 'F7 checks rares and Waystones' }
 	}
 	[Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject $found))
 	$true
@@ -397,6 +398,8 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 			copied.x - copied.size,
 			copied.y - copied.size * 2
 		]
+		const stone = copied.item && waystoneTag(copied.item)
+		if (stone) return present(id, [tag(stone, '')], copied.size, 15_000)
 		// Only one complete rare item leaves this PC.
 		if (!(copied.item && readItem(copied.item)))
 			return present(id, [tag(copied.skip ?? 'F7 prices complete rare items only', 'dim')], copied.size, 3_000)
@@ -532,7 +535,7 @@ export function watchRuneshapes(query: Query, mutate: Query, log: (line: string)
 				if ('x' in read) check(read).catch(error => log(`Could not show an item price: ${error}`))
 				else price(read).catch(error => log(`Could not price runeshapes: ${error}`))
 			} catch {
-				log(`The runeshape reader printed ${line.slice(0, 200)}`)
+				log('Could not read the game panel.')
 			}
 		})
 		createInterface({ input: child.stderr }).on('line', line => log(`Runeshape reader: ${line}`))

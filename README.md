@@ -30,13 +30,25 @@ For older builds, select **Catalog revision** on the Catalog or Mechanics page. 
 
 **Game files** reads files you select in your browser. GGG account syncing is unavailable. Never paste session cookies. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
 
+## Start mapping
+
+Open **Mapping** with your current PoB2 draft. **Map check** recalculates it in your browser and shows which resistance to fix first, the damage that would save you, maximum hits, unmet requirements and mana use. It labels saved values if it cannot recalculate. Without a build you can enter resistances from your character sheet.
+
+- **Check a Waystone.** Hover it in the game, press Ctrl+C and paste the English text. Paste another to compare revives, rewards and overlapping threats. Hit estimates isolate the resistance changes on the stone. Check unassessed lines, Atlas effects and boss mechanics separately.
+- **Find gear.** Pick a slot to see what you need with the old item removed. Split large gaps across several purchases. Adjust the minimum resistance rolls and league before opening the trade site. The search uses explicit rolls and can stick to the same base for a replacement.
+- **Try loot.** Paste an English item copy from the game or trade site. Check the slot, what you lose, unsatisfied requirements and any lines PoB skipped. Switch slots to try the other ring or weapon set.
+- **Next passives.** Choose **Rank with PoB** to compare the nearest paths by main skill DPS or effective health per point. Check the cost, attribute choices and defence losses before adding a path.
+- **Map runs.** Choose `logs/Client.txt` from your game folder to see the full log locally. On supported browsers the file refreshes while this view is open. The Windows helper syncs the latest 100 runs to your account. Re-entering a map counts as another visit to the same run. Deaths depend on identifying your character from a checkpoint respawn. The log cannot tell you what killed you or whether you cleared the map.
+
+Trying gear and ranking paths leave your build alone. **Equip in draft** and **Add to draft** update your active draft. You can switch to **Map check**, review the result and **Undo** the last change while you stay in Mapping. Your comparison baseline stays pinned. Nothing spends points, equips items in game or makes a purchase.
+
 ## Find upgrades within a budget
 
 In **Market**, choose your league and currency, import your build, and enter what you can spend. Choose main skill DPS, full DPS or effective health. **Find upgrades** uses the browser calculator to try unique items in your active equipment set. By default it protects maximum life and current resistances.
 
 Each price shows the gain over your build and what the extra spend buys over the next cheaper setup. Select **Save … · View …** to inspect that cheaper setup. Expand an item to check its base and rolls.
 
-Prices are poe.ninja estimates. The search uses mid-range rolls and skips items it cannot model. It checks promising swaps together, so it can miss combinations that only work as a set. Rare items and live seller listings are unavailable. Your draft stays unchanged. Update your gear after a purchase and run the search again.
+Prices are poe.ninja estimates. The search uses mid-range rolls and skips items it cannot model. It checks promising swaps together, so it can miss combinations that only work as a set. Market searches unique items. Use **Mapping → Try loot** to check a specific rare. Your draft stays unchanged. Update your gear after a purchase and run the search again.
 
 ## Price runeshape rewards
 
@@ -44,7 +56,7 @@ Install the desktop helper from **Integrations** on a Windows PC. Open the **Run
 
 ## Price rare items
 
-Turn on **Price rare items (F7)** in the helper's tray menu first. Then hover a rare item in Path of Exile 2 and press F7. The helper presses Ctrl+C once, so the item text replaces your clipboard. A tag beside the cursor shows the typical asking range and how many saved listings match. Open the **Price check** page on a second monitor for the full check. It updates by itself after each F7. On that page you can turn any stat on or off and change its minimum and maximum. Hover or focus a listing to compare its rolls with yours, and click it to keep the comparison open. These changes filter the saved listings and send no new requests. **Open live trade** opens the official trade site with the same filters. It lists the filters that you must enter by hand.
+Turn on **Price rares and check Waystones (F7)** in the helper's tray menu first. Then hover a rare item in Path of Exile 2 and press F7. The helper presses Ctrl+C once, so the item text replaces your clipboard. Over a Waystone, F7 shows tier, warnings and whether you have no revives. The Waystone stays on your PC. Over rare gear, a tag beside the cursor shows the typical asking range and how many saved listings match. Open the **Price check** page on a second monitor for the full check. It updates by itself after each F7. On that page you can turn any stat on or off and change its minimum and maximum. Hover or focus a listing to compare its rolls with yours, and click it to keep the comparison open. These changes filter the saved listings and send no new requests. **Open live trade** opens the official trade site with the same filters. It lists the filters that you must enter by hand.
 
 The listings come from [StashSage](https://rheinze08.github.io/StashSage/). Vaalglass sends it the copied item text and the league, and stores only the parsed stats with your account. Vaalglass picks the current league that StashSage prices. StashSage's data can be days old, so the page shows the snapshot age. With fewer than four matching listings on the same base or class, the page shows each ask and no range.
 

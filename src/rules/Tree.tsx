@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { createTooltipController, Tooltip, TooltipContent } from '@ui-sdk/react/tooltip'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
 import type { AppRouter } from '../../workers/src/router'
 import { activeWeaponSets } from '../../workers/src/rules/validate'
@@ -314,7 +314,8 @@ export default function Tree() {
 	const [chosenClass, setChosenClass] = useState('')
 	const [chosenAscendancy, setChosenAscendancy] = useState<string | null>(null)
 	const [weapon, setWeapon] = useState('')
-	const [target, setTarget] = useState('')
+	const [params] = useSearchParams()
+	const [target, setTarget] = useState(() => params.get('target') ?? '')
 	const [search, setSearch] = useState('')
 	const [showNearby, setShowNearby] = useState(false)
 	const [picks, setPicks] = useState<Record<string, string>>({})
@@ -440,7 +441,8 @@ export default function Tree() {
 							<input
 								type="search"
 								list="passive-names"
-								value={search}
+								// A linked target shows its name until the player types.
+								value={search || (view.byId.get(target)?.name ?? '')}
 								placeholder="Notable, keystone or socket"
 								onChange={event => pick(event.target.value)}
 							/>

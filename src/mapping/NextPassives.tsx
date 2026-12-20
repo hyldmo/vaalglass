@@ -10,6 +10,10 @@ import { format, Notes, statLabel } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { Findings, Snapshot } from '../rules/shared'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
 import type { DraftProps } from './Mapping'
 
 const goals = { CombinedDPS: 'Main skill DPS', TotalEHP: 'Effective health' } as const
@@ -30,7 +34,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : 'C
 const percent = (before: number, after: number) =>
 	before && Number.isFinite(after) ? (after / before - 1) * 100 : null
 const signed = (value: number) => `${value > 0 ? '+' : ''}${format(value)}%`
-const tone = (value: number | null) => (!value ? 'muted' : value > 0 ? 'delta-pos' : 'delta-neg')
+const tone = (value: number | null) =>
+	!value ? 'muted text-muted' : value > 0 ? 'delta-pos text-[#a9d494]' : 'delta-neg text-[#ff9f96]'
 
 /** The build with a path added to its shared passives. Weapon-set passives and saved choices stay as they are. */
 const withPath = (build: NormalizedBuild, path: string[]) =>
@@ -169,32 +174,31 @@ export function NextPassives({ build, apply }: DraftProps) {
 	const error = graph.error ?? analysis.error
 
 	return (
-		<section className="panel" aria-labelledby={titleId}>
-			<div className="table-head">
+		<Panel aria-labelledby={titleId}>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2 id={titleId}>Next passives</h2>
 				<div className="actions items-end">
-					<label>
-						Rank by
-						<select value={goal} onChange={event => setGoal(event.target.value as Goal)}>
-							{Object.entries(goals).map(([value, text]) => (
-								<option key={value} value={value}>
-									{text} per point
-								</option>
-							))}
-						</select>
-					</label>
+					<Select
+						label="Rank by"
+						value={goal}
+						onChange={setGoal}
+						options={(Object.keys(goals) as Goal[]).map(value => ({
+							value,
+							label: `${goals[value]} per point`
+						}))}
+					/>
 					{current?.pending ? (
-						<button type="button" className="outline-button" onClick={cancel}>
+						<Button type="button" variant="outline" onClick={cancel}>
 							Cancel
-						</button>
+						</Button>
 					) : (
-						<button type="button" className="primary-button" disabled={!nearby.length} onClick={rank}>
+						<Button type="button" variant="primary" disabled={!nearby.length} onClick={rank}>
 							{current ? 'Rank again' : 'Rank with PoB'}
-						</button>
+						</Button>
 					)}
 				</div>
 			</div>
-			<p className="muted text-sm">
+			<p className="muted text-muted text-sm">
 				The cheapest legal paths to the nearest 12 notables or keystones. Costs count passive points from your
 				allocation. Vaalglass does not know how many points you have left.
 				{weaponSets &&
@@ -203,44 +207,47 @@ export function NextPassives({ build, apply }: DraftProps) {
 				Ranking runs Path of Building in your browser, one path at a time.
 			</p>
 			{applyError && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{applyError}
 				</p>
 			)}
 			{error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{error.message}
 				</p>
 			)}
 			{current?.error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{current.error} Your build did not change.
 				</p>
 			)}
 			{current?.pending && (
-				<p role="status" className="meta-strip">
+				<p role="status" className="meta-strip text-[0.84rem] text-muted">
 					Calculating{' '}
 					{current.base ? `path ${Math.min(done + 1, nearby.length)} of ${nearby.length}` : 'your build'}…
 				</p>
 			)}
 			{base && !base[goal] && (
-				<p className="muted">PoB calculated no {goals[goal]} for this build. Rank by the other goal.</p>
+				<p className="muted text-muted">
+					PoB calculated no {goals[goal]} for this build. Rank by the other goal.
+				</p>
 			)}
-			{!(error || result) && <p className="muted">Finding nearby paths…</p>}
-			{graph.data && !graph.data.nodes.length && <p className="muted">No passive tree data in this catalog.</p>}
-			{result && !nearby.length && <p className="muted">No unallocated notable has a legal path from here.</p>}
+			{!(error || result) && <p className="muted text-muted">Finding nearby paths…</p>}
+			{graph.data && !graph.data.nodes.length && (
+				<p className="muted text-muted">No passive tree data in this catalog.</p>
+			)}
+			{result && !nearby.length && (
+				<p className="muted text-muted">No unallocated notable has a legal path from here.</p>
+			)}
 			{ranked.length > 0 && (
 				<ol className="flex flex-col">
 					{ranked.map(row => (
-						<li
-							key={row.id}
-							className="flex flex-col gap-1.5 border-(--outline) border-b py-3 last:border-b-0"
-						>
-							<div className="table-head">
+						<li key={row.id} className="flex flex-col gap-1.5 border-outline border-b py-3 last:border-b-0">
+							<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 								<h3>
 									{row.name}
 									{(row.kind === 'keystone' || row.ascendancy) && (
-										<span className="muted">
+										<span className="muted text-muted">
 											{' '}
 											·{' '}
 											{[row.ascendancy && 'ascendancy', row.kind === 'keystone' && 'keystone']
@@ -249,20 +256,22 @@ export function NextPassives({ build, apply }: DraftProps) {
 										</span>
 									)}
 								</h3>
-								<span className="badge num">
+								<Badge className="num tabular-nums">
 									{row.cost === 0
 										? 'Free'
 										: `${row.cost} ${row.ascendancy ? 'ascendancy ' : ''}pt${row.cost === 1 ? '' : 's'}`}
-								</span>
+								</Badge>
 							</div>
-							{row.via.length > 0 && <p className="meta-strip">via {row.via.join(' → ')}</p>}
-							{row.text && <p className="muted whitespace-pre-line text-sm">{row.text}</p>}
+							{row.via.length > 0 && (
+								<p className="meta-strip text-[0.84rem] text-muted">via {row.via.join(' → ')}</p>
+							)}
+							{row.text && <p className="muted whitespace-pre-line text-muted text-sm">{row.text}</p>}
 							{base && row.after && (
-								<div className="chip-row num text-sm">
+								<div className="chip-row num flex flex-wrap items-center gap-1.5 text-sm tabular-nums">
 									{(Object.keys(goals) as Goal[]).map(stat => {
 										const change = row.change(stat)
 										return (
-											<span key={stat} className="badge">
+											<Badge key={stat}>
 												{goals[stat]}{' '}
 												<span className={tone(change)}>
 													{change === null ? '—' : signed(change)}
@@ -272,31 +281,32 @@ export function NextPassives({ build, apply }: DraftProps) {
 														({signed(change / row.cost)}/pt)
 													</span>
 												)}
-											</span>
+											</Badge>
 										)
 									})}
 									{row.losses.map(stat => (
-										<span key={stat} className="badge badge-neg">
+										<Badge key={stat} className="badge-neg">
 											{statLabel(stat)} {format(base[stat])} → {format(row.after?.[stat])}
-										</span>
+										</Badge>
 									))}
 								</div>
 							)}
-							{row.error && <p className="error text-sm">Not calculated: {row.error}</p>}
+							{row.error && <p className="error text-[#ffb0a7] text-sm">Not calculated: {row.error}</p>}
 							{row.notes.map(note => (
-								<p key={note} className="meta-strip">
+								<p key={note} className="meta-strip text-[0.84rem] text-muted">
 									{note}
 								</p>
 							))}
 							<div className="actions">
-								<button
+								<Button
 									type="button"
-									className="compact-button outline-button"
+									variant="outline"
+									className="compact-button min-h-8! px-[11px]! py-1! text-[0.86rem]!"
 									aria-label={`Add to draft: ${row.name}`}
 									onClick={() => add(row.name, row.path)}
 								>
 									Add to draft
-								</button>
+								</Button>
 								<Link
 									to={`/tree?target=${encodeURIComponent(row.id)}`}
 									aria-label={`Show on tree: ${row.name}`}
@@ -310,7 +320,7 @@ export function NextPassives({ build, apply }: DraftProps) {
 			)}
 			{current?.base && (
 				<>
-					<p className="meta-strip">
+					<p className="meta-strip text-[0.84rem] text-muted">
 						PoB2 · {current.base.skill} · Set {current.base.weaponSet} · changes against your build as it is
 						now
 					</p>
@@ -321,6 +331,6 @@ export function NextPassives({ build, apply }: DraftProps) {
 				<Findings findings={result.findings} skipped={result.skipped} />
 			)}
 			<Snapshot snapshot={graph.data?.snapshot} />
-		</section>
+		</Panel>
 	)
 }

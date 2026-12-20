@@ -106,6 +106,23 @@ afterEach(async () => {
 	vi.unstubAllGlobals()
 })
 
+// happy-dom has no Popover API, which the dropdown list opens with.
+HTMLElement.prototype.showPopover = () => undefined
+HTMLElement.prototype.hidePopover = () => undefined
+
+async function choose(label: string, option: string) {
+	const trigger = [...document.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
+		el => document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent === label
+	)
+	if (!trigger) throw new Error(`Cannot find ${label}`)
+	await act(async () => trigger.click())
+	const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el =>
+		el.textContent.startsWith(option)
+	)
+	if (!item) throw new Error(`Cannot choose ${option}`)
+	await act(async () => item.click())
+}
+
 async function click(label: string) {
 	const target = [...document.querySelectorAll<HTMLElement>('button, a')].find(el => el.textContent.trim() === label)
 	if (!target || target.matches(':disabled')) throw new Error(`Cannot click ${label}`)
@@ -119,11 +136,7 @@ test('Check defences and replacement rolls follow the trial set, then Undo keeps
 	expect(document.querySelector('output')?.textContent).toContain('Active 3 · New Spear')
 	expect(document.body.textContent).toContain('Strike · Set 2')
 	expect(document.body.textContent).toContain('Chaos Inoculation allocated')
-	const slot = document.querySelector<HTMLSelectElement>('select:has(option[value="Body Armour"])')!
-	await act(async () => {
-		slot.value = 'Body Armour'
-		slot.dispatchEvent(new Event('change', { bubbles: true }))
-	})
+	await choose('Plan a replacement', 'Body Armour')
 	const fire = [...document.querySelectorAll('label')].find(label => label.textContent.trim() === 'Fire %')
 	expect(fire?.querySelector('input')?.value).toBe('45')
 	await click('Level up')

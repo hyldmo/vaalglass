@@ -1,6 +1,10 @@
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import type { BuildEdit, ConfigValue, NormalizedBuild } from '../../workers/src/build'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
+import { Select } from '../ui/select'
 
 type Save = (name: string, value: ConfigValue | null) => void
 type Row = { name: string; label: string; value: ConfigValue }
@@ -66,7 +70,7 @@ function Group({ name, rows, save }: { name: string; rows: Row[]; save: Save }) 
 		<details className="cond-group">
 			<summary>
 				{name}{' '}
-				<span className="muted">
+				<span className="muted text-muted">
 					{rows.filter(row => row.value === true).length} of {rows.length}
 				</span>
 			</summary>
@@ -84,14 +88,14 @@ function Option({ name, label, value, save }: Row & { save: Save }) {
 	if (typeof value === 'boolean')
 		return (
 			<label className="inline">
-				<input type="checkbox" checked={value} onChange={event => save(name, event.target.checked)} />
+				<Checkbox checked={value} onChange={checked => save(name, checked)} />
 				{label}
 			</label>
 		)
 	return (
 		<label className="inline">
 			<span>{label}</span>
-			<input
+			<Input
 				className={typeof value === 'number' ? 'num-input' : undefined}
 				type={typeof value === 'number' ? 'number' : 'text'}
 				step="any"
@@ -110,21 +114,21 @@ function RawOptions({ inputs, save }: { inputs: Record<string, ConfigValue>; sav
 	return (
 		<div className="build-form">
 			{Object.keys(inputs).length > 0 && (
-				<table className="data-table">
+				<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 					<tbody>
 						{Object.entries(inputs).map(([name, value]) => (
 							<tr key={`${name}-${String(value)}`}>
 								<th scope="row">{name}</th>
 								<td>{String(value)}</td>
 								<td>
-									<button
+									<Button
 										type="button"
-										className="quiet-button"
+										variant="quiet"
 										aria-label={`Remove ${name}`}
 										onClick={() => save(name, null)}
 									>
 										<X size={14} aria-hidden="true" />
-									</button>
+									</Button>
 								</td>
 							</tr>
 						))}
@@ -146,32 +150,33 @@ function RawOptions({ inputs, save }: { inputs: Record<string, ConfigValue>; sav
 			>
 				<label>
 					Option
-					<input name="name" required pattern="[A-Za-z][A-Za-z0-9_]{0,63}" placeholder="enemyLevel" />
+					<Input name="name" required pattern="[A-Za-z][A-Za-z0-9_]{0,63}" placeholder="enemyLevel" />
 				</label>
-				<label>
-					Type
-					<select
-						name="type"
-						value={type}
-						onChange={event => setType(event.target.value as 'number' | 'boolean' | 'string')}
-					>
-						<option value="number">Number</option>
-						<option value="boolean">Boolean</option>
-						<option value="string">Text</option>
-					</select>
-				</label>
+				<Select
+					label="Type"
+					name="type"
+					value={type}
+					onChange={setType}
+					options={[
+						{ value: 'number', label: 'Number' },
+						{ value: 'boolean', label: 'Boolean' },
+						{ value: 'string', label: 'Text' }
+					]}
+				/>
 				{type === 'boolean' ? (
-					<label>
-						Value
-						<select name="value" defaultValue="true">
-							<option value="true">True</option>
-							<option value="false">False</option>
-						</select>
-					</label>
+					<Select
+						label="Value"
+						name="value"
+						defaultValue="true"
+						options={[
+							{ value: 'true', label: 'True' },
+							{ value: 'false', label: 'False' }
+						]}
+					/>
 				) : (
 					<label>
 						Value
-						<input
+						<Input
 							name="value"
 							type={type === 'number' ? 'number' : 'text'}
 							step={type === 'number' ? 'any' : undefined}
@@ -180,9 +185,9 @@ function RawOptions({ inputs, save }: { inputs: Record<string, ConfigValue>; sav
 						/>
 					</label>
 				)}
-				<button type="submit" className="self-end outline-button">
+				<Button type="submit" variant="outline" className="self-end">
 					Add
-				</button>
+				</Button>
 			</form>
 		</div>
 	)

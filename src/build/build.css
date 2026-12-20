@@ -241,9 +241,6 @@
 	align-items: center;
 	gap: 6px 10px;
 }
-.build-page .set-bar select {
-	padding: 5px 10px;
-}
 
 /* Conditions */
 .conditions {

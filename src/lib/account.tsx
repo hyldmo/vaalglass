@@ -1,6 +1,10 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { CircleAlert, X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import { Button } from '../ui/button'
+import { cn } from '../ui/cn'
+import { Input } from '../ui/input'
+import { panelClass } from '../ui/panel'
 import { authClient } from './auth'
 import { trpc } from './trpc'
 
@@ -75,12 +79,12 @@ export function useAccount({ oauthQuery, callbackURL }: { oauthQuery?: string; c
 	const callbackError = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('error')
 
 	const button = user ? (
-		<button className="outline-button" disabled={authPending} type="button" onClick={signOut}>
+		<Button variant="outline" disabled={authPending} type="button" onClick={signOut}>
 			Sign out
-		</button>
+		</Button>
 	) : account.data?.passwordSignInAvailable ? (
-		<button
-			className="outline-button"
+		<Button
+			variant="outline"
 			disabled={authPending}
 			type="button"
 			aria-expanded={authMode !== null}
@@ -90,7 +94,7 @@ export function useAccount({ oauthQuery, callbackURL }: { oauthQuery?: string; c
 			}}
 		>
 			Sign in
-		</button>
+		</Button>
 	) : null
 	const form = !user && authMode && (
 		<Dialog
@@ -102,51 +106,56 @@ export function useAccount({ oauthQuery, callbackURL }: { oauthQuery?: string; c
 				}
 			}}
 		>
-			<DialogBackdrop className="dialog-backdrop" />
-			<DialogContent className="panel frame account-panel">
-				<form className="settings" key={authMode} onSubmit={signInWithPassword}>
+			<DialogBackdrop className="dialog-backdrop fixed inset-0 m-0 h-full w-full border-0 bg-[rgb(5_3_2_/_0.72)] p-0" />
+			<DialogContent
+				className={cn(
+					panelClass,
+					'frame account-panel fixed inset-0 m-auto grid h-fit w-[min(430px,calc(100vw_-_32px))] gap-4 text-ink'
+				)}
+			>
+				<form
+					className="settings grid content-start gap-[27px] [&_.toggle]:mt-[17px] [&_h2]:mb-[-6px] [&_h2]:border-b [&_h2]:border-b-outline [&_h2]:border-solid [&_h2]:pb-[19px]"
+					key={authMode}
+					onSubmit={signInWithPassword}
+				>
 					<DialogTitle>{authMode === 'sign-up' ? 'Create an account' : 'Sign in'}</DialogTitle>
 					{error && (
-						<p className="message error" role="alert">
+						<p
+							className="message error flex items-center gap-2 break-words border border-gold-dim border-solid bg-[#1d150e] px-[14px] py-[11px] text-[#f3e5c6] text-[#ffb0a7] text-[0.92rem] [&.error]:border-[#7d3127] [&.error]:bg-[#2a110d] [&.error]:text-[#ffc3bb] [&_svg]:shrink-0"
+							role="alert"
+						>
 							<CircleAlert size={17} aria-hidden="true" /> {error}
 						</p>
 					)}
-					<label className="field">
-						Username
-						<input
-							name="username"
-							autoComplete="username"
-							autoCapitalize="none"
-							spellCheck={false}
-							required
-						/>
-					</label>
-					<label className="field">
-						Password
-						<input
-							name="password"
-							type="password"
-							autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
-							required
-						/>
-					</label>
-					<button className="primary-button" type="submit" disabled={authPending}>
+					<Input
+						label="Username"
+						size="lg"
+						name="username"
+						autoComplete="username"
+						autoCapitalize="none"
+						spellCheck={false}
+						required
+					/>
+					<Input
+						label="Password"
+						size="lg"
+						name="password"
+						type="password"
+						autoComplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
+						required
+					/>
+					<Button variant="primary" type="submit" disabled={authPending}>
 						{authMode === 'sign-up' ? 'Create account' : 'Sign in'}
-					</button>
+					</Button>
 				</form>
-				<div className="header-actions">
+				<div className="header-actions flex flex-wrap items-center gap-3">
 					{account.data?.steamSignInAvailable && (
-						<button
-							className="outline-button"
-							type="button"
-							disabled={authPending}
-							onClick={signInWithSteam}
-						>
+						<Button variant="outline" type="button" disabled={authPending} onClick={signInWithSteam}>
 							Sign in with Steam
-						</button>
+						</Button>
 					)}
-					<button
-						className="quiet-button"
+					<Button
+						variant="quiet"
 						type="button"
 						disabled={authPending}
 						onClick={() => {
@@ -155,9 +164,12 @@ export function useAccount({ oauthQuery, callbackURL }: { oauthQuery?: string; c
 						}}
 					>
 						{authMode === 'sign-up' ? 'Back to sign in' : 'Create an account'}
-					</button>
+					</Button>
 				</div>
-				<DialogClose className="dialog-close" aria-label="Close">
+				<DialogClose
+					className="dialog-close absolute top-[14px] right-[14px] grid h-8 w-8 place-items-center text-muted hover:text-ink"
+					aria-label="Close"
+				>
 					<X size={18} aria-hidden="true" />
 				</DialogClose>
 			</DialogContent>

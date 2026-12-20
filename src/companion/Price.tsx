@@ -16,6 +16,12 @@ import {
 } from '../../workers/src/companion/price'
 import { useAccount } from '../lib/account'
 import { trpc } from '../lib/trpc'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { cn } from '../ui/cn'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel, panelClass } from '../ui/panel'
 
 export function meta() {
 	return [{ title: 'Price check · Vaalglass' }]
@@ -41,7 +47,7 @@ function show(stat: Stat, entry: Parameters<Stat['read']>[0]) {
 export default function Price() {
 	const { user, button, form, error } = useAccount()
 	return (
-		<main className="page">
+		<Page>
 			<h1>Price check</h1>
 			{user ? (
 				<Latest />
@@ -50,14 +56,14 @@ export default function Price() {
 					<p>Sign in to see the rare items you price with F7 in Path of Exile 2.</p>
 					<div className="actions">{button}</div>
 					{error && (
-						<p className="error" role="alert">
+						<p className="error text-[#ffb0a7]" role="alert">
 							{error}
 						</p>
 					)}
 					{form}
 				</>
 			)}
-		</main>
+		</Page>
 	)
 }
 
@@ -65,30 +71,30 @@ function Latest() {
 	const latest = trpc.helper.itemCheck.useQuery(undefined, { refetchInterval: 3000 })
 	if (latest.error)
 		return (
-			<p className="error" role="alert">
+			<p className="error text-[#ffb0a7]" role="alert">
 				{latest.error.message}
 			</p>
 		)
 	if (latest.data === undefined) return null
 	if (!latest.data)
 		return (
-			<section className="panel price">
+			<Panel className="price w-[min(100%,30rem)] tabular-nums [&_kbd]:border [&_kbd]:border-gold-dim [&_kbd]:border-solid [&_kbd]:px-[6px] [&_kbd]:py-px [&_kbd]:text-gold-hi [&_kbd]:shadow-[0_1px_var(--color-gold-dim)] [&_kbd]:[font:600_0.78rem_var(--font-sans)]">
 				<p>
 					Price checks are off until you turn on Price rares and check Waystones (F7) in the tray menu of the{' '}
 					<Link to="/helper">desktop helper</Link>. Then hover a rare item in Path of Exile 2 and press F7.
 					The check appears here.
 				</p>
-				<p className="muted">
+				<p className="muted text-muted">
 					F7 copies the item with Ctrl+C, which replaces your clipboard. The item text goes through Vaalglass
 					to StashSage. Vaalglass keeps only the parsed stats.
 				</p>
-			</section>
+			</Panel>
 		)
 	// A new check starts again from its suggested filters.
-	return <Panel key={latest.data.checkedAt} check={latest.data} />
+	return <Result key={latest.data.checkedAt} check={latest.data} />
 }
 
-function Panel({ check }: { check: Check }) {
+function Result({ check }: { check: Check }) {
 	const [suggested] = useState(() => defaults(check))
 	const [filters, setFilters] = useState<Filters>(suggested)
 	const [more, setMore] = useState(false)
@@ -125,8 +131,8 @@ function Panel({ check }: { check: Check }) {
 			.join(' · ')
 
 	return (
-		<section className="panel price">
-			<header className="price-head">
+		<Panel className="price w-[min(100%,30rem)] tabular-nums [&_kbd]:border [&_kbd]:border-gold-dim [&_kbd]:border-solid [&_kbd]:px-[6px] [&_kbd]:py-px [&_kbd]:text-gold-hi [&_kbd]:shadow-[0_1px_var(--color-gold-dim)] [&_kbd]:[font:600_0.78rem_var(--font-sans)]">
+			<header className="price-head flex flex-wrap items-center justify-between gap-1.5 border-b border-b-outline border-solid pb-[10px] text-[0.86rem] text-muted [&>:first-child]:text-ink">
 				<strong>
 					<kbd>F7</kbd> Vaalglass
 				</strong>
@@ -138,27 +144,38 @@ function Panel({ check }: { check: Check }) {
 				{check.item.name} · {check.item.base}
 			</h2>
 			<div aria-live="polite">
-				<div className="price-summary">
-					<span className={range ? 'price-estimate' : 'price-estimate plain'}>
+				<div className="price-summary mb-[2px] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+					<span
+						className={
+							range
+								? 'price-estimate text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
+								: 'price-estimate plain text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
+						}
+					>
 						{range ? span(range) : reason}
 					</span>
-					<span className="muted">
+					<span className="muted text-muted">
 						{range ? 'Typical asking range' : check.error || invalid ? '' : 'No range'}
 					</span>
 				</div>
 				{check.error ? (
-					<p className="error">{check.error}</p>
+					<p className="error text-[#ffb0a7]">{check.error}</p>
 				) : (
-					<p className="meta-strip">StashSage · {asOf ? `Snapshot ${asOf} old` : 'Age unknown'}</p>
+					<p className="meta-strip text-[0.84rem] text-muted">
+						StashSage · {asOf ? `Snapshot ${asOf} old` : 'Age unknown'}
+					</p>
 				)}
 			</div>
 
-			<form className="price-filters" onSubmit={event => event.preventDefault()}>
-				<div className="table-head">
+			<form
+				className="price-filters grid gap-2 border-outline border-y border-dashed px-0 py-[10px]"
+				onSubmit={event => event.preventDefault()}
+			>
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h3>Match on</h3>
 					<button
 						type="button"
-						className="table-link"
+						className="table-link border-0 bg-transparent p-0 text-left font-normal text-gold-hi hover:underline"
 						onClick={() => {
 							setFilters(suggested)
 							setMore(false)
@@ -168,8 +185,8 @@ function Panel({ check }: { check: Check }) {
 						Reset to defaults
 					</button>
 				</div>
-				<div id="price-fields" className="price-fields">
-					<div className="price-filter price-filter-head">
+				<div id="price-fields" className="price-fields grid gap-1.5">
+					<div className="price-filter price-filter-head grid grid-cols-[minmax(0,1fr)_15%_17%_17%] items-center gap-x-1.5 text-[0.78rem] text-[0.88rem] text-muted max-[390px]:gap-x-1 max-[390px]:text-[0.8rem] [&:has(:checked)_label]:font-semibold [&:has(:checked)_label]:text-gold-hi [&>span:first-child]:text-left [&>span:nth-last-child(-n+2)]:pr-[7px] [&>span]:text-right [&_input::-webkit-inner-spin-button]:appearance-none [&_input[type=number]]:h-[30px] [&_input[type=number]]:px-[6px] [&_input[type=number]]:py-[2px] [&_input[type=number]]:text-right [&_input[type=number]]:[appearance:textfield] [&_label]:flex [&_label]:min-h-[30px] [&_label]:items-center [&_label]:gap-2 [&_label]:leading-[1.2]">
 						<span>Stat</span>
 						<span>Yours</span>
 						<span>Min</span>
@@ -182,19 +199,19 @@ function Panel({ check }: { check: Check }) {
 						const own = stat.read(check.item)
 						const preset = own ? Number(own.toFixed(2)) : undefined
 						return (
-							<div key={stat.key} className="price-filter">
+							<div
+								key={stat.key}
+								className="price-filter grid grid-cols-[minmax(0,1fr)_15%_17%_17%] items-center gap-x-1.5 text-[0.88rem] max-[390px]:gap-x-1 max-[390px]:text-[0.8rem] [&:has(:checked)_label]:font-semibold [&:has(:checked)_label]:text-gold-hi [&>span]:text-right [&_input::-webkit-inner-spin-button]:appearance-none [&_input[type=number]]:h-[30px] [&_input[type=number]]:px-[6px] [&_input[type=number]]:py-[2px] [&_input[type=number]]:text-right [&_input[type=number]]:[appearance:textfield] [&_label]:flex [&_label]:min-h-[30px] [&_label]:items-center [&_label]:gap-2 [&_label]:leading-[1.2]"
+							>
 								<label className="inline">
-									<input
-										type="checkbox"
+									<Checkbox
 										checked={on}
-										onChange={event =>
-											update(stat.key, { on: event.currentTarget.checked, min: min ?? preset })
-										}
+										onChange={next => update(stat.key, { on: next, min: min ?? preset })}
 									/>
 									{stat.label}
 								</label>
 								<span>{show(stat, check.item)}</span>
-								<input
+								<Input
 									type="number"
 									step="any"
 									placeholder="Any"
@@ -204,7 +221,7 @@ function Panel({ check }: { check: Check }) {
 									value={min ?? (on ? '' : (preset ?? ''))}
 									onChange={event => update(stat.key, { min: bound(event.currentTarget) })}
 								/>
-								<input
+								<Input
 									type="number"
 									step="any"
 									placeholder="Any"
@@ -218,10 +235,10 @@ function Panel({ check }: { check: Check }) {
 						)
 					})}
 				</div>
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<button
 						type="button"
-						className="table-link"
+						className="table-link border-0 bg-transparent p-0 text-left font-normal text-gold-hi hover:underline"
 						aria-expanded={more}
 						aria-controls="price-fields"
 						onClick={() => setMore(!more)}
@@ -230,26 +247,29 @@ function Panel({ check }: { check: Check }) {
 							? '− Fewer stats'
 							: `+ More stats (${stats.length - stats.filter(s => filters[s.key]?.on || s.key in suggested).length})`}
 					</button>
-					<small className="muted">Filter saved matches</small>
+					<small className="muted text-muted">Filter saved matches</small>
 				</div>
 			</form>
 
 			<div
-				className="price-results"
+				className="price-results relative grid gap-2"
 				onPointerLeave={() => {
 					if (!(shown?.held || rows.current?.matches(':focus-within'))) setShown(null)
 				}}
 			>
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h3>
 						{check.error
 							? 'Trade filters ready'
 							: `${matches.length} of ${check.listings.length} saved items match`}
 					</h3>
-					<small className="muted">{check.item.base}</small>
+					<small className="muted text-muted">{check.item.base}</small>
 				</div>
 				{matches.length > 0 && (
-					<div className="price-list-head" style={grid}>
+					<div
+						className="price-list-head grid items-center gap-x-1.5 px-[6px] py-0 text-left text-[0.78rem] text-muted leading-[1.2] [overflow-wrap:normal] max-[390px]:px-1"
+						style={grid}
+					>
 						{columns.map(stat => (
 							<span key={stat.key}>{stat.label}</span>
 						))}
@@ -266,7 +286,9 @@ function Panel({ check }: { check: Check }) {
 								key={check.listings.indexOf(listing)}
 								type="button"
 								className={
-									shown?.held && shown.listing === listing ? 'price-offer held' : 'price-offer'
+									shown?.held && shown.listing === listing
+										? 'price-offer held [&.price-offer.held]:bg-[#23170f]! [&.price-offer.held]:[box-shadow:inset_3px_0_var(--color-gold),inset_0_0_0_1px_var(--color-gold-dim)]! [&.price-offer:focus-visible]:bg-[#1d140e] [&.price-offer:focus-visible]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer:hover]:bg-[#1d140e] [&.price-offer:hover]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer[aria-expanded=true]]:bg-[#1d140e] [&.price-offer[aria-expanded=true]]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer]:grid [&.price-offer]:min-h-9 [&.price-offer]:w-full [&.price-offer]:items-center [&.price-offer]:gap-x-1.5 [&.price-offer]:border-outline [&.price-offer]:border-solid [&.price-offer]:bg-transparent [&.price-offer]:p-1.5 [&.price-offer]:text-left [&.price-offer]:font-normal [&.price-offer]:text-[0.88rem] [&.price-offer]:text-ink [&.price-offer]:[border-width:1px_0_0] max-[390px]:[&.price-offer]:px-1 max-[390px]:[&.price-offer]:text-[0.8rem] [&_span:nth-last-child(2)]:text-[0.8rem] max-[390px]:[&_span:nth-last-child(2)]:text-[0.74rem] [&_strong]:whitespace-nowrap [&_strong]:text-gold-hi'
+										: 'price-offer [&.price-offer.held]:bg-[#23170f]! [&.price-offer.held]:[box-shadow:inset_3px_0_var(--color-gold),inset_0_0_0_1px_var(--color-gold-dim)]! [&.price-offer:focus-visible]:bg-[#1d140e] [&.price-offer:focus-visible]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer:hover]:bg-[#1d140e] [&.price-offer:hover]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer[aria-expanded=true]]:bg-[#1d140e] [&.price-offer[aria-expanded=true]]:[box-shadow:inset_3px_0_var(--color-gold)] [&.price-offer]:grid [&.price-offer]:min-h-9 [&.price-offer]:w-full [&.price-offer]:items-center [&.price-offer]:gap-x-1.5 [&.price-offer]:border-outline [&.price-offer]:border-solid [&.price-offer]:bg-transparent [&.price-offer]:p-1.5 [&.price-offer]:text-left [&.price-offer]:font-normal [&.price-offer]:text-[0.88rem] [&.price-offer]:text-ink [&.price-offer]:[border-width:1px_0_0] max-[390px]:[&.price-offer]:px-1 max-[390px]:[&.price-offer]:text-[0.8rem] [&_span:nth-last-child(2)]:text-[0.8rem] max-[390px]:[&_span:nth-last-child(2)]:text-[0.74rem] [&_strong]:whitespace-nowrap [&_strong]:text-gold-hi'
 								}
 								style={grid}
 								aria-label={[
@@ -296,8 +318,10 @@ function Panel({ check }: { check: Check }) {
 								{columns.map(stat => (
 									<span key={stat.key}>{show(stat, listing)}</span>
 								))}
-								<span className="muted">
-									{unconfirmed && <em className="price-flag">Base not confirmed</em>}
+								<span className="muted text-muted">
+									{unconfirmed && (
+										<em className="price-flag text-[#ffb0a7] not-italic">Base not confirmed</em>
+									)}
 									{unconfirmed && rolls && ' · '}
 									{rolls || (unconfirmed ? '' : '—')}
 								</span>
@@ -306,7 +330,7 @@ function Panel({ check }: { check: Check }) {
 						)
 					})}
 				</div>
-				<p className="meta-strip">
+				<p className="meta-strip text-[0.84rem] text-muted">
 					{check.error
 						? 'The filters still work for a trade search.'
 						: invalid
@@ -315,38 +339,47 @@ function Panel({ check }: { check: Check }) {
 								? 'Widen a limit or uncheck a stat to see more items.'
 								: 'Hover or focus to compare. Click or tap to keep open.'}
 				</p>
-				<footer className="price-footer">
-					<button
+				<footer className="price-footer border-t border-t-outline border-solid pt-[10px]">
+					<Button
 						type="button"
-						className="outline-button"
+						variant="outline"
 						disabled={invalid || !url}
 						onClick={() => url && window.open(url, '_blank', 'noopener')}
 					>
 						Open live trade ↗
-					</button>
+					</Button>
 				</footer>
 				{!url ? (
-					<p className="meta-strip">Live trade needs a league, and Vaalglass found no supported league.</p>
+					<p className="meta-strip text-[0.84rem] text-muted">
+						Live trade needs a league, and Vaalglass found no supported league.
+					</p>
 				) : invalid ? (
-					<p className="meta-strip">Fix the limits before opening trade.</p>
+					<p className="meta-strip text-[0.84rem] text-muted">Fix the limits before opening trade.</p>
 				) : (
-					manual.length > 0 && <p className="meta-strip">Enter by hand: {manual.join(' · ')}</p>
+					manual.length > 0 && (
+						<p className="meta-strip text-[0.84rem] text-muted">Enter by hand: {manual.join(' · ')}</p>
+					)
 				)}
 				<aside
 					id={INSPECTOR}
-					className="panel price-inspector"
+					className={cn(
+						panelClass,
+						'price-inspector [&.price-inspector]:mt-1 [&.price-inspector]:gap-2 [&.price-inspector]:shadow-[0_6px_18px_#0008] min-[1180px]:[&.price-inspector]:absolute min-[1180px]:[&.price-inspector]:top-0 min-[1180px]:[&.price-inspector]:left-[calc(100%_+_52px)] min-[1180px]:[&.price-inspector]:m-0 min-[1180px]:[&.price-inspector]:w-[21rem] [&_:is(td,th):first-child]:text-left [&_:is(td,th)]:px-[6px] [&_:is(td,th)]:py-1 [&_:is(td,th)]:text-right [&_table]:text-[0.86rem] [&_td:not(:first-child)]:whitespace-nowrap [&_tr.emphasis]:bg-[#23170f] [&_tr.emphasis]:font-semibold [&_tr.emphasis]:text-gold-hi'
+					)}
 					aria-label="Item comparison"
 					aria-live="polite"
 					hidden={!shown}
 				>
 					{shown && (
 						<>
-							<div className="table-head">
+							<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 								<h3>{shown.listing.name}</h3>
 								<strong>{ask(shown.listing.price)}</strong>
 							</div>
 							{!verified(check.item, shown.listing) && (
-								<p className="meta-strip">Base not confirmed · Not used for the range</p>
+								<p className="meta-strip text-[0.84rem] text-muted">
+									Base not confirmed · Not used for the range
+								</p>
 							)}
 							<table>
 								<thead>
@@ -383,7 +416,7 @@ function Panel({ check }: { check: Check }) {
 									})}
 								</tbody>
 							</table>
-							<p className="meta-strip">
+							<p className="meta-strip text-[0.84rem] text-muted">
 								pp = percentage points ·{' '}
 								{shown.held ? 'Click again or press Esc to release' : 'Click to keep open'}
 							</p>
@@ -391,6 +424,6 @@ function Panel({ check }: { check: Check }) {
 					)}
 				</aside>
 			</div>
-		</section>
+		</Panel>
 	)
 }

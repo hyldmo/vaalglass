@@ -9,6 +9,9 @@ import { NextPassives } from './NextPassives'
 import { Readiness } from './Readiness'
 import { TryDrop } from './TryDrop'
 import './mapping.css'
+import { Button } from '../ui/button'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
 
 export function meta() {
 	return [{ title: 'Mapping · Vaalglass' }]
@@ -63,7 +66,7 @@ export default function Mapping() {
 	}
 
 	return (
-		<main className="page mapping">
+		<Page className="mapping">
 			<h1>Mapping</h1>
 			<nav className="map-tabs" aria-label="Mapping tools">
 				{tabs.map(([key, label, Icon]) => (
@@ -81,16 +84,17 @@ export default function Mapping() {
 				<div role="status" className="map-callout actions">
 					{edit.note} Your comparison baseline is unchanged.
 					{tab !== 'check' && <Link to="/mapping">Check defences</Link>}
-					<button
+					<Button
 						type="button"
-						className="compact-button outline-button"
+						variant="outline"
+						className="compact-button min-h-8! px-[11px]! py-1! text-[0.86rem]!"
 						onClick={() => {
 							setBuild(edit.previous, edit.dirty)
 							setLast(undefined)
 						}}
 					>
 						<Undo2 size={15} aria-hidden="true" /> Undo
-					</button>
+					</Button>
 				</div>
 			)}
 			<Activity mode={tab === 'check' ? 'visible' : 'hidden'}>
@@ -101,19 +105,19 @@ export default function Mapping() {
 			</Activity>
 			{(tab === 'loot' || tab === 'passives') &&
 				(!build ? (
-					<section className="panel">
+					<Panel>
 						<h2>{tab === 'loot' ? 'Try loot on your character' : 'Plan your next passive points'}</h2>
-						<p className="muted">
+						<p className="muted text-muted">
 							Use a PoB2 build with your current equipment and main skill. You can also{' '}
 							<Link to="/build">open a saved build</Link>.
 						</p>
 						<BuildImport compact onImport={setBuild} />
-					</section>
+					</Panel>
 				) : tab === 'loot' ? (
 					<TryDrop build={build} apply={apply} />
 				) : (
 					<NextPassives build={build} apply={apply} />
 				))}
-		</main>
+		</Page>
 	)
 }

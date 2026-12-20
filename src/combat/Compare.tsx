@@ -5,6 +5,11 @@ import type { NormalizedBuild } from '../../workers/src/build'
 import { compareBuilds } from '../../workers/src/combat/service'
 import { BuildImport } from '../build/Import'
 import { useBuild } from '../lib/build'
+import { Badge, badgeClass } from '../ui/badge'
+import { Button, buttonClass } from '../ui/button'
+import { cn } from '../ui/cn'
+import { Page } from '../ui/page'
+import { Panel, panelClass } from '../ui/panel'
 import { useCalculation } from './local'
 import {
 	CalculationOptions,
@@ -31,9 +36,9 @@ const count = (n: number, singular: string, plural = `${singular}s`) => `${n} ${
 
 function BuildMeta({ build }: { build: NormalizedBuild }) {
 	return (
-		<div className="slot-meta">
-			<strong className="slot-title">{describeBuild(build)}</strong>
-			<span className="muted">
+		<div className="slot-meta grid gap-1">
+			<strong className="slot-title text-ink [font:500_1.05rem_var(--font-serif)]">{describeBuild(build)}</strong>
+			<span className="muted text-muted">
 				{count(build.nodes.length, 'passive')} · {count(build.items.length, 'item')} ·{' '}
 				{count(build.skills.length, 'skill')}
 			</span>
@@ -96,19 +101,15 @@ export default function Compare() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>Compare</h1>
 
-			<section className="panel" aria-label="Builds">
-				<div className="compare-slots">
-					<div className="slot-card">
-						<div className="slot-head">
+			<Panel aria-label="Builds">
+				<div className="compare-slots grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-[14px] max-[760px]:grid-cols-[minmax(0,1fr)]">
+					<div className="slot-card grid content-start gap-3 border border-outline border-solid bg-field p-[18px] [&_.outline-button]:min-h-9 [&_.outline-button]:px-3 [&_.outline-button]:py-[6px] [&_.outline-button]:text-[0.9rem]">
+						<div className="slot-head flex items-center justify-between gap-[10px]">
 							<h2>Baseline</h2>
-							{baseline ? (
-								<span className="badge">Pinned</span>
-							) : build ? (
-								<span className="badge">Active</span>
-							) : null}
+							{baseline ? <Badge>Pinned</Badge> : build ? <Badge>Active</Badge> : null}
 						</div>
 
 						{importing === 'baseline' || !(baseline || build) ? (
@@ -126,53 +127,46 @@ export default function Compare() {
 								{base && <BuildMeta build={base} />}
 								<div className="actions">
 									{!baseline && build && (
-										<button
-											type="button"
-											className="outline-button"
-											onClick={() => setBaseline(build)}
-										>
+										<Button type="button" variant="outline" onClick={() => setBaseline(build)}>
 											<Pin size={15} aria-hidden="true" /> Pin snapshot
-										</button>
+										</Button>
 									)}
-									<button
-										type="button"
-										className="quiet-button"
-										onClick={() => setImporting('baseline')}
-									>
+									<Button type="button" variant="quiet" onClick={() => setImporting('baseline')}>
 										<Upload size={15} aria-hidden="true" /> Replace
-									</button>
+									</Button>
 									{baseline && (
-										<button
+										<Button
 											type="button"
-											className="quiet-button"
+											variant="quiet"
 											aria-label="Clear baseline"
 											onClick={() => setBaseline(null)}
 										>
 											<X size={15} aria-hidden="true" /> Clear
-										</button>
+										</Button>
 									)}
 								</div>
 							</>
 						)}
 					</div>
 
-					<button
+					<Button
 						type="button"
-						className="swap-button outline-button"
+						variant="outline"
+						className="swap-button self-center! max-[760px]:justify-self-center! min-h-[42px]! w-[42px]! p-0!"
 						disabled={!distinct}
 						aria-label="Swap baseline and candidate"
 						onClick={swapBuilds}
 					>
 						<ArrowLeftRight size={17} aria-hidden="true" />
-					</button>
+					</Button>
 
-					<div className="slot-card">
-						<div className="slot-head">
+					<div className="slot-card grid content-start gap-3 border border-outline border-solid bg-field p-[18px] [&_.outline-button]:min-h-9 [&_.outline-button]:px-3 [&_.outline-button]:py-[6px] [&_.outline-button]:text-[0.9rem]">
+						<div className="slot-head flex items-center justify-between gap-[10px]">
 							<h2>Candidate</h2>
 							{distinct ? (
-								<span className="badge badge-gold">Active</span>
+								<Badge className="badge-gold">Active</Badge>
 							) : base ? (
-								<span className="badge">Same build</span>
+								<Badge>Same build</Badge>
 							) : null}
 						</div>
 
@@ -192,28 +186,24 @@ export default function Compare() {
 								<BuildMeta build={build} />
 								<div className="actions">
 									{!baseline ? (
-										<button
+										<Button
 											type="button"
-											className="outline-button"
+											variant="outline"
 											onClick={() => {
 												setBaseline(build)
 												navigate('/build')
 											}}
 										>
 											<Pencil size={15} aria-hidden="true" /> Pin & edit
-										</button>
+										</Button>
 									) : (
-										<Link to="/build" className="outline-button">
+										<Link to="/build" className={buttonClass.outline}>
 											<Pencil size={15} aria-hidden="true" /> Edit build
 										</Link>
 									)}
-									<button
-										type="button"
-										className="quiet-button"
-										onClick={() => setImporting('candidate')}
-									>
+									<Button type="button" variant="quiet" onClick={() => setImporting('candidate')}>
 										<Upload size={15} aria-hidden="true" /> Replace
-									</button>
+									</Button>
 								</div>
 							</>
 						)}
@@ -221,22 +211,22 @@ export default function Compare() {
 				</div>
 
 				{liveDiff.length > 0 && (
-					<ul className="chip-row" aria-label="Pending build differences">
+					<ul className="chip-row flex flex-wrap items-center gap-1.5" aria-label="Pending build differences">
 						{liveDiff.map(tag => (
-							<li key={tag} className="badge badge-gold">
+							<li key={tag} className={cn(badgeClass, 'badge-gold')}>
 								{tag}
 							</li>
 						))}
 					</ul>
 				)}
-			</section>
+			</Panel>
 
 			{base && (
-				<form className="panel" onSubmit={submit} aria-label="Calculation">
+				<form className={panelClass} onSubmit={submit} aria-label="Calculation">
 					<CalculationOptions build={base} options={options} onChange={setOptions} showConfig={false} />
 					<details open={!distinct || configCount > 0 || undefined}>
 						<summary>Configuration overrides{configCount > 0 ? ` (${configCount})` : ''}</summary>
-						<div className="config-compare">
+						<div className="config-compare mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-[18px] border-t border-t-outline border-solid pt-3">
 							<ConfigOverrides
 								label="Baseline config"
 								rows={options.configuration}
@@ -252,17 +242,17 @@ export default function Compare() {
 						</div>
 					</details>
 					<div className="actions">
-						<button type="submit" className="primary-button" disabled={compare.isPending}>
+						<Button type="submit" variant="primary" disabled={compare.isPending}>
 							{compare.isPending ? 'Comparing…' : 'Compare'}
-						</button>
+						</Button>
 						{compare.isPending && (
-							<button type="button" className="outline-button" onClick={compare.reset}>
+							<Button type="button" variant="outline" onClick={compare.reset}>
 								Cancel
-							</button>
+							</Button>
 						)}
 					</div>
 					{compare.error && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{compare.error.message}
 						</p>
 					)}
@@ -270,21 +260,19 @@ export default function Compare() {
 			)}
 
 			{result && (
-				<section className="panel" aria-labelledby="results">
-					<div className="table-head">
+				<Panel aria-labelledby="results">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2 id="results">Results</h2>
 						{result.calculated && <Version version={result.calculated.version} />}
 					</div>
 					{changes.length > 0 ? (
-						<div className="chip-row">
+						<div className="chip-row flex flex-wrap items-center gap-1.5">
 							{changes.map(line => (
-								<span key={line} className="badge">
-									{line}
-								</span>
+								<Badge key={line}>{line}</Badge>
 							))}
 						</div>
 					) : (
-						<p className="muted">No differences</p>
+						<p className="muted text-muted">No differences</p>
 					)}
 					{result.calculated ? (
 						<>
@@ -297,7 +285,7 @@ export default function Compare() {
 							<Notes title="Engine limits" items={result.calculated.unsupported} />
 						</>
 					) : (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{result.engine_error}
 						</p>
 					)}
@@ -309,8 +297,8 @@ export default function Compare() {
 							</div>
 						</details>
 					)}
-				</section>
+				</Panel>
 			)}
-		</main>
+		</Page>
 	)
 }

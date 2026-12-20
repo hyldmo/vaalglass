@@ -5,10 +5,6 @@ import type { categories, currencies } from './market'
 const api = 'https://poe.ninja/poe2/api'
 const userAgent = 'Vaalglass/1.0 (contact: https://github.com/hyldmo/vaalglass/issues)'
 const source = 'poe.ninja PoE 2 economy'
-const listings = {
-	available: false,
-	reason: 'No supported API grants PoE2 listing search, so seller listings are not shown. Prices are exchange estimates.'
-}
 
 type Category = (typeof categories)[number]
 type Currency = (typeof currencies)[number]
@@ -288,7 +284,7 @@ export async function marketPrices(leagueName: string | undefined, category: Cat
 	const league = await resolveLeague(leagueName)
 	const { prices, ...rest } = await pricesFor(league, category, currency)
 	prices.sort((a, b) => b.value - a.value)
-	return { league, category, currency, source, listings, ...rest, prices }
+	return { league, category, currency, source, ...rest, prices }
 }
 
 export async function priceHistory(
@@ -454,7 +450,7 @@ function appraise(build: BuildParts, { table, uniques, gems }: Awaited<ReturnTyp
 			name: item.name,
 			reason: unique
 				? 'No unambiguous price for this unique base and variant.'
-				: 'No comparable estimate for this item. Live listings are unavailable.'
+				: 'No comparable estimate for this item.'
 		})
 	}
 	for (const skill of build.skills) {
@@ -486,7 +482,7 @@ export async function valueBuild(
 	const league = sources.quotes && leagueName ? leagueName : await resolveLeague(leagueName)
 	const prices = await priceTable(league, currency, [build], sources)
 	const { observed_at, stale } = prices
-	return { league, currency, source, observed_at, stale, listings, ...appraise(build, prices) }
+	return { league, currency, source, observed_at, stale, ...appraise(build, prices) }
 }
 
 /** Compares two builds' stats against the cost of moving from one to the other. */
@@ -532,7 +528,6 @@ export async function compareUpgrade(
 		source,
 		observed_at,
 		stale,
-		listings,
 		cost: { value: spend, estimated: cost === undefined },
 		changed_items,
 		stats,

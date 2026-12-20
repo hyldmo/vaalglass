@@ -3,6 +3,10 @@ import { useRef, useState } from 'react'
 import { gameState, type LogState, readGameConfig, readLogFile } from '../../workers/src/companion/game'
 import { hiddenCharacters as HIDDEN, useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
 
 type Picker = (options: {
 	types: { description: string; accept: Record<string, string[]> }[]
@@ -66,9 +70,9 @@ export function FileButton({
 	}
 	return (
 		<>
-			<button type="button" className="outline-button" onClick={choose}>
+			<Button type="button" variant="outline" onClick={choose}>
 				<Upload size={15} aria-hidden="true" /> {label}
-			</button>
+			</Button>
 			<input
 				ref={input}
 				type="file"
@@ -149,22 +153,22 @@ export default function Game() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>Game files</h1>
-			<div className="table-head">
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				{live ? (
-					<span className="badge">
+					<Badge>
 						<Radio size={14} aria-hidden="true" /> Vaalglass Helper · updated {liveAt}
-					</span>
+					</Badge>
 				) : (
-					<span className="badge">
+					<Badge>
 						<ShieldCheck size={14} aria-hidden="true" /> Local only · never uploaded
-					</span>
+					</Badge>
 				)}
 				{(snapshot || settings) && (
-					<button
+					<Button
 						type="button"
-						className="outline-button"
+						variant="outline"
 						onClick={async () => {
 							await navigator.clipboard.writeText(
 								JSON.stringify({ game: snapshot, config: settings }, null, 2)
@@ -181,26 +185,30 @@ export default function Game() {
 								<Copy size={15} aria-hidden="true" /> Copy JSON snapshot
 							</>
 						)}
-					</button>
+					</Button>
 				)}
 			</div>
 
 			<div className="grid">
-				<section className="panel" aria-live="polite">
-					<div className="table-head">
+				<Panel aria-live="polite">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2>Client log</h2>
 						{log && (
-							<button type="button" className="quiet-button" onClick={() => readLog(log.source, log)}>
+							<Button type="button" variant="quiet" onClick={() => readLog(log.source, log)}>
 								<RefreshCw size={14} aria-hidden="true" /> Refresh
-							</button>
+							</Button>
 						)}
 					</div>
-					<p className="muted text-sm">
+					<p className="muted text-muted text-sm">
 						Vaalglass sets your active build to your character's level in the game. Upgrade searches and
 						damage then use the level you play at. It follows your newest character with the same class as
 						the build.
 					</p>
-					{!snapshot && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
+					{!snapshot && (
+						<code className="file-hint block break-all border border-outline border-dashed bg-field px-3 py-[10px] text-muted [font:0.84rem_var(--font-mono)]">
+							…/Path of Exile 2/logs/Client.txt
+						</code>
+					)}
 					<div className="actions">
 						<FileButton
 							label={log ? 'Switch Client.txt' : 'Choose Client.txt'}
@@ -210,71 +218,75 @@ export default function Game() {
 						/>
 					</div>
 					{logError && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{logError}
 							{log && ` (${log.read.toLocaleTimeString()})`}
 						</p>
 					)}
-					{log?.note && <p className="meta-strip">{log.note}</p>}
+					{log?.note && <p className="meta-strip text-[0.84rem] text-muted">{log.note}</p>}
 					{snapshot && (
-						<dl className="kv-dl">
-							<dt className="muted">Character</dt>
+						<dl className="kv-dl grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-[18px] gap-y-2">
+							<dt className="muted text-muted">Character</dt>
 							<dd>
 								{character ? (
 									<>
 										{character.name} · Lv {character.level} {character.class}{' '}
-										<button
+										<Button
 											type="button"
-											className="quiet-button"
+											variant="quiet"
 											onClick={() => hide([...hidden, character.name])}
 										>
 											Not mine
-										</button>
+										</Button>
 									</>
 								) : (
-									<span className="muted">Shows after your first death and checkpoint respawn</span>
+									<span className="muted text-muted">
+										Shows after your first death and checkpoint respawn
+									</span>
 								)}
 								{hidden.length > 0 && (
-									<button type="button" className="quiet-button" onClick={() => hide([])}>
+									<Button type="button" variant="quiet" onClick={() => hide([])}>
 										Restore {hidden.length} hidden
-									</button>
+									</Button>
 								)}
 							</dd>
-							<dt className="muted">Area</dt>
+							<dt className="muted text-muted">Area</dt>
 							<dd>
 								{snapshot.area
 									? `${snapshot.area.name}${snapshot.area.level ? ` · Lv ${snapshot.area.level}` : ''} · ${snapshot.area.entered_at}`
 									: '—'}
 							</dd>
-							<dt className="muted">Deaths</dt>
+							<dt className="muted text-muted">Deaths</dt>
 							<dd>{character?.deaths ?? '—'}</dd>
-							<dt className="muted">AFK</dt>
+							<dt className="muted text-muted">AFK</dt>
 							<dd>{snapshot.afk === null ? '—' : snapshot.afk ? 'On' : 'Off'}</dd>
-							<dt className="muted">Gateway</dt>
+							<dt className="muted text-muted">Gateway</dt>
 							<dd>{snapshot.gateway ?? '—'}</dd>
-							<dt className="muted">Last event</dt>
+							<dt className="muted text-muted">Last event</dt>
 							<dd>{snapshot.last_event_at ?? '—'}</dd>
 						</dl>
 					)}
 					{snapshot && (
-						<p className="meta-strip">
+						<p className="meta-strip text-[0.84rem] text-muted">
 							{log ? `${log.name} · ${log.read.toLocaleTimeString()}` : `Vaalglass Helper · ${liveAt}`} ·{' '}
 							{snapshot.events_recognized} events · {snapshot.lines_read.toLocaleString()} lines
 						</p>
 					)}
-				</section>
+				</Panel>
 
-				<section className="panel" aria-live="polite">
-					<div className="table-head">
+				<Panel aria-live="polite">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2>Game config</h2>
 						{config && (
-							<button type="button" className="quiet-button" onClick={() => readConfig(config.source)}>
+							<Button type="button" variant="quiet" onClick={() => readConfig(config.source)}>
 								<RefreshCw size={14} aria-hidden="true" /> Refresh
-							</button>
+							</Button>
 						)}
 					</div>
 					{!settings && (
-						<code className="file-hint">Documents/My Games/Path of Exile 2/poe2_production_Config.ini</code>
+						<code className="file-hint block break-all border border-outline border-dashed bg-field px-3 py-[10px] text-muted [font:0.84rem_var(--font-mono)]">
+							Documents/My Games/Path of Exile 2/poe2_production_Config.ini
+						</code>
 					)}
 					<div className="actions">
 						<FileButton
@@ -285,7 +297,7 @@ export default function Game() {
 						/>
 					</div>
 					{configError && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{configError}
 						</p>
 					)}
@@ -300,23 +312,23 @@ export default function Game() {
 										{group === 'display' ? 'Graphics' : 'Input'} (
 										{Object.keys(settings[group]).length})
 									</summary>
-									<dl className="kv-dl mt-2">
+									<dl className="kv-dl mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-[18px] gap-y-2">
 										{Object.entries(settings[group]).map(([key, value]) => (
 											<div key={key} className="contents">
-												<dt className="muted">{key}</dt>
+												<dt className="muted text-muted">{key}</dt>
 												<dd>{value}</dd>
 											</div>
 										))}
 									</dl>
 								</details>
 							))}
-							<p className="meta-strip">
+							<p className="meta-strip text-[0.84rem] text-muted">
 								{settings.omitted} private settings omitted{config ? '' : ' · Vaalglass Helper'}
 							</p>
 						</>
 					)}
-				</section>
+				</Panel>
 			</div>
-		</main>
+		</Page>
 	)
 }

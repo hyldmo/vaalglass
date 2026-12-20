@@ -3,6 +3,9 @@ import { useState } from 'react'
 import type { mappingPlan } from '../../workers/src/companion/mapping'
 import { readWaystone } from '../../workers/src/companion/waystones'
 import { format } from '../combat/shared'
+import { Button } from '../ui/button'
+import { Panel } from '../ui/panel'
+import { Textarea } from '../ui/textarea'
 
 const example = `Item Class: Waystones
 Rarity: Rare
@@ -50,15 +53,16 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 		setInput('')
 	}
 	return (
-		<section className="panel">
-			<div className="table-head">
+		<Panel>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2>
 					<Gem size={20} aria-hidden="true" />
 					Waystones
 				</h2>
 				{copies.length ? (
-					<button
-						className="quiet-button compact-button"
+					<Button
+						variant="quiet"
+						className="compact-button min-h-8! px-[11px]! py-1! text-[0.86rem]!"
 						type="button"
 						onClick={() => {
 							setCopies([])
@@ -67,18 +71,23 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 						}}
 					>
 						Clear all
-					</button>
+					</Button>
 				) : (
-					<button className="quiet-button compact-button" type="button" onClick={() => check(example)}>
+					<Button
+						variant="quiet"
+						className="compact-button min-h-8! px-[11px]! py-1! text-[0.86rem]!"
+						type="button"
+						onClick={() => check(example)}
+					>
 						Try an example
-					</button>
+					</Button>
 				)}
 			</div>
 			<label>
 				{copies.length
 					? 'Paste another Waystone to compare'
 					: 'Hover a Waystone in game, press Ctrl+C and paste here'}
-				<textarea
+				<Textarea
 					rows={copies.length ? 2 : 4}
 					value={input}
 					spellCheck={false}
@@ -92,16 +101,16 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 			</label>
 			{input.trim() &&
 				(split(input).every(block => readWaystone(block)) ? (
-					<button className="outline-button" type="button" onClick={() => check(input)}>
+					<Button variant="outline" type="button" onClick={() => check(input)}>
 						Check Waystone
-					</button>
+					</Button>
 				) : (
-					<p className="error" role="alert">
+					<p className="error text-[#ffb0a7]" role="alert">
 						Copy the full English Waystone, including its item level and modifiers.
 					</p>
 				))}
 			{!current ? (
-				<p className="meta-strip">
+				<p className="meta-strip text-[0.84rem] text-muted">
 					Compare threats, revives and rewards. Copies stay in this tab. Add your resistances for hit
 					estimates.
 				</p>
@@ -114,7 +123,9 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 									<button
 										type="button"
 										className={
-											copy === current.copy ? 'result-row result-row-active' : 'result-row'
+											copy === current.copy
+												? 'result-row result-row-active flex items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
+												: 'result-row flex items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
 										}
 										aria-pressed={copy === current.copy}
 										onClick={() => select(copy)}
@@ -123,23 +134,29 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 											<strong>
 												T{stone.tier} · {stone.name}
 											</strong>
-											<span className="meta-strip">
+											<span className="meta-strip text-[0.84rem] text-muted">
 												{stone.revives ?? '—'} revives ·{' '}
 												{stone.drops === undefined ? '—' : `+${stone.drops}%`} drops
 											</span>
 										</span>
-										<span className={stone.stacked || stone.warnings[0]?.high ? 'delta-neg' : ''}>
+										<span
+											className={
+												stone.stacked || stone.warnings[0]?.high
+													? 'delta-neg text-[#ff9f96]'
+													: ''
+											}
+										>
 											{headline(stone)}
 										</span>
 									</button>
-									<button
+									<Button
 										type="button"
-										className="quiet-button"
+										variant="quiet"
 										aria-label={`Remove ${stone.name}`}
 										onClick={() => setCopies(copies.filter(value => value !== copy))}
 									>
 										<X size={16} aria-hidden="true" />
-									</button>
+									</Button>
 								</div>
 							))}
 						</div>
@@ -147,7 +164,7 @@ export function Waystones({ plan }: { plan: ReturnType<typeof mappingPlan> }) {
 					<Report stone={current.stone} />
 				</>
 			)}
-		</section>
+		</Panel>
 	)
 }
 
@@ -156,17 +173,23 @@ function Report({ stone }: { stone: Stone }) {
 	return (
 		<div className="map-stack" aria-live="polite">
 			<div>
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h3>
 						Tier {tier} · {name}
 					</h3>
 					{revives !== undefined && (
-						<span className={revives ? 'badge' : 'badge badge-neg'}>
+						<span
+							className={
+								revives
+									? 'badge inline-flex items-center gap-1.5 whitespace-nowrap border border-outline border-solid bg-[#19130f] px-[9px] py-[3px] text-[0.78rem] text-muted leading-[1.3] [&.badge-gold]:border-gold-dim [&.badge-gold]:bg-[#21160d] [&.badge-gold]:text-gold-hi [&.badge-neg]:border-[#7d3127] [&.badge-neg]:bg-[#24100d] [&.badge-neg]:text-[#ffb0a7] [&.badge-pos]:border-[#3f5e39] [&.badge-pos]:bg-[#121c11] [&.badge-pos]:text-[#b7dfa3]'
+									: 'badge badge-neg inline-flex items-center gap-1.5 whitespace-nowrap border border-outline border-solid bg-[#19130f] px-[9px] py-[3px] text-[0.78rem] text-muted leading-[1.3] [&.badge-gold]:border-gold-dim [&.badge-gold]:bg-[#21160d] [&.badge-gold]:text-gold-hi [&.badge-neg]:border-[#7d3127] [&.badge-neg]:bg-[#24100d] [&.badge-neg]:text-[#ffb0a7] [&.badge-pos]:border-[#3f5e39] [&.badge-pos]:bg-[#121c11] [&.badge-pos]:text-[#b7dfa3]'
+							}
+						>
 							{revives} {revives === 1 ? 'revive' : 'revives'}
 						</span>
 					)}
 				</div>
-				<p className="meta-strip">
+				<p className="meta-strip text-[0.84rem] text-muted">
 					{[
 						level && `Level ${level}`,
 						drops !== undefined && `+${drops}% Waystone drops`,
@@ -179,25 +202,28 @@ function Report({ stone }: { stone: Stone }) {
 				</p>
 			</div>
 			{(stone.unidentified || stone.incomplete) && (
-				<p className="error">{headline(stone)}. The full risk is unknown.</p>
+				<p className="error text-[#ffb0a7]">{headline(stone)}. The full risk is unknown.</p>
 			)}
 			{stone.stacked && (
-				<p className="map-callout error">
+				<p className="map-callout error text-[#ffb0a7]">
 					Several threats stack here. Consider a different stone while building up defences.
 				</p>
 			)}
 			{hits.length > 0 && (
-				<div className="num">
+				<div className="num tabular-nums">
 					<h3>Incoming hit damage</h3>
 					{hits.map(row => (
-						<p key={row.type} className="table-head">
+						<p
+							key={row.type}
+							className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]"
+						>
 							<span>
 								{row.type} · {format(row.before)}% → {format(row.after)}%
 							</span>
-							<strong className="delta-neg">+{format(row.more)}% taken</strong>
+							<strong className="delta-neg text-[#ff9f96]">+{format(row.more)}% taken</strong>
 						</p>
 					))}
-					<p className="meta-strip">
+					<p className="meta-strip text-[0.84rem] text-muted">
 						Resistance effects on each damage type alone. Excludes curses and extra damage.
 						{hits.some(row => row.assumed) && ' Uses estimated caps.'}
 					</p>
@@ -205,9 +231,9 @@ function Report({ stone }: { stone: Stone }) {
 			)}
 			{warnings.map(row => (
 				<div key={row.tag} className="map-mod">
-					<strong className={row.high ? 'delta-neg' : ''}>{row.tag}</strong>
+					<strong className={row.high ? 'delta-neg text-[#ff9f96]' : ''}>{row.tag}</strong>
 					<p className="text-sm">{row.lines.join(' · ')}</p>
-					<p className="meta-strip">{row.note}</p>
+					<p className="meta-strip text-[0.84rem] text-muted">{row.note}</p>
 				</div>
 			))}
 			{unknown.length > 0 && (
@@ -216,7 +242,7 @@ function Report({ stone }: { stone: Stone }) {
 					<p className="text-sm">{unknown.join(' · ')}</p>
 				</div>
 			)}
-			<p className="meta-strip">
+			<p className="meta-strip text-[0.84rem] text-muted">
 				Checks printed modifiers only. Atlas effects and boss mechanics can change the risk.
 			</p>
 		</div>

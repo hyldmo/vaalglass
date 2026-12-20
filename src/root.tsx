@@ -5,6 +5,7 @@ import { queryClient, trpc, trpcClient } from './lib/trpc'
 import { Navigation } from './navigation'
 import '@fontsource-variable/cinzel'
 import './styles.css'
+import { Page } from './ui/page'
 
 export function Layout({ children }: { children: React.ReactNode }) {
 	return (
@@ -27,7 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export function HydrateFallback() {
-	return <main className="page loading">Loading Vaalglass…</main>
+	return <Page className="loading">Loading Vaalglass…</Page>
 }
 
 export default function App() {
@@ -38,7 +39,7 @@ export default function App() {
 				<BuildProvider>
 					{pathname !== '/' && <Navigation />}
 					<Outlet />
-					<p className="legal">
+					<p className="legal px-4 pb-6 text-center text-[13px] text-dim">
 						This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 					</p>
 				</BuildProvider>

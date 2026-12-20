@@ -1,11 +1,18 @@
 import { Download, Plus, X } from 'lucide-react'
-import { type FormEvent, useEffect, useId, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { evaluateFormula, formulas } from '../../workers/src/combat/formulas'
 import { calculateBuild, defenceStats, reconcileDefences } from '../../workers/src/combat/service'
 import { BuildImport } from '../build/Import'
 import { useBuild } from '../lib/build'
 import { download } from '../lib/download'
+import { Autocomplete } from '../ui/autocomplete'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
 import { useCalculation } from './local'
 import {
 	CalculationOptions,
@@ -62,20 +69,20 @@ function StatTable({
 		<div className="grid gap-2">
 			<h3>{title}</h3>
 			<div className="overflow-x-auto">
-				<table className="data-table">
+				<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 					<thead>
 						<tr>
 							<th>Stat</th>
-							<th className="num">Recalculated</th>
-							<th className="num">Imported</th>
+							<th className="num tabular-nums">Recalculated</th>
+							<th className="num tabular-nums">Imported</th>
 						</tr>
 					</thead>
 					<tbody>
 						{Object.entries(calculated).map(([key, value]) => (
 							<tr key={key}>
 								<td>{labels(key)}</td>
-								<td className="num">{format(value)}</td>
-								<td className="num muted">{format(saved[key])}</td>
+								<td className="num tabular-nums">{format(value)}</td>
+								<td className="num muted text-muted tabular-nums">{format(saved[key])}</td>
 							</tr>
 						))}
 					</tbody>
@@ -117,30 +124,25 @@ function Formulas() {
 		: null
 
 	return (
-		<section className="panel" aria-labelledby="formulas">
+		<Panel aria-labelledby="formulas">
 			<h2 id="formulas">Formulas</h2>
-			<label>
-				Formula
-				<select
-					value={formula.id}
-					onChange={event => {
-						setId(event.target.value)
-						setInputs({})
-					}}
-				>
-					{formulas.map(entry => (
-						<option key={entry.id} value={entry.id}>
-							{entry.name}
-						</option>
-					))}
-				</select>
-			</label>
-			<pre className="formula-code">{formula.expression}</pre>
+			<Select
+				label="Formula"
+				value={formula.id}
+				onChange={next => {
+					setId(next)
+					setInputs({})
+				}}
+				options={formulas.map(entry => ({ value: entry.id, label: entry.name }))}
+			/>
+			<pre className="formula-code overflow-x-auto border border-outline border-solid bg-field px-[14px] py-3 text-gold-hi">
+				{formula.expression}
+			</pre>
 			<div className="grid">
 				{formula.inputs.map(entry => (
 					<label key={entry.name}>
 						{entry.label}
-						<input
+						<Input
 							inputMode="decimal"
 							value={values[entry.name]}
 							onChange={event => setInputs({ ...inputs, [entry.name]: event.target.value })}
@@ -149,21 +151,21 @@ function Formulas() {
 				))}
 			</div>
 			{result ? (
-				<table className="data-table">
+				<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 					<tbody>
 						{Object.entries(result.outputs).map(([name, value]) => (
 							<tr key={name}>
 								<th>{name.replaceAll('_', ' ')}</th>
-								<td className="num">{format(value)}</td>
+								<td className="num tabular-nums">{format(value)}</td>
 							</tr>
 						))}
 					</tbody>
 				</table>
 			) : (
-				<p className="error">Enter valid numbers in all fields.</p>
+				<p className="error text-[#ffb0a7]">Enter valid numbers in all fields.</p>
 			)}
 			<Notes title="Limits" items={formula.notes} />
-			<p className="meta-strip">
+			<p className="meta-strip text-[0.84rem] text-muted">
 				Source:{' '}
 				{formula.sources.map((source, index) => (
 					<span key={source.url}>
@@ -174,7 +176,7 @@ function Formulas() {
 					</span>
 				))}
 			</p>
-		</section>
+		</Panel>
 	)
 }
 
@@ -183,7 +185,6 @@ export default function Combat() {
 	const [options, setOptions] = useState(defaultOptions)
 	const [rows, setRows] = useState<CheckRow[]>(() => [makeCheckRow('Life'), makeCheckRow('FireResist')])
 	const [inputError, setInputError] = useState('')
-	const statListId = useId()
 	const calculation = useCalculation(calculateBuild, options)
 	const reconcile = useCalculation(reconcileDefences, options, JSON.stringify(rows))
 	const result = calculation.data
@@ -232,13 +233,13 @@ export default function Combat() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>Combat</h1>
 
-			<section className="panel" aria-labelledby="calculation">
-				<div className="table-head">
+			<Panel aria-labelledby="calculation">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h2 id="calculation">PoB2 calculation</h2>
-					{build && <span className="badge badge-gold">{describeBuild(build)}</span>}
+					{build && <Badge className="badge-gold">{describeBuild(build)}</Badge>}
 				</div>
 				{build ? (
 					<form
@@ -250,13 +251,13 @@ export default function Combat() {
 					>
 						<CalculationOptions build={build} options={options} onChange={setOptions} />
 						<div className="actions">
-							<button type="submit" className="primary-button" disabled={calculation.isPending}>
+							<Button type="submit" variant="primary" disabled={calculation.isPending}>
 								{calculation.isPending ? 'Calculating…' : 'Calculate'}
-							</button>
+							</Button>
 							{calculation.isPending && (
-								<button type="button" className="outline-button" onClick={calculation.reset}>
+								<Button type="button" variant="outline" onClick={calculation.reset}>
 									Cancel
-								</button>
+								</Button>
 							)}
 						</div>
 					</form>
@@ -264,22 +265,22 @@ export default function Combat() {
 					<BuildImport compact onImport={setBuild} />
 				)}
 				{calculation.error && (
-					<p role="alert" className="error">
+					<p role="alert" className="error text-[#ffb0a7]">
 						{calculation.error.message}
 					</p>
 				)}
 				{result && (
 					<>
-						<div className="table-head">
+						<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 							<div>
 								<p>
 									<strong>{result.skill}</strong> · Set {result.weapon_set}
 								</p>
 								<Version version={result.version} />
 							</div>
-							<button
+							<Button
 								type="button"
-								className="outline-button"
+								variant="outline"
 								onClick={() =>
 									download(
 										JSON.stringify(
@@ -299,7 +300,7 @@ export default function Combat() {
 								}
 							>
 								<Download size={15} aria-hidden="true" /> Export JSON
-							</button>
+							</Button>
 						</div>
 						<div className="grid">
 							<StatTable
@@ -323,40 +324,46 @@ export default function Combat() {
 						</details>
 					</>
 				)}
-			</section>
+			</Panel>
 
 			{build && (
-				<section className="panel" aria-labelledby="reconcile">
-					<div className="table-head">
+				<Panel aria-labelledby="reconcile">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2 id="reconcile">In-game defence check</h2>
 						<div className="actions">
-							<button type="button" className="quiet-button" onClick={() => addPreset(CORE_DEFENCES)}>
+							<Button type="button" variant="quiet" onClick={() => addPreset(CORE_DEFENCES)}>
 								+ Core
-							</button>
-							<button type="button" className="quiet-button" onClick={() => addPreset(RESISTANCES)}>
+							</Button>
+							<Button type="button" variant="quiet" onClick={() => addPreset(RESISTANCES)}>
 								+ Resistances
-							</button>
+							</Button>
 						</div>
 					</div>
 					<form className="grid gap-3" onSubmit={submitReconcile}>
-						<div className="check-rows">
-							<div className="check-row check-row-head" aria-hidden="true">
+						<div className="check-rows grid gap-2">
+							<div
+								className="check-row check-row-head grid grid-cols-[minmax(140px,1.4fr)_minmax(90px,1fr)_minmax(80px,0.75fr)_auto] items-center gap-2 text-gold uppercase tracking-[0.11em] [font:600_0.72rem_var(--font-display)] [padding:0_2px] max-[760px]:hidden max-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[760px]:[&>:first-child]:col-span-full"
+								aria-hidden="true"
+							>
 								<span>Stat</span>
 								<span>In-game</span>
 								<span>± Tolerance</span>
 								<span />
 							</div>
 							{rows.map(row => (
-								<div key={row.id} className="check-row">
-									<input
+								<div
+									key={row.id}
+									className="check-row grid grid-cols-[minmax(140px,1.4fr)_minmax(90px,1fr)_minmax(80px,0.75fr)_auto] items-center gap-2 max-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[760px]:[&>:first-child]:col-span-full"
+								>
+									<Autocomplete
 										aria-label="PoB stat"
-										list={statListId}
+										options={defenceStats.map(stat => ({ value: stat, label: statLabel(stat) }))}
 										value={row.stat}
 										placeholder="Life"
 										spellCheck={false}
-										onChange={event => updateRow(row.id, { stat: event.target.value })}
+										onChange={stat => updateRow(row.id, { stat })}
 									/>
-									<input
+									<Input
 										aria-label="In-game value"
 										type="number"
 										step="any"
@@ -366,7 +373,7 @@ export default function Combat() {
 										}
 										onChange={event => updateRow(row.id, { value: event.target.value })}
 									/>
-									<input
+									<Input
 										aria-label="Allowed difference"
 										type="number"
 										min="0"
@@ -375,82 +382,72 @@ export default function Combat() {
 										placeholder="0.5"
 										onChange={event => updateRow(row.id, { tolerance: event.target.value })}
 									/>
-									<button
+									<Button
 										type="button"
-										className="quiet-button kv-remove"
+										variant="quiet"
+										className="kv-remove min-h-9! min-w-9! p-[6px]!"
 										aria-label={`Remove ${row.stat || 'row'}`}
 										disabled={rows.length === 1}
 										onClick={() => setRows(current => current.filter(entry => entry.id !== row.id))}
 									>
 										<X size={15} aria-hidden="true" />
-									</button>
+									</Button>
 								</div>
 							))}
 						</div>
-						<datalist id={statListId}>
-							{defenceStats.map(stat => (
-								<option key={stat} value={stat}>
-									{statLabel(stat)}
-								</option>
-							))}
-						</datalist>
 						<div className="actions">
-							<button
+							<Button
 								type="button"
-								className="quiet-button"
+								variant="quiet"
 								onClick={() => setRows(current => [...current, makeCheckRow()])}
 							>
 								<Plus size={15} aria-hidden="true" /> Add stat
-							</button>
-							<button type="submit" className="primary-button" disabled={reconcile.isPending}>
+							</Button>
+							<Button type="submit" variant="primary" disabled={reconcile.isPending}>
 								{reconcile.isPending ? 'Checking…' : 'Check values'}
-							</button>
+							</Button>
 							{reconcile.isPending && (
-								<button type="button" className="outline-button" onClick={reconcile.reset}>
+								<Button type="button" variant="outline" onClick={reconcile.reset}>
 									Cancel
-								</button>
+								</Button>
 							)}
 						</div>
 					</form>
 					{inputError && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{inputError}
 						</p>
 					)}
 					{reconcile.error && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{reconcile.error.message}
 						</p>
 					)}
 					{reconciled && (
 						<>
-							<div className="chip-row">
-								<span className="badge">
-									{reconciled.basis === 'calculated' ? 'PoB2 live' : 'Saved stats'}
-								</span>
-								<span className="badge badge-pos">{reconciled.matches} match</span>
+							<div className="chip-row flex flex-wrap items-center gap-1.5">
+								<Badge>{reconciled.basis === 'calculated' ? 'PoB2 live' : 'Saved stats'}</Badge>
+								<Badge className="badge-pos">{reconciled.matches} match</Badge>
 								{reconciled.mismatches > 0 && (
-									<span className="badge badge-neg">{reconciled.mismatches} differ</span>
+									<Badge className="badge-neg">{reconciled.mismatches} differ</Badge>
 								)}
-								{reconciled.unknown > 0 && (
-									<span className="badge">{reconciled.unknown} uncalculated</span>
-								)}
+								{reconciled.unknown > 0 && <Badge>{reconciled.unknown} uncalculated</Badge>}
 							</div>
 							{reconciled.engine_error && (
-								<p role="alert" className="error">
+								<p role="alert" className="error text-[#ffb0a7]">
 									{reconciled.engine_error}
 								</p>
 							)}
 							<div className="overflow-x-auto">
-								<table className="data-table">
+								<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 									<thead>
 										<tr>
 											<th>Stat</th>
-											<th className="num">In game</th>
-											<th className="num">
+											<th className="num tabular-nums">In game</th>
+											<th className="num tabular-nums">
 												{reconciled.basis === 'calculated' ? 'PoB2' : 'Saved'}
 											</th>
-											<th className="num">Delta</th>
+											<th className="num tabular-nums">Delta</th>
 											<th>Status</th>
 										</tr>
 									</thead>
@@ -458,20 +455,22 @@ export default function Combat() {
 										{reconciled.rows.map(row => (
 											<tr key={row.stat}>
 												<td>{statLabel(row.stat)}</td>
-												<td className="num">{format(row.observed)}</td>
-												<td className="num">{format(row.expected)}</td>
-												<td className="num">
+												<td className="num tabular-nums">{format(row.observed)}</td>
+												<td className="num tabular-nums">{format(row.expected)}</td>
+												<td className="num tabular-nums">
 													{row.difference !== null && row.difference > 0 ? '+' : ''}
 													{format(row.difference)}{' '}
-													<span className="muted">(± {format(row.tolerance)})</span>
+													<span className="muted text-muted">
+														(± {format(row.tolerance)})
+													</span>
 												</td>
 												<td
 													className={
 														row.status === 'mismatch'
-															? 'delta-neg'
+															? 'delta-neg text-[#ff9f96]'
 															: row.status === 'match'
-																? 'delta-pos'
-																: 'muted'
+																? 'delta-pos text-[#a9d494]'
+																: 'muted text-muted'
 													}
 												>
 													{row.status === 'match'
@@ -487,10 +486,10 @@ export default function Combat() {
 							</div>
 						</>
 					)}
-				</section>
+				</Panel>
 			)}
 
 			<Formulas />
-		</main>
+		</Page>
 	)
 }

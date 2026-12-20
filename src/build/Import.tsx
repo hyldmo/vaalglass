@@ -6,6 +6,9 @@ import { parseBuild } from '../../workers/src/build/model'
 import { parseNative } from '../../workers/src/build/native'
 import { useBuild } from '../lib/build'
 import { trpcClient } from '../lib/trpc'
+import { Button, buttonClass } from '../ui/button'
+import { cn } from '../ui/cn'
+import { Textarea } from '../ui/textarea'
 
 export async function importBuild(raw: string, revision?: string) {
 	if (!raw.trimStart().startsWith('{')) return parseBuild(raw)
@@ -62,10 +65,16 @@ export function BuildImport({
 	const error = fileError || parser.error?.message
 
 	return (
-		<div className={compact ? 'import-box import-box-compact' : 'import-box'}>
+		<div
+			className={
+				compact
+					? 'import-box import-box-compact grid gap-3 [&.import-box-compact]:gap-[10px]'
+					: 'import-box grid gap-3 [&.import-box-compact]:gap-[10px]'
+			}
+		>
 			<label>
 				{!compact && 'PoB2 share code, XML or PoE2 .build'}
-				<textarea
+				<Textarea
 					rows={compact ? 2 : 4}
 					value={content}
 					placeholder="Paste PoB2 share code, XML or .build JSON"
@@ -80,25 +89,30 @@ export function BuildImport({
 				/>
 			</label>
 			<div className="actions">
-				<button
+				<Button
 					type="button"
-					className="primary-button"
+					variant="primary"
 					disabled={!content.trim() || parser.isPending}
 					onClick={() => run(content, onImport)}
 				>
 					{parser.isPending ? 'Importing…' : primaryLabel}
-				</button>
+				</Button>
 				{secondaryAction && (
-					<button
+					<Button
 						type="button"
-						className="outline-button"
+						variant="outline"
 						disabled={!content.trim() || parser.isPending}
 						onClick={() => run(content, secondaryAction.onImport)}
 					>
 						{secondaryAction.label}
-					</button>
+					</Button>
 				)}
-				<label className="file-button outline-button">
+				<label
+					className={cn(
+						buttonClass.outline,
+						'file-button w-fit max-w-full cursor-pointer whitespace-normal focus-within:outline-2 focus-within:outline-gold-hi focus-within:outline-solid focus-within:outline-offset-[3px]'
+					)}
+				>
 					<Upload size={15} aria-hidden="true" /> Choose file
 					<input
 						className="sr-only"
@@ -111,13 +125,13 @@ export function BuildImport({
 					/>
 				</label>
 				{onCancel && (
-					<button type="button" className="quiet-button" onClick={onCancel}>
+					<Button type="button" variant="quiet" onClick={onCancel}>
 						Cancel
-					</button>
+					</Button>
 				)}
 			</div>
 			{error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{error}
 				</p>
 			)}

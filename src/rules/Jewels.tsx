@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { type Observation, parseObservations, type searchObservations } from '../../workers/src/rules/jewels'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 import { Snapshot } from './shared'
 
 export function meta() {
@@ -123,65 +130,57 @@ export default function Jewels() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>Timeless jewels</h1>
 			{query.error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{query.error.message}
 				</p>
 			)}
 			{data && data.unknown.length > 0 && (
-				<ul className="muted list-disc pl-5 text-sm">
+				<ul className="muted list-disc pl-5 text-muted text-sm">
 					{data.unknown.map(line => (
 						<li key={line}>{line}</li>
 					))}
 				</ul>
 			)}
 			<div className="grid">
-				<section className="panel" aria-labelledby="jewel-title">
+				<Panel aria-labelledby="jewel-title">
 					<h2 id="jewel-title">Jewel</h2>
-					<label>
-						Jewel
-						<select value={current?.id ?? ''} onChange={event => setJewel(event.target.value)}>
-							{!data?.jewels.length && <option value="">No jewels</option>}
-							{data?.jewels.map(item => (
-								<option key={item.id} value={item.id}>
-									{item.name} · {item.id}
-								</option>
-							))}
-						</select>
-					</label>
-					<label>
-						Socket
-						<select
-							value={activeSocket}
-							onChange={event => {
-								setSocket(event.target.value)
-								setNode('')
-							}}
-						>
-							<option value="">All sockets</option>
-							{data?.sockets.map(item => (
-								<option key={item.id} value={item.id}>
-									{item.name} · {item.id}
-								</option>
-							))}
-						</select>
-					</label>
+					<Select
+						label="Jewel"
+						value={current?.id ?? ''}
+						onChange={setJewel}
+						options={
+							data?.jewels.length
+								? data.jewels.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` }))
+								: [{ value: '', label: 'No jewels' }]
+						}
+					/>
+					<Select
+						label="Socket"
+						value={activeSocket}
+						onChange={next => {
+							setSocket(next)
+							setNode('')
+						}}
+						options={[
+							{ value: '', label: 'All sockets' },
+							...(data?.sockets.map(item => ({ value: item.id, label: `${item.name} · ${item.id}` })) ??
+								[])
+						]}
+					/>
 					{current?.tributes ? (
-						<label>
-							Tribute
-							<select value={tribute} onChange={event => setTribute(event.target.value)}>
-								<option value="">Any tribute</option>
-								{current.tributes.map(item => (
-									<option key={item}>{item}</option>
-								))}
-							</select>
-						</label>
+						<Select
+							label="Tribute"
+							value={tribute}
+							onChange={setTribute}
+							options={[{ value: '', label: 'Any tribute' }, ...current.tributes]}
+						/>
 					) : (
 						<label>
 							Tribute
-							<input
+							<Input
 								value={tribute}
 								placeholder="Tribute name"
 								onChange={event => setTribute(event.target.value)}
@@ -190,7 +189,7 @@ export default function Jewels() {
 					)}
 					<label>
 						Seed
-						<input
+						<Input
 							inputMode="numeric"
 							value={seed}
 							placeholder={
@@ -203,13 +202,13 @@ export default function Jewels() {
 							onChange={event => setSeed(event.target.value)}
 						/>
 						{seedError && (
-							<span id="seed-error" className="error text-sm">
+							<span id="seed-error" className="error text-[#ffb0a7] text-sm">
 								{seedError}
 							</span>
 						)}
 					</label>
 					{current && (
-						<div className="muted grid gap-1 text-sm">
+						<div className="muted grid gap-1 text-muted text-sm">
 							{current.text && <p className="whitespace-pre-line">{current.text}</p>}
 							<p>
 								Radius {current.radius ?? '—'} · {current.source}
@@ -217,20 +216,20 @@ export default function Jewels() {
 						</div>
 					)}
 					<Snapshot snapshot={data?.snapshot} />
-				</section>
+				</Panel>
 
-				<section className="panel" aria-labelledby="radius-title" aria-live="polite">
+				<Panel aria-labelledby="radius-title" aria-live="polite">
 					<h2 id="radius-title">Passives in radius</h2>
 					{!activeSocket ? (
-						<p className="muted">All sockets</p>
+						<p className="muted text-muted">All sockets</p>
 					) : !data?.nodes.length ? (
-						<p className="muted">No passives in radius</p>
+						<p className="muted text-muted">No passives in radius</p>
 					) : (
 						<ul className="grid max-h-[32rem] gap-2 overflow-y-auto pr-1">
 							{data.nodes.map(item => {
 								const recorded = outcomes.get(item.id) ?? []
 								return (
-									<li key={item.id} className="border border-(--outline) bg-(--field) p-2.5">
+									<li key={item.id} className="border border-outline bg-field p-2.5">
 										<button
 											type="button"
 											className="flex w-full items-baseline justify-between gap-2 text-left"
@@ -239,9 +238,12 @@ export default function Jewels() {
 											onClick={() => setNode(node === item.id ? '' : item.id)}
 										>
 											<span>
-												{item.name} <span className="muted text-sm">· {item.type}</span>
+												{item.name}{' '}
+												<span className="muted text-muted text-sm">· {item.type}</span>
 											</span>
-											{!recorded.length && <span className="muted text-xs">Unrecorded</span>}
+											{!recorded.length && (
+												<span className="muted text-muted text-xs">Unrecorded</span>
+											)}
 										</button>
 										{recorded.length > 0 && (
 											<ul className="mt-1.5 text-sm">
@@ -250,7 +252,9 @@ export default function Jewels() {
 														key={`${match.seed}-${match.tribute}-${match.source}-${match.outcome}`}
 													>
 														{match.conflict && (
-															<strong className="error">Conflict · </strong>
+															<strong className="error text-[#ffb0a7]">
+																Conflict ·{' '}
+															</strong>
 														)}
 														{match.seed} ({match.tribute}): {match.outcome}
 													</li>
@@ -262,21 +266,21 @@ export default function Jewels() {
 							})}
 						</ul>
 					)}
-				</section>
+				</Panel>
 			</div>
 
-			<section className="panel" aria-labelledby="records-title">
-				<div className="table-head">
+			<Panel aria-labelledby="records-title">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h2 id="records-title">Recorded observations</h2>
-					<div className="chip-row">
-						<span className="badge">Recorded only</span>
-						<span className="meta-strip">
+					<div className="chip-row flex flex-wrap items-center gap-1.5">
+						<Badge>Recorded only</Badge>
+						<span className="meta-strip text-[0.84rem] text-muted">
 							{search ? `${search.total} / ${observations.length}` : 'Searching…'}
 						</span>
 					</div>
 				</div>
 				{search && search.conflicts.length > 0 && (
-					<div className="error grid gap-1">
+					<div className="error grid gap-1 text-[#ffb0a7]">
 						<strong>Conflicting records</strong>
 						{search.conflicts.map(conflict => (
 							<p key={`${conflict.seed}-${conflict.tribute}-${conflict.socket}-${conflict.node}`}>
@@ -289,10 +293,10 @@ export default function Jewels() {
 				)}
 				{search && search.matches.length > 0 && (
 					<div className="overflow-x-auto">
-						<table className="data-table">
+						<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 							<thead>
 								<tr>
-									<th className="num">Seed</th>
+									<th className="num tabular-nums">Seed</th>
 									<th>Tribute</th>
 									<th>Socket</th>
 									<th>Passive</th>
@@ -305,15 +309,17 @@ export default function Jewels() {
 									<tr
 										key={`${match.seed}-${match.tribute}-${match.socket}-${match.node}-${match.source}-${match.outcome}`}
 									>
-										<td className="num">{match.seed}</td>
+										<td className="num tabular-nums">{match.seed}</td>
 										<td>{match.tribute}</td>
 										<td>{socketName(match.socket)}</td>
 										<td>{nodeName(match.node)}</td>
 										<td>
-											{match.conflict && <strong className="error">Conflict · </strong>}
+											{match.conflict && (
+												<strong className="error text-[#ffb0a7]">Conflict · </strong>
+											)}
 											{match.outcome}
 										</td>
-										<td className="muted">
+										<td className="muted text-muted">
 											{match.source} · {match.game} · {match.tree}
 										</td>
 									</tr>
@@ -327,7 +333,7 @@ export default function Jewels() {
 					<div className="mt-3 grid gap-2">
 						<label>
 							Observations JSON
-							<textarea
+							<Textarea
 								rows={5}
 								value={paste}
 								placeholder='[{"seed": 1234, "tribute": "…", "socket": "…", "node": "…", "outcome": "…"}]'
@@ -335,24 +341,24 @@ export default function Jewels() {
 							/>
 						</label>
 						<div className="actions">
-							<button
+							<Button
 								type="button"
-								className="outline-button"
+								variant="outline"
 								disabled={!paste.trim()}
 								onClick={importObservations}
 							>
 								Add
-							</button>
+							</Button>
 							{local.length > 0 && (
-								<button type="button" className="quiet-button" onClick={() => setLocal([])}>
+								<Button type="button" variant="quiet" onClick={() => setLocal([])}>
 									Clear local ({local.length})
-								</button>
+								</Button>
 							)}
 						</div>
-						{notice && <p className="meta-strip">{notice}</p>}
+						{notice && <p className="meta-strip text-[0.84rem] text-muted">{notice}</p>}
 					</div>
 				</details>
-			</section>
-		</main>
+			</Panel>
+		</Page>
 	)
 }

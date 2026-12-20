@@ -4,6 +4,13 @@ import { Link, useSearchParams } from 'react-router'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
 import { Findings } from '../rules/shared'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 import { CatalogNotice, Chip, type Kind, kindLabels } from './shared'
 
 const groupLabels: Record<string, string> = {
@@ -48,7 +55,7 @@ function FieldValue({ value }: { value: unknown }) {
 	if (rows.length && rows.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
 		const columns = [...new Set(rows.flatMap(row => Object.keys(row)))]
 		return (
-			<table className="data-table">
+			<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 				<thead>
 					<tr>
 						{columns.map(column => (
@@ -123,7 +130,7 @@ export default function Catalog() {
 	const groups = Object.entries(detail.data?.related ?? {}).filter(([, items]) => items.length > 0)
 
 	return (
-		<main className="page">
+		<Page>
 			<header>
 				<h1>Catalog</h1>
 				<CatalogNotice />
@@ -131,42 +138,37 @@ export default function Catalog() {
 			<form role="search" className="actions" onSubmit={event => event.preventDefault()}>
 				<label className="min-w-[min(100%,320px)] flex-1">
 					Search
-					<input
+					<Input
 						type="search"
 						value={text}
 						onChange={event => setText(event.target.value)}
 						placeholder="Name, text, tag or stat ID"
 					/>
 				</label>
-				<label>
-					Kind
-					<select
-						value={kind ?? ''}
-						onChange={event =>
-							setParams(previous => {
-								const next = new URLSearchParams(previous)
-								next.delete('offset')
-								if (event.target.value) next.set('kind', event.target.value)
-								else next.delete('kind')
-								return next
-							})
-						}
-					>
-						<option value="">All kinds</option>
-						{Object.entries(kindLabels).map(([value, label]) => (
-							<option key={value} value={value}>
-								{label}
-							</option>
-						))}
-					</select>
-				</label>
+				<Select
+					label="Kind"
+					value={kind ?? ''}
+					onChange={value =>
+						setParams(previous => {
+							const next = new URLSearchParams(previous)
+							next.delete('offset')
+							if (value) next.set('kind', value)
+							else next.delete('kind')
+							return next
+						})
+					}
+					options={[
+						{ value: '', label: 'All kinds' },
+						...Object.entries(kindLabels).map(([value, label]) => ({ value, label }))
+					]}
+				/>
 			</form>
 			<div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-				<section className="panel" aria-labelledby="catalog-results">
-					<div className="table-head">
+				<Panel aria-labelledby="catalog-results">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2 id="catalog-results">Results</h2>
 						{results.data && (
-							<span className="meta-strip" aria-live="polite">
+							<span className="meta-strip text-[0.84rem] text-muted" aria-live="polite">
 								{results.data.total.toLocaleString()}
 								{results.data.total > results.data.results.length &&
 									` (${offset + 1}–${offset + results.data.results.length})`}
@@ -174,7 +176,7 @@ export default function Catalog() {
 						)}
 					</div>
 					{results.error && (
-						<p className="error" role="alert">
+						<p className="error text-[#ffb0a7]" role="alert">
 							{results.error.message}
 						</p>
 					)}
@@ -188,41 +190,49 @@ export default function Catalog() {
 							)}
 						</div>
 					)}
-					<ul className="result-list">
+					<ul className="result-list grid max-h-[40rem] gap-[2px] overflow-y-auto">
 						{results.data?.results.map(result => (
 							<li key={result.id}>
 								<Link
 									to={href({ id: result.id })}
 									aria-current={result.id === activeId ? 'true' : undefined}
-									className={result.id === activeId ? 'result-row result-row-active' : 'result-row'}
+									className={
+										result.id === activeId
+											? 'result-row result-row-active flex items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
+											: 'result-row flex items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
+									}
 								>
 									<span>{result.name}</span>
-									<span className="muted shrink-0 text-[0.8rem]">{kindLabels[result.kind]}</span>
+									<span className="muted shrink-0 text-[0.8rem] text-muted">
+										{kindLabels[result.kind]}
+									</span>
 								</Link>
 							</li>
 						))}
-						{results.data && results.data.results.length === 0 && <li className="muted">No matches</li>}
+						{results.data && results.data.results.length === 0 && (
+							<li className="muted text-muted">No matches</li>
+						)}
 					</ul>
-				</section>
-				<section className="panel" aria-live="polite" aria-labelledby="catalog-detail">
-					{!activeId && <p className="muted">No records</p>}
+				</Panel>
+				<Panel aria-live="polite" aria-labelledby="catalog-detail">
+					{!activeId && <p className="muted text-muted">No records</p>}
 					{detail.error && (
-						<p className="error" role="alert">
+						<p className="error text-[#ffb0a7]" role="alert">
 							{detail.error.message}
 						</p>
 					)}
 					{entry && (
 						<>
-							<div className="table-head">
+							<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 								<h2 id="catalog-detail">{entry.name}</h2>
-								<span className="badge">{kindLabels[entry.kind]}</span>
+								<Badge>{kindLabels[entry.kind]}</Badge>
 							</div>
 							{entry.kind === 'base' && (
 								<CheckMods key={entry.id} base={entry.id} revision={detail.data?.catalog.revision} />
 							)}
 							{entry.text && <p className="whitespace-pre-line">{entry.text}</p>}
 							{entry.tags.length > 0 && (
-								<div className="chip-row">
+								<div className="chip-row flex flex-wrap items-center gap-1.5">
 									{entry.tags.map(tag => (
 										<Chip key={tag} to={`/catalog?q=${encodeURIComponent(tag)}`}>
 											{tag}
@@ -233,7 +243,7 @@ export default function Catalog() {
 							{entry.stats.length > 0 && (
 								<div className="grid gap-1.5">
 									<h3>Stat IDs</h3>
-									<div className="chip-row">
+									<div className="chip-row flex flex-wrap items-center gap-1.5">
 										{entry.stats.map(stat => (
 											<Chip key={stat} to={`/mechanics?stat=${encodeURIComponent(stat)}`}>
 												{stat}
@@ -242,7 +252,7 @@ export default function Catalog() {
 									</div>
 								</div>
 							)}
-							<table className="data-table">
+							<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 								<tbody>
 									{Object.entries(entry.fields)
 										.filter(([key]) => !linkedFields.has(key))
@@ -271,7 +281,7 @@ export default function Catalog() {
 										{items.map(item => (
 											<li key={item.id} className="flex items-baseline justify-between gap-3">
 												<Link to={href({ id: item.id })}>{item.name}</Link>
-												<span className="muted text-right text-[0.8rem]">
+												<span className="muted text-right text-[0.8rem] text-muted">
 													{item.note ?? kindLabels[item.kind as Kind]}
 												</span>
 											</li>
@@ -281,9 +291,9 @@ export default function Catalog() {
 							))}
 						</>
 					)}
-				</section>
+				</Panel>
 			</div>
-		</main>
+		</Page>
 	)
 }
 
@@ -312,18 +322,18 @@ function CheckMods({ base, revision }: { base: string; revision?: string }) {
 			>
 				<label className="flex-1">
 					Modifiers
-					<textarea name="mods" rows={3} placeholder="One modifier ID or name per line" required />
+					<Textarea name="mods" rows={3} placeholder="One modifier ID or name per line" required />
 				</label>
 				<label>
 					Item level
-					<input name="level" type="number" min="1" max="100" placeholder="82" />
+					<Input name="level" type="number" min="1" max="100" placeholder="82" />
 				</label>
-				<button type="submit" className="outline-button">
+				<Button type="submit" variant="outline">
 					Check
-				</button>
+				</Button>
 			</form>
 			{result.error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{result.error.message}
 				</p>
 			)}

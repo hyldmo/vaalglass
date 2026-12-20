@@ -1,6 +1,11 @@
 import { Plus, X } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { NormalizedBuild } from '../../workers/src/build'
+import { Autocomplete } from '../ui/autocomplete'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
+import { Select } from '../ui/select'
 
 export type ConfigRow = { id: string; name: string; value: string }
 export type Options = { skill: string; weaponSet: string; configuration: ConfigRow[]; clean: boolean }
@@ -135,7 +140,6 @@ export function ConfigOverrides({
 	label?: string
 	emptyLabel?: string
 }) {
-	const listId = useId()
 	const suggestions = [...new Set([...Object.keys(build?.config ?? {}), ...COMMON_CONFIG_KEYS])]
 
 	function update(id: string, patch: Partial<ConfigRow>) {
@@ -147,21 +151,28 @@ export function ConfigOverrides({
 	}
 
 	return (
-		<div className="kv-editor">
-			{label && <span className="kv-label">{label}</span>}
+		<div className="kv-editor grid content-start gap-2">
+			{label && (
+				<span className="kv-label text-gold uppercase tracking-[0.12em] [font:600_0.74rem_var(--font-display)]">
+					{label}
+				</span>
+			)}
 			{rows.length > 0 && (
-				<div className="kv-rows">
+				<div className="kv-rows grid gap-2">
 					{rows.map(row => {
 						const existing = build?.config[row.name.trim()]
 						return (
-							<div key={row.id} className="kv-row">
-								<input
+							<div
+								key={row.id}
+								className="kv-row grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
+							>
+								<Autocomplete
 									aria-label="Setting name"
-									list={listId}
+									options={suggestions}
 									value={row.name}
 									placeholder="enemyLevel"
 									spellCheck={false}
-									onChange={event => update(row.id, { name: event.target.value })}
+									onChange={name => update(row.id, { name })}
 									onPaste={event => {
 										const parsed = parseLinesToRows(event.clipboardData.getData('text'))
 										if (!parsed) return
@@ -172,35 +183,31 @@ export function ConfigOverrides({
 										onChange(next)
 									}}
 								/>
-								<input
+								<Input
 									aria-label="Setting value"
 									value={row.value}
 									placeholder={existing !== undefined ? String(existing) : '83 / true'}
 									spellCheck={false}
 									onChange={event => update(row.id, { value: event.target.value })}
 								/>
-								<button
+								<Button
 									type="button"
-									className="quiet-button kv-remove"
+									variant="quiet"
+									className="kv-remove min-h-9! min-w-9! p-[6px]!"
 									aria-label={`Remove ${row.name || 'setting'}`}
 									onClick={() => remove(row.id)}
 								>
 									<X size={15} aria-hidden="true" />
-								</button>
+								</Button>
 							</div>
 						)
 					})}
 				</div>
 			)}
-			<datalist id={listId}>
-				{suggestions.map(key => (
-					<option key={key} value={key} />
-				))}
-			</datalist>
 			<div>
-				<button type="button" className="quiet-button" onClick={() => onChange([...rows, makeConfigRow()])}>
+				<Button type="button" variant="quiet" onClick={() => onChange([...rows, makeConfigRow()])}>
 					<Plus size={15} aria-hidden="true" /> {rows.length ? 'Add setting' : emptyLabel}
-				</button>
+				</Button>
 			</div>
 		</div>
 	)
@@ -219,44 +226,35 @@ export function CalculationOptions({
 }) {
 	const activeCount = options.configuration.filter(row => row.name.trim()).length
 	return (
-		<div className="calc-options">
-			<div className="calc-bar">
-				<label>
-					Skill
-					<select
-						value={options.skill}
-						onChange={event => onChange({ ...options, skill: event.target.value })}
-					>
-						<option value="">Main skill</option>
-						{build?.skillSets
+		<div className="calc-options grid gap-[14px]">
+			<div className="calc-bar grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-x-4 gap-y-3">
+				<Select
+					label="Skill"
+					value={options.skill}
+					onChange={skill => onChange({ ...options, skill })}
+					options={[
+						{ value: '', label: 'Main skill' },
+						...(build?.skillSets
 							.find(set => set.id === build.active.skills)
-							?.groups.map((skill, index) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: PoB identifies skill groups by position.
-								<option key={index} value={index + 1}>
-									{index + 1}.{' '}
-									{skill.label || skill.gems.find(g => !g.support)?.name || 'Empty group'}
-								</option>
-							))}
-					</select>
-				</label>
-				<label>
-					Weapon set
-					<select
-						value={options.weaponSet}
-						onChange={event => onChange({ ...options, weaponSet: event.target.value })}
-					>
-						<option value="">Active set</option>
-						<option value="1">Set 1</option>
-						<option value="2">Set 2</option>
-						<option value="3">Set 3</option>
-					</select>
-				</label>
-				<label className="calc-check">
-					<input
-						type="checkbox"
-						checked={options.clean}
-						onChange={event => onChange({ ...options, clean: event.target.checked })}
-					/>
+							?.groups.map((skill, index) => ({
+								value: String(index + 1),
+								label: `${index + 1}. ${skill.label || skill.gems.find(g => !g.support)?.name || 'Empty group'}`
+							})) ?? [])
+					]}
+				/>
+				<Select
+					label="Weapon set"
+					value={options.weaponSet}
+					onChange={weaponSet => onChange({ ...options, weaponSet })}
+					options={[
+						{ value: '', label: 'Active set' },
+						{ value: '1', label: 'Set 1' },
+						{ value: '2', label: 'Set 2' },
+						{ value: '3', label: 'Set 3' }
+					]}
+				/>
+				<label className="calc-check flex min-h-10 cursor-pointer items-center gap-[10px] text-ink">
+					<Checkbox checked={options.clean} onChange={clean => onChange({ ...options, clean })} />
 					<span>Clean upstream PoB2</span>
 				</label>
 			</div>
@@ -282,7 +280,7 @@ export function Version({
 	version: { upstream: string; game: string; revision: string; fixes: string[] }
 }) {
 	return (
-		<p className="meta-strip">
+		<p className="meta-strip text-[0.84rem] text-muted">
 			PoB2 {version.upstream.slice(0, 10)} · PoE2 {version.game} · Vaalglass {version.revision}
 			{version.fixes.length ? ` · ${version.fixes.length} fixes` : ' · upstream'}
 		</p>
@@ -296,7 +294,7 @@ export function Notes({ title, items }: { title: string; items: string[] }) {
 			<summary>
 				{title} ({items.length})
 			</summary>
-			<ul className="muted mt-2 list-disc pl-5 text-sm">
+			<ul className="muted mt-2 list-disc pl-5 text-muted text-sm">
 				{items.map(item => (
 					<li key={item}>{item}</li>
 				))}
@@ -329,13 +327,17 @@ export function DiffTable({
 	return (
 		<div className="grid gap-3">
 			{(caption || (changed.length > 0 && changed.length < rows.length)) && (
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					{caption && <h3>{caption}</h3>}
 					{changed.length > 0 && changed.length < rows.length && (
-						<div className="pill-group" role="group" aria-label="Filter stats">
+						<div className="pill-group flex flex-wrap gap-1.5" role="group" aria-label="Filter stats">
 							<button
 								type="button"
-								className={onlyChanged ? 'pill pill-active' : 'pill'}
+								className={
+									onlyChanged
+										? 'pill pill-active border border-outline border-solid bg-field px-[11px] py-[5px] text-[0.82rem] text-muted [transition:border-color_140ms,color_140ms,background_140ms] hover:border-gold-dim hover:text-ink [&.pill-active]:border-gold [&.pill-active]:bg-[#26180f] [&.pill-active]:text-gold-hi'
+										: 'pill border border-outline border-solid bg-field px-[11px] py-[5px] text-[0.82rem] text-muted [transition:border-color_140ms,color_140ms,background_140ms] hover:border-gold-dim hover:text-ink [&.pill-active]:border-gold [&.pill-active]:bg-[#26180f] [&.pill-active]:text-gold-hi'
+								}
 								aria-pressed={onlyChanged}
 								onClick={() => setOnlyChanged(true)}
 							>
@@ -343,7 +345,11 @@ export function DiffTable({
 							</button>
 							<button
 								type="button"
-								className={!onlyChanged ? 'pill pill-active' : 'pill'}
+								className={
+									!onlyChanged
+										? 'pill pill-active border border-outline border-solid bg-field px-[11px] py-[5px] text-[0.82rem] text-muted [transition:border-color_140ms,color_140ms,background_140ms] hover:border-gold-dim hover:text-ink [&.pill-active]:border-gold [&.pill-active]:bg-[#26180f] [&.pill-active]:text-gold-hi'
+										: 'pill border border-outline border-solid bg-field px-[11px] py-[5px] text-[0.82rem] text-muted [transition:border-color_140ms,color_140ms,background_140ms] hover:border-gold-dim hover:text-ink [&.pill-active]:border-gold [&.pill-active]:bg-[#26180f] [&.pill-active]:text-gold-hi'
+								}
 								aria-pressed={!onlyChanged}
 								onClick={() => setOnlyChanged(false)}
 							>
@@ -354,13 +360,13 @@ export function DiffTable({
 				</div>
 			)}
 			<div className="overflow-x-auto">
-				<table className="data-table">
+				<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 					<thead>
 						<tr>
 							<th>Stat</th>
-							<th className="num">{baselineLabel}</th>
-							<th className="num">{candidateLabel}</th>
-							<th className="num">Delta</th>
+							<th className="num tabular-nums">{baselineLabel}</th>
+							<th className="num tabular-nums">{candidateLabel}</th>
+							<th className="num tabular-nums">Delta</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -368,16 +374,16 @@ export function DiffTable({
 							const sign = row.difference !== null && row.difference > 0 ? '+' : ''
 							const tone =
 								row.difference === null || row.difference === 0
-									? 'muted'
+									? 'muted text-muted'
 									: row.difference > 0
-										? 'delta-pos'
-										: 'delta-neg'
+										? 'delta-pos text-[#a9d494]'
+										: 'delta-neg text-[#ff9f96]'
 							return (
 								<tr key={row.stat}>
 									<td>{statLabel(row.stat)}</td>
-									<td className="num muted">{format(row.baseline)}</td>
-									<td className="num">{format(row.candidate)}</td>
-									<td className={`num ${tone}`}>
+									<td className="num muted text-muted tabular-nums">{format(row.baseline)}</td>
+									<td className="num tabular-nums">{format(row.candidate)}</td>
+									<td className={`num tabular-nums ${tone}`}>
 										{row.difference === 0 ? (
 											'—'
 										) : (
@@ -385,7 +391,7 @@ export function DiffTable({
 												{sign}
 												{format(row.difference)}
 												{row.percent !== null && (
-													<span className="delta-pct">
+													<span className="delta-pct text-[0.85em] opacity-[0.88]">
 														{' '}
 														({row.percent > 0 ? '+' : ''}
 														{format(row.percent)}%)

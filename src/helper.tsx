@@ -4,6 +4,12 @@ import { Link } from 'react-router'
 import { useAccount } from './lib/account'
 import { authClient } from './lib/auth'
 import { trpc } from './lib/trpc'
+import { badgeClass } from './ui/badge'
+import { Button, buttonClass } from './ui/button'
+import { cn } from './ui/cn'
+import { Input } from './ui/input'
+import { Page } from './ui/page'
+import { Panel } from './ui/panel'
 
 export function meta() {
 	return [{ title: 'Integrations · Vaalglass' }]
@@ -21,21 +27,21 @@ export default function Integrations() {
 		typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('user_code')
 	)
 	return (
-		<main className="page">
+		<Page>
 			<h1>Integrations</h1>
 			<div className="actions">
-				{user && <span className="muted">{user.name}</span>}
+				{user && <span className="muted text-muted">{user.name}</span>}
 				{button}
 			</div>
 			{error && (
-				<p className="error" role="alert">
+				<p className="error text-[#ffb0a7]" role="alert">
 					{error}
 				</p>
 			)}
 			{form}
 			{userCode && <Approve key={user?.id} userCode={userCode} signedIn={Boolean(user)} />}
 			<McpConnection />
-			<section className="panel">
+			<Panel>
 				<h2>Desktop helper</h2>
 				<p>
 					Writes your saved loot filters and builds into Path of Exile 2 and Path of Building on Windows. It
@@ -50,13 +56,13 @@ export default function Integrations() {
 					on your PC.
 				</p>
 				<div className="actions">
-					<a className="primary-button" href={DOWNLOAD}>
+					<a className={buttonClass.primary} href={DOWNLOAD}>
 						<Download size={15} aria-hidden="true" /> Download for Windows
 					</a>
 				</div>
-			</section>
+			</Panel>
 			{user && <Connected key={user.id} />}
-		</main>
+		</Page>
 	)
 }
 
@@ -75,23 +81,20 @@ function McpConnection() {
 	}
 
 	return (
-		<section className="panel">
+		<Panel>
 			<h2>ChatGPT and other MCP clients</h2>
 			<p>
 				Add Vaalglass as a custom MCP server with OAuth to use the builds and loot filters saved to your
 				account.
 			</p>
-			<label className="field">
-				MCP URL
-				<input type="url" readOnly value={url} />
-			</label>
+			<Input label="MCP URL" size="lg" type="url" readOnly value={url} />
 			<div className="actions">
-				<button className="outline-button" type="button" onClick={copy} disabled={!url}>
+				<Button variant="outline" type="button" onClick={copy} disabled={!url}>
 					<Copy size={15} aria-hidden="true" /> Copy MCP URL
-				</button>
+				</Button>
 				{notice && <span role="status">{notice}</span>}
 			</div>
-		</section>
+		</Panel>
 	)
 }
 
@@ -120,13 +123,13 @@ function Approve({ userCode, signedIn }: { userCode: string; signedIn: boolean }
 	}
 
 	return (
-		<section className="panel">
-			<div className="table-head">
+		<Panel>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2>Connect this PC</h2>
-				<code className="badge num">{userCode}</code>
+				<code className={cn(badgeClass, 'num tabular-nums')}>{userCode}</code>
 			</div>
 			{error ? (
-				<p className="error" role="alert">
+				<p className="error text-[#ffb0a7]" role="alert">
 					{error}
 				</p>
 			) : !signedIn ? (
@@ -135,17 +138,12 @@ function Approve({ userCode, signedIn }: { userCode: string; signedIn: boolean }
 				<>
 					<p>Approve only if you just started Vaalglass Helper on your own PC.</p>
 					<div className="actions">
-						<button
-							type="button"
-							className="primary-button"
-							disabled={busy}
-							onClick={() => decide('approve')}
-						>
+						<Button type="button" variant="primary" disabled={busy} onClick={() => decide('approve')}>
 							<Check size={15} aria-hidden="true" /> Approve
-						</button>
-						<button type="button" className="quiet-button" disabled={busy} onClick={() => decide('deny')}>
+						</Button>
+						<Button type="button" variant="quiet" disabled={busy} onClick={() => decide('deny')}>
 							<X size={15} aria-hidden="true" /> Deny
-						</button>
+						</Button>
 					</div>
 				</>
 			) : status === 'approved' ? (
@@ -153,7 +151,7 @@ function Approve({ userCode, signedIn }: { userCode: string; signedIn: boolean }
 			) : status === 'denied' ? (
 				<p role="status">Denied.</p>
 			) : null}
-		</section>
+		</Panel>
 	)
 }
 
@@ -161,32 +159,35 @@ function Connected() {
 	const sessions = trpc.helper.sessions.useQuery(undefined, { refetchInterval: 10_000 })
 	const disconnect = trpc.helper.disconnect.useMutation({ onSuccess: () => sessions.refetch() })
 	return (
-		<section className="panel">
+		<Panel>
 			<h2>Connected PCs</h2>
 			{sessions.error && (
-				<p className="error" role="alert">
+				<p className="error text-[#ffb0a7]" role="alert">
 					{sessions.error.message}
 				</p>
 			)}
 			{disconnect.error && (
-				<p className="error" role="alert">
+				<p className="error text-[#ffb0a7]" role="alert">
 					{disconnect.error.message}
 				</p>
 			)}
-			{sessions.data?.length === 0 && <p className="muted">None yet.</p>}
+			{sessions.data?.length === 0 && <p className="muted text-muted">None yet.</p>}
 			{sessions.data?.map(session => (
-				<div key={session.id} className="table-head">
+				<div
+					key={session.id}
+					className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]"
+				>
 					<span>Connected {new Date(session.createdAt).toLocaleString()}</span>
-					<button
+					<Button
 						type="button"
-						className="quiet-button"
+						variant="quiet"
 						disabled={disconnect.isPending}
 						onClick={() => disconnect.mutate({ id: session.id })}
 					>
 						<Unlink size={15} aria-hidden="true" /> Disconnect
-					</button>
+					</Button>
 				</div>
 			))}
-		</section>
+		</Panel>
 	)
 }

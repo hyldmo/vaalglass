@@ -3,6 +3,11 @@ import { Link, useSearchParams } from 'react-router'
 import { formulas } from '../../workers/src/combat/formulas'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Autocomplete } from '../ui/autocomplete'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
 import { CatalogNotice, Chip, catalogLink, type Kind, kindLabels } from './shared'
 
 export function meta() {
@@ -24,12 +29,12 @@ function Sources({ items }: { items: Source[] }) {
 				<li key={item.id} className="grid gap-0.5">
 					<span className="flex flex-wrap items-baseline justify-between gap-2">
 						<Link to={catalogLink(item.id)}>{item.name}</Link>
-						<span className="muted text-[0.8rem]">
+						<span className="muted text-[0.8rem] text-muted">
 							{kindLabels[item.kind]}
 							{item.match && ` · ${item.match}`}
 						</span>
 					</span>
-					{item.note && <span className="muted text-[0.85rem]">{item.note}</span>}
+					{item.note && <span className="muted text-[0.85rem] text-muted">{item.note}</span>}
 				</li>
 			))}
 		</ul>
@@ -67,37 +72,32 @@ export default function Mechanics() {
 	const formula = formulas.find(entry => entry.id === result?.formula)
 
 	return (
-		<main className="page">
+		<Page>
 			<header>
 				<h1>Mechanics</h1>
 				<CatalogNotice />
 			</header>
 			<div className="grid">
-				<section className="panel" aria-labelledby="explain-heading">
+				<Panel aria-labelledby="explain-heading">
 					<h2 id="explain-heading">Mechanics</h2>
 					<form className="actions items-end" onSubmit={submit('topic')}>
-						<label className="flex-1">
-							Topic
-							<input
-								key={topic}
-								name="topic"
-								defaultValue={topic}
-								placeholder="Ignite, Freeze, Armour…"
-								list="mechanic-names"
-								required
-							/>
-						</label>
-						<button type="submit" className="outline-button">
+						<Autocomplete
+							className="flex-1"
+							label="Topic"
+							key={topic}
+							name="topic"
+							defaultValue={topic}
+							placeholder="Ignite, Freeze, Armour…"
+							options={mechanics.data?.results.map(item => item.name) ?? []}
+							required
+						/>
+						<Button type="submit" variant="outline">
 							Explain
-						</button>
+						</Button>
 					</form>
-					<datalist id="mechanic-names">
-						{mechanics.data?.results.map(item => (
-							<option key={item.id} value={item.name} />
-						))}
-					</datalist>
+
 					{mechanics.data && (
-						<div className="chip-row">
+						<div className="chip-row flex flex-wrap items-center gap-1.5">
 							{mechanics.data.results.map(item => (
 								<Chip
 									key={item.id}
@@ -111,15 +111,21 @@ export default function Mechanics() {
 					)}
 					<div aria-live="polite" className="grid gap-3.5">
 						{explanation.error && (
-							<p className="error" role="alert">
+							<p className="error text-[#ffb0a7]" role="alert">
 								{explanation.error.message}
 							</p>
 						)}
 						{result?.match && (
 							<article className="grid gap-3">
-								<div className="table-head">
+								<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 									<h3>{result.match.name}</h3>
-									<span className={result.verified ? 'badge badge-pos' : 'badge'}>
+									<span
+										className={
+											result.verified
+												? 'badge badge-pos inline-flex items-center gap-1.5 whitespace-nowrap border border-outline border-solid bg-[#19130f] px-[9px] py-[3px] text-[0.78rem] text-muted leading-[1.3] [&.badge-gold]:border-gold-dim [&.badge-gold]:bg-[#21160d] [&.badge-gold]:text-gold-hi [&.badge-neg]:border-[#7d3127] [&.badge-neg]:bg-[#24100d] [&.badge-neg]:text-[#ffb0a7] [&.badge-pos]:border-[#3f5e39] [&.badge-pos]:bg-[#121c11] [&.badge-pos]:text-[#b7dfa3]'
+												: 'badge inline-flex items-center gap-1.5 whitespace-nowrap border border-outline border-solid bg-[#19130f] px-[9px] py-[3px] text-[0.78rem] text-muted leading-[1.3] [&.badge-gold]:border-gold-dim [&.badge-gold]:bg-[#21160d] [&.badge-gold]:text-gold-hi [&.badge-neg]:border-[#7d3127] [&.badge-neg]:bg-[#24100d] [&.badge-neg]:text-[#ffb0a7] [&.badge-pos]:border-[#3f5e39] [&.badge-pos]:bg-[#121c11] [&.badge-pos]:text-[#b7dfa3]'
+										}
+									>
 										{result.verified
 											? 'Verified'
 											: formula
@@ -144,12 +150,12 @@ export default function Mechanics() {
 							</article>
 						)}
 						{result && !result.match && (
-							<p className="muted">No exact mechanic · records matching “{result.query}”</p>
+							<p className="muted text-muted">No exact mechanic · records matching “{result.query}”</p>
 						)}
 						{result && result.stats.length > 0 && (
 							<div className="grid gap-1.5">
 								<h4 className="font-semibold">{result.match ? 'Stat IDs' : 'Related stat IDs'}</h4>
-								<div className="chip-row">
+								<div className="chip-row flex flex-wrap items-center gap-1.5">
 									{result.stats.map(item => (
 										<Chip key={item} to={href('stat', item)} active={item === stat}>
 											{item}
@@ -171,13 +177,13 @@ export default function Mechanics() {
 							</div>
 						)}
 					</div>
-				</section>
-				<section className="panel" aria-labelledby="stat-heading">
+				</Panel>
+				<Panel aria-labelledby="stat-heading">
 					<h2 id="stat-heading">Stat sources</h2>
 					<form className="actions items-end" onSubmit={submit('stat')}>
 						<label className="flex-1">
 							Stat ID or text
-							<input
+							<Input
 								key={stat}
 								name="stat"
 								defaultValue={stat}
@@ -185,19 +191,19 @@ export default function Mechanics() {
 								required
 							/>
 						</label>
-						<button type="submit" className="outline-button">
+						<Button type="submit" variant="outline">
 							Find
-						</button>
+						</Button>
 					</form>
 					<div aria-live="polite" className="grid gap-3.5">
 						{lookup.error && (
-							<p className="error" role="alert">
+							<p className="error text-[#ffb0a7]" role="alert">
 								{lookup.error.message}
 							</p>
 						)}
 						{lookup.data && (
 							<>
-								<p className="meta-strip">
+								<p className="meta-strip text-[0.84rem] text-muted">
 									{lookup.data.sources.length === 0
 										? `No sources for “${lookup.data.stat}”`
 										: `${lookup.data.exact} exact · ${lookup.data.sources.length - lookup.data.exact} text matches`}
@@ -206,7 +212,7 @@ export default function Mechanics() {
 								{lookup.data.related.length > 0 && (
 									<div className="grid gap-1.5">
 										<h3>Related stat IDs</h3>
-										<div className="chip-row">
+										<div className="chip-row flex flex-wrap items-center gap-1.5">
 											{lookup.data.related.map(item => (
 												<Chip key={item} to={href('stat', item)}>
 													{item}
@@ -218,8 +224,8 @@ export default function Mechanics() {
 							</>
 						)}
 					</div>
-				</section>
+				</Panel>
 			</div>
-		</main>
+		</Page>
 	)
 }

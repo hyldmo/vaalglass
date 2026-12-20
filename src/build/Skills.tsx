@@ -5,6 +5,10 @@ import { SLOTS } from '../../workers/src/build/slots'
 import { type Art, useArt } from '../lib/art'
 import type { SkillStats } from './skillStats'
 import './skills.css'
+import { Autocomplete } from '../ui/autocomplete'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
 
 type GroupInput = Extract<BuildEdit, { op: 'group' }>['group'] & {}
 type Row = { group: SkillGroup; index: number; stats?: Record<string, number> }
@@ -146,13 +150,13 @@ export function SkillsTab({
 										<Details group={row.group} stats={row.stats} />
 										<Supports group={row.group} />
 										<div className="actions">
-											<button
+											<Button
 												type="button"
-												className="outline-button"
+												variant="outline"
 												onClick={() => setEditing(row.index)}
 											>
 												<Pencil size={14} aria-hidden="true" /> Edit
-											</button>
+											</Button>
 										</div>
 									</div>
 								)}
@@ -200,14 +204,15 @@ export function SkillsTab({
 									)}
 									<Supports group={row.group} />
 								</span>
-								<button
+								<Button
 									type="button"
-									className="quiet-button sk-edit"
+									variant="quiet"
+									className="sk-edit"
 									aria-label={`Edit ${groupName(row.group)}`}
 									onClick={() => setEditing(row.index)}
 								>
 									<Pencil size={14} aria-hidden="true" />
-								</button>
+								</Button>
 							</li>
 						))}
 					</ul>
@@ -215,9 +220,9 @@ export function SkillsTab({
 			)}
 
 			<div className="actions">
-				<button type="button" className="outline-button" onClick={() => setEditing('new')}>
+				<Button type="button" variant="outline" onClick={() => setEditing('new')}>
 					<Plus size={15} aria-hidden="true" /> Add skill group
-				</button>
+				</Button>
 			</div>
 
 			{editing !== undefined && editGroup && (
@@ -325,16 +330,11 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
 	}, [])
 	return (
 		<dialog ref={dialog} className="sk-drawer" aria-label={title} onClose={onClose}>
-			<div className="table-head">
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2>{title}</h2>
-				<button
-					type="button"
-					className="quiet-button"
-					aria-label="Close"
-					onClick={() => dialog.current?.close()}
-				>
+				<Button type="button" variant="quiet" aria-label="Close" onClick={() => dialog.current?.close()}>
 					<X size={18} aria-hidden="true" />
-				</button>
+				</Button>
 			</div>
 			{children}
 		</dialog>
@@ -380,52 +380,39 @@ function GroupForm(props: {
 			<div className="sk-fields">
 				<label>
 					Label
-					<input
+					<Input
 						value={draft.label}
 						maxLength={100}
 						onChange={event => update({ label: event.target.value })}
 					/>
 				</label>
-				<label>
-					Slot
-					<input
-						value={draft.slot}
-						list="skill-slots"
-						maxLength={64}
-						onChange={event => update({ slot: event.target.value })}
-					/>
-					<datalist id="skill-slots">
-						{SLOTS.map(slot => (
-							<option key={slot} value={slot} />
-						))}
-					</datalist>
-				</label>
+				<Autocomplete
+					label="Slot"
+					value={draft.slot}
+					options={SLOTS}
+					maxLength={64}
+					onChange={slot => update({ slot })}
+				/>
 			</div>
 			<div className="sk-checks">
 				<label className="inline">
-					<input
-						type="checkbox"
-						checked={draft.enabled}
-						onChange={event => update({ enabled: event.target.checked })}
-					/>
+					<Checkbox checked={draft.enabled} onChange={enabled => update({ enabled })} />
 					Enabled
 				</label>
 				<label className="inline">
-					<input
-						type="checkbox"
+					<Checkbox
 						checked={draft.includeInFullDPS ?? false}
-						onChange={event => update({ includeInFullDPS: event.target.checked })}
+						onChange={includeInFullDPS => update({ includeInFullDPS })}
 					/>
 					Full DPS
 				</label>
 				{[1, 2, 3].map(set => (
 					<label className="inline" key={set}>
-						<input
-							type="checkbox"
+						<Checkbox
 							checked={draft.weaponSets.includes(set)}
-							onChange={event =>
+							onChange={checked =>
 								update({
-									weaponSets: event.target.checked
+									weaponSets: checked
 										? [...draft.weaponSets, set].sort()
 										: draft.weaponSets.filter(entry => entry !== set)
 								})
@@ -452,7 +439,7 @@ function GroupForm(props: {
 						// biome-ignore lint/suspicious/noArrayIndexKey: Gem rows have no ID and keep their position while edited.
 						<tr key={index}>
 							<td>
-								<input
+								<Input
 									aria-label={index === 0 ? 'Active skill' : `Support ${index}`}
 									value={gem.name}
 									placeholder={index === 0 ? 'Active skill' : 'Support gem'}
@@ -462,7 +449,7 @@ function GroupForm(props: {
 								/>
 							</td>
 							<td>
-								<input
+								<Input
 									aria-label="Gem level"
 									type="number"
 									min={1}
@@ -472,7 +459,7 @@ function GroupForm(props: {
 								/>
 							</td>
 							<td>
-								<input
+								<Input
 									aria-label="Gem quality"
 									type="number"
 									min={0}
@@ -482,43 +469,45 @@ function GroupForm(props: {
 								/>
 							</td>
 							<td>
-								<input
+								<Checkbox
 									aria-label="Gem enabled"
-									type="checkbox"
 									checked={gem.enabled}
-									onChange={event => updateGem(index, { enabled: event.target.checked })}
+									onChange={enabled => updateGem(index, { enabled })}
 								/>
 							</td>
 							<td>
 								<span className="sk-gem-actions">
-									<button
+									<Button
 										type="button"
-										className="quiet-button kv-remove"
+										variant="quiet"
+										className="kv-remove min-h-9! min-w-9! p-[6px]!"
 										aria-label="Move up"
 										disabled={index === 0}
 										onClick={() => moveGem(index, -1)}
 									>
 										<ArrowUp size={14} aria-hidden="true" />
-									</button>
-									<button
+									</Button>
+									<Button
 										type="button"
-										className="quiet-button kv-remove"
+										variant="quiet"
+										className="kv-remove min-h-9! min-w-9! p-[6px]!"
 										aria-label="Move down"
 										disabled={index === draft.gems.length - 1}
 										onClick={() => moveGem(index, 1)}
 									>
 										<ArrowDown size={14} aria-hidden="true" />
-									</button>
-									<button
+									</Button>
+									<Button
 										type="button"
-										className="quiet-button kv-remove"
+										variant="quiet"
+										className="kv-remove min-h-9! min-w-9! p-[6px]!"
 										aria-label="Remove gem"
 										onClick={() =>
 											update({ gems: draft.gems.filter((_, position) => position !== index) })
 										}
 									>
 										<X size={14} aria-hidden="true" />
-									</button>
+									</Button>
 								</span>
 							</td>
 						</tr>
@@ -526,24 +515,24 @@ function GroupForm(props: {
 				</tbody>
 			</table>
 			<div className="actions">
-				<button
+				<Button
 					type="button"
-					className="outline-button"
+					variant="outline"
 					disabled={draft.gems.length >= 20}
 					onClick={() =>
 						update({ gems: [...draft.gems, { name: '', level: 20, quality: 0, enabled: true }] })
 					}
 				>
 					<Plus size={14} aria-hidden="true" /> {draft.gems.length === 0 ? 'Add active skill' : 'Add support'}
-				</button>
+				</Button>
 			</div>
 			<div className="actions sk-form-end">
-				<button type="submit" className="primary-button">
+				<Button type="submit" variant="primary">
 					Save
-				</button>
-				<button type="button" className="quiet-button" onClick={props.onRemove}>
+				</Button>
+				<Button type="button" variant="quiet" onClick={props.onRemove}>
 					{props.removeLabel}
-				</button>
+				</Button>
 			</div>
 		</form>
 	)

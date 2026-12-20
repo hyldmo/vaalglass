@@ -16,6 +16,9 @@ import { SLOTS, WEAPON_SETS } from '../../workers/src/build/slots'
 import { type Art, useArt } from '../lib/art'
 import { details, ItemTip, rarity } from './ItemTip'
 import './equipment.css'
+import { Button, buttonClass } from '../ui/button'
+import { Select } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 
 type Place = [column: string, row: string]
 /** The slot the drawer shows. Without a slot, the drawer adds an item to a slot the player picks. */
@@ -225,7 +228,7 @@ export function Equipment({
 
 	return (
 		<div className="equipment">
-			<div className="table-head">
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2>Equipment</h2>
 				{header}
 			</div>
@@ -236,7 +239,7 @@ export function Equipment({
 					<DrawerTrigger
 						controller={drawer}
 						payload={{ label: 'Add item' }}
-						className="quiet-button"
+						className={buttonClass.quiet}
 						aria-label="Add item"
 					>
 						<Plus size={16} aria-hidden="true" />
@@ -255,7 +258,7 @@ export function Equipment({
 				</TooltipContent>
 			</Tooltip>
 			<Drawer controller={drawer} side="right">
-				<DrawerBackdrop className="drawer-backdrop" />
+				<DrawerBackdrop className="drawer-backdrop bg-[#000a]" />
 				<DrawerContent<Target> className="equip-drawer" initialFocus={() => close.current}>
 					{({ payload: open }) => {
 						if (!open) return null
@@ -309,15 +312,15 @@ function ItemPanel({
 					<DrawerTitle className={item ? `rarity-${rarity(item)}` : undefined}>
 						{item ? item.name : target.label}
 					</DrawerTitle>
-					{item && item.base !== item.name && <p className="muted">{item.base}</p>}
+					{item && item.base !== item.name && <p className="muted text-muted">{item.base}</p>}
 				</div>
-				<DrawerClose ref={close} className="quiet-button" aria-label="Close">
+				<DrawerClose ref={close} className={buttonClass.quiet} aria-label="Close">
 					<X size={18} aria-hidden="true" />
 				</DrawerClose>
 			</div>
 			{lines && (
 				<div className="item-card">
-					{lines.props.length > 0 && <p className="muted small">{lines.props.join(' · ')}</p>}
+					{lines.props.length > 0 && <p className="muted small text-muted">{lines.props.join(' · ')}</p>}
 					{lines.implicits.length > 0 && (
 						<ul className="mods implicit">
 							{lines.implicits.map(line => (
@@ -347,17 +350,8 @@ function ItemPanel({
 						else save(slot, text)
 					}}
 				>
-					{!target.slot && (
-						<label>
-							Slot
-							<select name="slot">
-								{free.map(slot => (
-									<option key={slot}>{slot}</option>
-								))}
-							</select>
-						</label>
-					)}
-					<textarea
+					{!target.slot && <Select label="Slot" name="slot" options={free} />}
+					<Textarea
 						name="text"
 						rows={8}
 						aria-label="Item text"
@@ -368,28 +362,28 @@ function ItemPanel({
 						data-drawer-no-drag
 					/>
 					<div className="actions">
-						<button type="submit" className="primary-button">
+						<Button type="submit" variant="primary">
 							{item ? 'Swap in' : 'Equip'}
-						</button>
+						</Button>
 						{item && (
-							<button type="button" className="quiet-button" onClick={() => setPasting(false)}>
+							<Button type="button" variant="quiet" onClick={() => setPasting(false)}>
 								Cancel
-							</button>
+							</Button>
 						)}
-						<button type="submit" name="compare" className="quiet-button">
+						<Button type="submit" name="compare" variant="quiet">
 							Compare before equipping
-						</button>
+						</Button>
 					</div>
 				</form>
 			) : (
 				<div className="actions">
-					<button type="button" className="outline-button" onClick={() => setPasting(true)}>
+					<Button type="button" variant="outline" onClick={() => setPasting(true)}>
 						Try another item
-					</button>
+					</Button>
 					{target.slot && (
-						<button type="button" className="quiet-button" onClick={() => save(target.slot ?? '', null)}>
+						<Button type="button" variant="quiet" onClick={() => save(target.slot ?? '', null)}>
 							Clear slot
-						</button>
+						</Button>
 					)}
 				</div>
 			)}

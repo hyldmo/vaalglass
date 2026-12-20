@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 import { useLocation } from 'react-router'
 import type { NormalizedBuild } from '../../workers/src/build'
 import { editBuild, load, normalize } from '../../workers/src/build/model'
+import { Page } from '../ui/page'
 import { idb } from './storage'
 import { trpc, trpcClient } from './trpc'
 
@@ -190,7 +191,7 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 	}, [changed])
 
 	const ready = loaded === owner && !!owner
-	if (!ready && pathname !== '/') return <main className="page loading">Loading Vaalglass…</main>
+	if (!ready && pathname !== '/') return <Page className="loading">Loading Vaalglass…</Page>
 	return (
 		<BuildContext.Provider
 			value={{

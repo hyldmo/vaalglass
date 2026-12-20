@@ -4,6 +4,10 @@ import { gameState, readLogFile, syncedRuns } from '../../workers/src/companion/
 import { explain, FileButton, open, type Source } from '../companion/Game'
 import { hiddenCharacters } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
 
 type Run = ReturnType<typeof gameState>['runs'][number]
 type Log = Awaited<ReturnType<typeof readLogFile>> & { source: Source; name: string; read: Date }
@@ -91,29 +95,33 @@ export function MapRuns() {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<section className="panel">
-				<div className="table-head">
+			<Panel>
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<h2>Map runs</h2>
 					{log ? (
-						<span className="badge">
+						<Badge>
 							<ShieldCheck size={14} aria-hidden="true" /> {log.name} · {log.read.toLocaleTimeString()}
-						</span>
+						</Badge>
 					) : (
 						live && (
-							<span className="badge">
+							<Badge>
 								<Radio size={14} aria-hidden="true" /> Vaalglass Helper · updated{' '}
 								{new Date(live.updated_at).toLocaleString()}
-							</span>
+							</Badge>
 						)
 					)}
 				</div>
-				<p className="muted text-sm">
+				<p className="muted text-muted text-sm">
 					Each run is one map instance. Going back in through a portal adds to the same run, and abyssal
 					depths or other areas opened from the map count toward it. Time in your hideout or town does not.
 					Deaths count only characters Vaalglass knows are yours, after a checkpoint respawn. The log does not
 					say whether you finished a map or what killed you.
 				</p>
-				{!game && <code className="file-hint">…/Path of Exile 2/logs/Client.txt</code>}
+				{!game && (
+					<code className="file-hint block break-all border border-outline border-dashed bg-field px-3 py-[10px] text-muted [font:0.84rem_var(--font-mono)]">
+						…/Path of Exile 2/logs/Client.txt
+					</code>
+				)}
 				<div className="actions">
 					<FileButton
 						label={log ? 'Switch Client.txt' : 'Choose Client.txt'}
@@ -122,60 +130,69 @@ export function MapRuns() {
 						onError={error => setError(explain(error))}
 					/>
 					{log && 'handle' in log.source && (
-						<button type="button" className="quiet-button" onClick={() => read(log.source, log)}>
+						<Button type="button" variant="quiet" onClick={() => read(log.source, log)}>
 							<RefreshCw size={14} aria-hidden="true" /> Refresh
-						</button>
+						</Button>
 					)}
 					{log && live?.game && (
-						<button
+						<Button
 							type="button"
-							className="quiet-button"
+							variant="quiet"
 							onClick={() => {
 								setLog(null)
 								setError('')
 							}}
 						>
 							Use helper
-						</button>
+						</Button>
 					)}
 					{dates.length > 1 && (
-						<select aria-label="Date entered" value={filter} onChange={event => setDay(event.target.value)}>
-							<option value="">All dates</option>
-							{dates.map(date => (
-								<option key={date}>{date}</option>
-							))}
-						</select>
+						<Select
+							aria-label="Date entered"
+							value={filter}
+							onChange={setDay}
+							options={[{ value: '', label: 'All dates' }, ...dates]}
+						/>
 					)}
 				</div>
 				{!(log || live) && (
-					<p className="muted text-sm">
+					<p className="muted text-muted text-sm">
 						Sign in and run the Vaalglass Helper to fill this in while you play. A file you choose here
 						stays in this browser.
 					</p>
 				)}
 				{error && (
-					<p role="alert" className="error">
+					<p role="alert" className="error text-[#ffb0a7]">
 						{error}
 					</p>
 				)}
-				{log?.rotated && <p className="meta-strip">Log rotated · rebuilt from start.</p>}
-				{log && 'file' in log.source && <p className="meta-strip">Choose the file again to refresh it.</p>}
+				{log?.rotated && (
+					<p className="meta-strip text-[0.84rem] text-muted">Log rotated · rebuilt from start.</p>
+				)}
+				{log && 'file' in log.source && (
+					<p className="meta-strip text-[0.84rem] text-muted">Choose the file again to refresh it.</p>
+				)}
 				{!log && game?.runs?.length === syncedRuns && (
-					<p className="meta-strip">
+					<p className="meta-strip text-[0.84rem] text-muted">
 						Showing the latest {syncedRuns} runs. Choose Client.txt for the full log.
 					</p>
 				)}
 				{game && !runs && (
-					<p className="meta-strip">
+					<p className="meta-strip text-[0.84rem] text-muted">
 						Your Vaalglass Helper does not send map runs yet. Update it, or choose Client.txt here.
 					</p>
 				)}
 				{runs && !runs.length && (
-					<p className="meta-strip">No map runs in this log yet. A run starts when you enter a map.</p>
+					<p className="meta-strip text-[0.84rem] text-muted">
+						No map runs in this log yet. A run starts when you enter a map.
+					</p>
 				)}
 				{runs && runs.length > 0 && (
 					<>
-						<p className="stats" aria-live="polite">
+						<p
+							className="stats mb-[14px] flex flex-wrap items-center gap-x-5 gap-y-[10px] text-muted [&_.invalid]:text-[#ffaaa2] [&_.valid]:text-[#b5cf9a] [&_span+span::before]:mr-5 [&_span+span::before]:h-1 [&_span+span::before]:w-1 [&_span+span::before]:rotate-45 [&_span+span::before]:bg-dim [&_span+span::before]:content-[''] [&_span]:inline-flex [&_span]:items-center [&_span]:gap-2"
+							aria-live="polite"
+						>
 							<span>
 								{runs.length} {runs.length === 1 ? 'run' : 'runs'}
 							</span>
@@ -195,21 +212,21 @@ export function MapRuns() {
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users scroll the wide table. */}
 						<div className="overflow-x-auto" role="region" aria-label="Map runs, newest first" tabIndex={0}>
-							<table className="data-table">
+							<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 								<thead>
 									<tr>
 										<th scope="col">Area</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Level
 										</th>
 										<th scope="col">Entered</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Time inside
 										</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Entries
 										</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Deaths
 										</th>
 									</tr>
@@ -219,19 +236,19 @@ export function MapRuns() {
 										<tr key={`${run.code} ${run.started_at}`}>
 											<th scope="row">
 												{run.name ?? run.code}
-												<span className="muted block text-xs">{run.code}</span>
+												<span className="muted block text-muted text-xs">{run.code}</span>
 											</th>
-											<td className="num">{run.level}</td>
-											<td className="num">{run.started_at.slice(0, 16)}</td>
-											<td className="num">
+											<td className="num tabular-nums">{run.level}</td>
+											<td className="num tabular-nums">{run.started_at.slice(0, 16)}</td>
+											<td className="num tabular-nums">
 												{run.ended_at
 													? duration(run.seconds)
 													: run.seconds
 														? `${duration(run.seconds)} + no exit yet`
 														: 'No exit yet'}
 											</td>
-											<td className="num">{run.entries}</td>
-											<td className="num">{deathsIn(run) || '—'}</td>
+											<td className="num tabular-nums">{run.entries}</td>
+											<td className="num tabular-nums">{deathsIn(run) || '—'}</td>
 										</tr>
 									))}
 								</tbody>
@@ -239,29 +256,29 @@ export function MapRuns() {
 						</div>
 					</>
 				)}
-			</section>
+			</Panel>
 
 			{runs && runs.length > 0 && (
-				<section className="panel">
+				<Panel>
 					<h2>Problem areas</h2>
-					<p className="muted text-sm">Areas where you died, most deaths per run first.</p>
+					<p className="muted text-muted text-sm">Areas where you died, most deaths per run first.</p>
 					{problems.length ? (
 						// biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users scroll the wide table.
 						<div className="overflow-x-auto" role="region" aria-label="Problem areas" tabIndex={0}>
-							<table className="data-table">
+							<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 								<thead>
 									<tr>
 										<th scope="col">Area</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Runs
 										</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Deaths
 										</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Per run
 										</th>
-										<th scope="col" className="num">
+										<th scope="col" className="num tabular-nums">
 											Average time
 										</th>
 									</tr>
@@ -271,12 +288,12 @@ export function MapRuns() {
 										<tr key={area.code}>
 											<th scope="row">
 												{area.name}
-												<span className="muted block text-xs">{area.code}</span>
+												<span className="muted block text-muted text-xs">{area.code}</span>
 											</th>
-											<td className="num">{area.runs}</td>
-											<td className="num">{area.deaths}</td>
-											<td className="num">{(area.deaths / area.runs).toFixed(1)}</td>
-											<td className="num">
+											<td className="num tabular-nums">{area.runs}</td>
+											<td className="num tabular-nums">{area.deaths}</td>
+											<td className="num tabular-nums">{(area.deaths / area.runs).toFixed(1)}</td>
+											<td className="num tabular-nums">
 												{area.left ? duration(Math.round(area.average)) : '—'}
 											</td>
 										</tr>
@@ -285,9 +302,9 @@ export function MapRuns() {
 							</table>
 						</div>
 					) : (
-						<p className="meta-strip">No deaths in these runs.</p>
+						<p className="meta-strip text-[0.84rem] text-muted">No deaths in these runs.</p>
 					)}
-				</section>
+				</Panel>
 			)}
 		</div>
 	)

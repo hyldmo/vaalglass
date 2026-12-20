@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from '@ui-sdk/react/drawer'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
@@ -17,6 +17,13 @@ import { trpc, trpcClient } from '../lib/trpc'
 import { Findings, Snapshot } from '../rules/shared'
 import { BuildTree } from '../rules/Tree'
 import './build.css'
+import { Badge } from '../ui/badge'
+import { Button, buttonClass } from '../ui/button'
+import { Input } from '../ui/input'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 import { Conditions } from './Conditions'
 import { Equipment } from './Equipment'
 import { BuildImport, importBuild } from './Import'
@@ -66,6 +73,14 @@ export default function Build() {
 		0
 	)
 	const check = trpc.rules.build.useMutation()
+	const queryClient = useQueryClient()
+	const addBuild = useMutation({
+		networkMode: 'always',
+		gcTime: 0,
+		mutationFn: (imported: NormalizedBuild) =>
+			trpcClient.savedBuilds.save.mutate({ name: buildFilename(imported), xml: imported.xml }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ['savedBuilds'] })
+	})
 
 	const edit = useMutation({
 		networkMode: 'always',
@@ -108,6 +123,13 @@ export default function Build() {
 		edit.reset()
 		exportBuild.reset()
 		setDrawer(null)
+	}
+
+	// Signed in, an import joins the saved builds, so the list grows instead of the draft being swapped out.
+	function onAddBuild(imported: NormalizedBuild) {
+		if (dirty && !window.confirm(`Replace your unexported edits with ${buildFilename(imported)}?`)) return
+		onImportActive(imported)
+		addBuild.mutate(imported)
 	}
 
 	function onImportBaseline(imported: NormalizedBuild) {
@@ -180,14 +202,17 @@ export default function Build() {
 		check.mutate({ build: current.xml, revision })
 	}
 
-	const error = openFile.error ?? edit.error ?? exportBuild.error ?? copy.error
+	const error = openFile.error ?? edit.error ?? exportBuild.error ?? copy.error ?? addBuild.error
 	const stem = build && (fileName.trim().replace(/\.(xml|build)$/i, '') || buildFilename(build))
 	const folders = !synced && typeof window !== 'undefined' && 'showDirectoryPicker' in window && (
-		<fieldset className="build-folders" disabled={openFile.isPending || edit.isPending || exportBuild.isPending}>
+		<fieldset
+			className="build-folders grid min-w-0 gap-[9px] border-0 p-0 text-base text-muted"
+			disabled={openFile.isPending || edit.isPending || exportBuild.isPending}
+		>
 			{build && (
 				<label>
 					File name
-					<input
+					<Input
 						value={fileName}
 						placeholder={buildFilename(build)}
 						onChange={event => setFileName(event.target.value)}
@@ -215,20 +240,23 @@ export default function Build() {
 		</fieldset>
 	)
 	const importer = (
-		<fieldset className="build-import" disabled={openFile.isPending}>
+		<fieldset
+			className="build-import grid min-w-0 gap-[9px] border-0 p-0 text-base text-muted"
+			disabled={openFile.isPending}
+		>
 			<BuildImport
-				primaryLabel={build ? 'Replace active' : 'Import build'}
+				primaryLabel={user ? 'Add build' : build ? 'Replace active' : 'Import build'}
 				secondaryAction={{ label: 'Set as baseline', onImport: onImportBaseline }}
-				onImport={onImportActive}
+				onImport={user ? onAddBuild : onImportActive}
 			/>
 			{folders}
 		</fieldset>
 	)
 
 	return (
-		<main className="page build-page">
+		<Page className="build-page">
 			<h1>Build editor</h1>
-			<section className="panel build-hero">
+			<Panel className="build-hero">
 				<div className="build-hero-row">
 					{build ? <Identity build={build} dirty={dirty} apply={apply} pending={edit.isPending} /> : <span />}
 					<div className="build-hero-side">
@@ -245,11 +273,11 @@ export default function Build() {
 						) : null}
 						{build && (
 							<>
-								<button type="button" className="outline-button" onClick={() => setBaseline(build)}>
+								<Button type="button" variant="outline" onClick={() => setBaseline(build)}>
 									<Pin size={15} aria-hidden="true" /> {baseline ? 'Update baseline' : 'Pin baseline'}
-								</button>
+								</Button>
 								<Menu>
-									<MenuTrigger className="outline-button">
+									<MenuTrigger className={buttonClass.outline}>
 										<Share2 size={15} aria-hidden="true" /> Share
 									</MenuTrigger>
 									<MenuContent className="build-popover" align="end" sideOffset={6}>
@@ -282,63 +310,66 @@ export default function Build() {
 										</MenuItem>
 									</MenuContent>
 								</Menu>
-								<button type="button" className="outline-button" onClick={() => runCheck(build)}>
+								<Button type="button" variant="outline" onClick={() => runCheck(build)}>
 									<ShieldCheck size={15} aria-hidden="true" /> Check
-								</button>
+								</Button>
 							</>
 						)}
 					</div>
 				</div>
 				{baseline && (
-					<div className="baseline-bar">
-						<span className="muted">
-							Baseline <strong className="text-[var(--ink)]">{describeBuild(baseline)}</strong>
+					<div className="baseline-bar flex flex-wrap items-center justify-between gap-x-[14px] gap-y-[10px] border border-outline border-solid bg-field px-[14px] py-3">
+						<span className="muted text-muted">
+							Baseline <strong className="text-ink">{describeBuild(baseline)}</strong>
 						</span>
-						<div className="chip-row">
+						<div className="chip-row flex flex-wrap items-center gap-1.5">
 							{baselineDiff.map(tag => (
-								<span key={tag} className="badge badge-gold">
+								<Badge key={tag} className="badge-gold">
 									{tag}
-								</span>
+								</Badge>
 							))}
-							<Link to="/compare" className="outline-button">
+							<Link to="/compare" className={buttonClass.outline}>
 								<ArrowLeftRight size={15} aria-hidden="true" /> Compare
 							</Link>
-							<button
+							<Button
 								type="button"
-								className="quiet-button"
+								variant="quiet"
 								aria-label="Clear baseline"
 								onClick={() => setBaseline(null)}
 							>
 								<X size={15} aria-hidden="true" />
-							</button>
+							</Button>
 						</div>
 					</div>
 				)}
 				{build?.warnings.map(warning => (
-					<p key={warning} className="error">
+					<p key={warning} className="error text-[#ffb0a7]">
 						{warning}
 					</p>
 				))}
-			</section>
+			</Panel>
 
 			{error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{error.message}
 				</p>
 			)}
 
-			{!build && <section className="panel">{importer}</section>}
+			{!build && <Panel>{importer}</Panel>}
 
 			{build && (
-				<fieldset disabled={edit.isPending || openFile.isPending} className="build-grid">
-					<section className="panel build-gear">
+				<fieldset
+					disabled={edit.isPending || openFile.isPending}
+					className="build-grid grid min-w-0 gap-[9px] border-0 p-0 text-base text-muted"
+				>
+					<Panel className="build-gear">
 						<Equipment
 							build={build}
 							apply={apply}
 							header={<SetBar kind="items" build={build} apply={apply} />}
 						/>
-					</section>
-					<section className="panel build-tabs">
+					</Panel>
+					<Panel className="build-tabs">
 						<Tabs defaultValue="skills">
 							<TabsList aria-label="Build sections" className="build-tablist">
 								<TabsTab value="skills" className="build-tab">
@@ -367,7 +398,7 @@ export default function Build() {
 								<Conditions build={build} apply={apply} />
 							</TabsPanel>
 						</Tabs>
-					</section>
+					</Panel>
 					<div className="build-stats">
 						<StatsPanel
 							stats={{ ...build.stats, ...skillStats.bySkill.get(build.mainSkill?.index ?? 0) }}
@@ -382,7 +413,7 @@ export default function Build() {
 			<SideDrawer open={drawer === 'check'} onClose={() => setDrawer(null)} title="Server check">
 				{check.isPending && <p role="status">Checking…</p>}
 				{check.error && (
-					<p role="alert" className="error">
+					<p role="alert" className="error text-[#ffb0a7]">
 						{check.error.message}
 					</p>
 				)}
@@ -397,19 +428,19 @@ export default function Build() {
 					)}
 				{build && (
 					<div className="actions">
-						<button
+						<Button
 							type="button"
-							className="outline-button"
+							variant="outline"
 							disabled={check.isPending}
 							onClick={() => runCheck(build)}
 						>
 							Run again
-						</button>
+						</Button>
 						<Link to="/combat">Recalculate</Link>
 					</div>
 				)}
 			</SideDrawer>
-		</main>
+		</Page>
 	)
 }
 
@@ -438,9 +469,9 @@ function Identity({ build, dirty, apply, pending }: EditorProps & { dirty: boole
 				</label>
 			</form>
 			<h2>{build.ascendancy || build.className}</h2>
-			<p className="muted">
-				Main skill <strong className="text-[var(--ink)]">{build.mainSkill?.name ?? '—'}</strong>
-				{dirty && <span className="badge">Unexported edits</span>}
+			<p className="muted text-muted">
+				Main skill <strong className="text-ink">{build.mainSkill?.name ?? '—'}</strong>
+				{dirty && <Badge>Unexported edits</Badge>}
 			</p>
 		</div>
 	)
@@ -459,11 +490,11 @@ function SideDrawer({
 }) {
 	return (
 		<Drawer side="right" open={open} onOpenChange={next => !next && onClose()}>
-			<DrawerBackdrop className="dialog-backdrop" />
+			<DrawerBackdrop className="dialog-backdrop fixed inset-0 m-0 h-full w-full border-0 bg-[rgb(5_3_2_/_0.72)] p-0" />
 			<DrawerContent className="build-drawer">
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<DrawerTitle>{title}</DrawerTitle>
-					<DrawerClose className="quiet-button" aria-label="Close">
+					<DrawerClose className={buttonClass.quiet} aria-label="Close">
 						<X size={18} aria-hidden="true" />
 					</DrawerClose>
 				</div>
@@ -489,18 +520,15 @@ function SetBar({ kind, build, apply, children }: EditorProps & { kind: Kind; ch
 	}
 	return (
 		<div className="set-bar">
-			<label className="inline">
-				<span className="eyebrow">{SET_LABELS[kind]}</span>
-				<select value={id} onChange={event => apply({ op: 'activate', kind, id: event.target.value })}>
-					{sets.map(set => (
-						<option key={set.id} value={set.id}>
-							{set.title || `Set ${set.id}`}
-						</option>
-					))}
-				</select>
-			</label>
+			<Select
+				compact
+				label={<span className="eyebrow">{SET_LABELS[kind]}</span>}
+				value={id}
+				onChange={next => apply({ op: 'activate', kind, id: next })}
+				options={sets.map(set => ({ value: set.id, label: set.title || `Set ${set.id}` }))}
+			/>
 			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger className="quiet-button" aria-label={`${SET_LABELS[kind]} actions`}>
+				<PopoverTrigger className={buttonClass.quiet} aria-label={`${SET_LABELS[kind]} actions`}>
 					<Ellipsis size={16} aria-hidden="true" />
 				</PopoverTrigger>
 				<PopoverContent className="build-popover" align="start" sideOffset={6} aria-label={SET_LABELS[kind]}>
@@ -511,16 +539,16 @@ function SetBar({ kind, build, apply, children }: EditorProps & { kind: Kind; ch
 							if (title.trim()) run({ op: 'renameSet', kind, id, title })
 						}}
 					>
-						<input
+						<Input
 							aria-label="Set name"
 							value={title}
 							placeholder={current?.title || `Set ${id}`}
 							onChange={event => setTitle(event.target.value)}
 							maxLength={100}
 						/>
-						<button type="submit" className="outline-button" disabled={!title.trim()}>
+						<Button type="submit" variant="outline" disabled={!title.trim()}>
 							Rename
-						</button>
+						</Button>
 					</form>
 					<button
 						type="button"
@@ -569,25 +597,25 @@ function TreeIds({ build, apply }: EditorProps) {
 			>
 				<label>
 					Allocated node IDs
-					<textarea name="nodes" rows={3} defaultValue={tree.nodes.join(', ')} />
+					<Textarea name="nodes" rows={3} defaultValue={tree.nodes.join(', ')} />
 				</label>
 				<div className="grid">
 					{(['1', '2', '3'] as const).map(set => (
 						<label key={set}>
 							Weapon set {set} nodes
-							<input name={`set${set}`} defaultValue={(tree.weaponSets[set] ?? []).join(', ')} />
+							<Input name={`set${set}`} defaultValue={(tree.weaponSets[set] ?? []).join(', ')} />
 						</label>
 					))}
 				</div>
 				{tree.jewels.length > 0 && (
-					<p className="muted">
+					<p className="muted text-muted">
 						Jewels: {tree.jewels.map(jewel => `${jewel.name || 'Unnamed'} (${jewel.nodeId})`).join(', ')}
 					</p>
 				)}
 				<div className="actions">
-					<button type="submit" className="outline-button">
+					<Button type="submit" variant="outline">
 						Save tree
-					</button>
+					</Button>
 				</div>
 			</form>
 		</details>

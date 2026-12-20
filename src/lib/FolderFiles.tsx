@@ -1,5 +1,6 @@
 import { FolderOpen, FolderSync, RefreshCw, Save, Unlink } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Button } from '../ui/button'
 import { safeFilename } from './filename'
 import { idb } from './storage'
 
@@ -188,49 +189,44 @@ export function FolderFiles({
 	return (
 		<div className="wrap-anywhere flex min-w-0 flex-col gap-2">
 			{folder === null && (
-				<div className="table-head">
-					<span className="meta-strip">{SLOTS[slot].hint}</span>
-					<button type="button" className="outline-button" disabled={busy} onClick={link}>
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
+					<span className="meta-strip text-[0.84rem] text-muted">{SLOTS[slot].hint}</span>
+					<Button type="button" variant="outline" disabled={busy} onClick={link}>
 						<FolderOpen size={15} aria-hidden="true" /> Link {SLOTS[slot].label}
-					</button>
+					</Button>
 				</div>
 			)}
 
 			{folder && (
-				<div className="table-head">
+				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					<p className="flex items-center gap-2">
 						<FolderOpen size={15} aria-hidden="true" />
 						<strong>{where}</strong>
 					</p>
 					<div className="flex flex-wrap items-center gap-2">
 						{granted ? (
-							<button
+							<Button
 								type="button"
-								className="quiet-button"
+								variant="quiet"
 								disabled={busy}
 								onClick={() => run(async () => setFiles(await readFiles(folder, kind)))}
 							>
 								<RefreshCw size={15} aria-hidden="true" /> Refresh
-							</button>
+							</Button>
 						) : (
-							<button
-								type="button"
-								className="outline-button"
-								disabled={busy}
-								onClick={() => reconnect(folder)}
-							>
+							<Button type="button" variant="outline" disabled={busy} onClick={() => reconnect(folder)}>
 								<FolderSync size={15} aria-hidden="true" /> Reconnect
-							</button>
+							</Button>
 						)}
-						<button
+						<Button
 							type="button"
-							className="quiet-button"
+							variant="quiet"
 							disabled={busy}
 							title="Forget this folder. Your files stay on disk."
 							onClick={disconnect}
 						>
 							<Unlink size={15} aria-hidden="true" /> Disconnect
-						</button>
+						</Button>
 					</div>
 				</div>
 			)}
@@ -241,9 +237,10 @@ export function FolderFiles({
 					<ul aria-label={noun} className="max-h-56 overflow-y-auto">
 						{files.map(({ handle, name, modified, online }) => (
 							<li key={handle.name} className="flex items-center justify-between gap-3">
-								<button
+								<Button
 									type="button"
-									className="quiet-button min-w-0"
+									variant="quiet"
+									className="min-w-0"
 									disabled={busy}
 									title={`Open ${name}`}
 									onClick={() =>
@@ -254,8 +251,8 @@ export function FolderFiles({
 									}
 								>
 									<span className="truncate">{name}</span>
-								</button>
-								<span className="muted shrink-0 text-sm">
+								</Button>
+								<span className="muted shrink-0 text-muted text-sm">
 									{online && 'Online · '}
 									{new Date(modified).toLocaleString(undefined, {
 										dateStyle: 'medium',
@@ -266,33 +263,33 @@ export function FolderFiles({
 						))}
 					</ul>
 				) : (
-					<p className="muted text-sm">
+					<p className="muted text-muted text-sm">
 						No {ext} files in {where} yet.
 					</p>
 				))}
 
 			{folder && granted && filename && (
 				<div className="flex flex-wrap items-center gap-2">
-					<button
+					<Button
 						type="button"
-						className="outline-button"
+						variant="outline"
 						disabled={busy}
 						onClick={() => run(() => write(folder, filename))}
 					>
 						<Save size={15} aria-hidden="true" /> Save to{' '}
 						{kind === 'native' ? 'Build Planner' : slot === 'poe2' ? 'PoE2' : 'PoB2'}
-					</button>
-					<span className="meta-strip">{filename}</span>
+					</Button>
+					<span className="meta-strip text-[0.84rem] text-muted">{filename}</span>
 				</div>
 			)}
 
 			{error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{error}
 				</p>
 			)}
 			{status && (
-				<p role="status" className="muted text-sm">
+				<p role="status" className="muted text-muted text-sm">
 					{status}
 				</p>
 			)}

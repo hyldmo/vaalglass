@@ -118,7 +118,9 @@ export function NextPassives({ build, apply }: DraftProps) {
 	function add(name: string, path: string[]) {
 		try {
 			setApplyError('')
-			apply(withPath(build, path), `Added ${name} to your draft.`)
+			const next = withPath(build, path)
+			cancel()
+			apply(next, `Added ${name} to your draft.`)
 		} catch (error) {
 			setApplyError(message(error))
 		}

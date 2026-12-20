@@ -15,26 +15,33 @@ import { Waystones } from './Waystones'
 
 type Plan = ReturnType<typeof mappingPlan>
 
-function useDefences(build: NormalizedBuild | null, slot = '') {
+function useDefences(build: NormalizedBuild | null, weaponSet?: number, slot = '') {
 	const { revision } = useBuild()
 	const [result, setResult] = useState<{
 		build: NormalizedBuild
 		revision?: string
+		weaponSet?: number
 		slot: string
 		data?: Calculation
 		error?: Error
 	}>()
-	const current = result?.build === build && result.revision === revision && result.slot === slot ? result : undefined
+	const current =
+		result?.build === build &&
+		result.revision === revision &&
+		result.slot === slot &&
+		result.weaponSet === weaponSet
+			? result
+			: undefined
 	useEffect(() => {
 		if (!build || current) return
 		const request = new AbortController()
-		const source = { build, slot, revision }
+		const source = { build, slot, revision, weaponSet }
 		const calculate = browserCalculator(request.signal, revision)
 		async function run(build: NormalizedBuild) {
 			const current = slot
 				? editBuild(build.xml, [{ op: 'item', set: build.active.items, slot, text: null }])
 				: build
-			return calculate([engineOptions(current, { build: current.xml, clean: false })])
+			return calculate([engineOptions(current, { build: current.xml, clean: false, weapon_set: weaponSet })])
 		}
 		run(build).then(
 			([data]) => {
@@ -45,18 +52,19 @@ function useDefences(build: NormalizedBuild | null, slot = '') {
 			}
 		)
 		return () => request.abort()
-	}, [build, revision, slot, current])
+	}, [build, revision, slot, weaponSet, current])
 	return { data: current?.data, error: current?.error, isPending: !!build && !current }
 }
 
-export function Readiness() {
+export function Readiness({ weaponSet }: { weaponSet?: number }) {
 	const { build, setBuild } = useBuild()
-	const [manual, setManual] = useState(false)
-	const result = useDefences(manual ? null : build)
+	const [manualFor, setManualFor] = useState<NormalizedBuild>()
+	const fromSheet = !build || manualFor === build
+	const result = useDefences(fromSheet ? null : build, weaponSet)
 	const [sheet, setSheet] = useState<Record<string, number>>({})
-	const fromSheet = manual || !build
-	const stats = fromSheet ? sheet : (result.data?.stats ?? build.stats)
-	const plan = mappingPlan(stats, fromSheet ? undefined : build)
+	// Saved stats can describe a different weapon set and always predate a gear trial.
+	const stats = fromSheet ? sheet : (result.data?.stats ?? (weaponSet ? {} : build.stats))
+	const plan = mappingPlan(stats, fromSheet ? undefined : build, result.data?.weaponSet ?? weaponSet)
 	return (
 		<div className="map-columns grid">
 			<div className="map-stack">
@@ -72,9 +80,9 @@ export function Readiness() {
 							<button
 								type="button"
 								className="quiet-button compact-button"
-								onClick={() => setManual(!manual)}
+								onClick={() => setManualFor(fromSheet ? undefined : build)}
 							>
-								{manual ? 'Use PoB values' : 'Enter character sheet values'}
+								{fromSheet ? 'Use PoB values' : 'Enter character sheet values'}
 							</button>
 						</div>
 					)}
@@ -83,7 +91,11 @@ export function Readiness() {
 							<p className="meta-strip" role="status">
 								{result.data
 									? `Calculated in PoB2 · ${result.data.skill} · Set ${result.data.weaponSet}`
-									: `${result.isPending ? 'Calculating… ' : ''}${Object.keys(stats).length ? 'Saved PoB values may predate edits.' : 'No saved stats in this build.'}`}
+									: weaponSet
+										? result.isPending
+											? `Calculating set ${weaponSet}…`
+											: `No fresh stats for set ${weaponSet}.`
+										: `${result.isPending ? 'Calculating… ' : ''}${Object.keys(stats).length ? 'Saved PoB values may predate edits.' : 'No saved stats in this build.'}`}
 							</p>
 							{result.error && (
 								<details className="meta-strip">
@@ -105,13 +117,7 @@ export function Readiness() {
 										Import your build for a full check, or enter the resistances on your character
 										sheet.
 									</p>
-									<BuildImport
-										compact
-										onImport={next => {
-											setManual(false)
-											setBuild(next)
-										}}
-									/>
+									<BuildImport compact onImport={setBuild} />
 								</>
 							)}
 							<div className="map-fields">
@@ -143,7 +149,7 @@ export function Readiness() {
 					<DefenceReport plan={plan} />
 				</section>
 				{(plan.resists.length > 0 || result.data) && (
-					<Shopping plan={plan} build={result.data && build ? build : null} />
+					<Shopping plan={plan} build={result.data ? build : null} weaponSet={result.data?.weaponSet} />
 				)}
 			</div>
 			<div className="map-stack">
@@ -253,13 +259,14 @@ function CombatReport({ stats, plan }: { stats: Record<string, number>; plan: Pl
 	)
 }
 
-function Shopping({ plan, build }: { plan: Plan; build: NormalizedBuild | null }) {
+function Shopping({ plan, build, weaponSet }: { plan: Plan; build: NormalizedBuild | null; weaponSet?: number }) {
 	const [slot, select] = useState('')
 	const worn =
 		build?.items.filter(item => /^(?:Ring \d|Amulet|Belt|Helmet|Body Armour|Boots|Gloves)$/.test(item.slot)) ?? []
 	const item = worn.find(i => i.slot === slot)
-	const without = useDefences(item ? build : null, slot)
-	const needs = item && without.data ? mappingPlan(without.data.stats, build ?? undefined) : plan
+	const without = useDefences(item ? build : null, weaponSet, slot)
+	const needs =
+		item && without.data ? mappingPlan(without.data.stats, build ?? undefined, without.data.weaponSet) : plan
 	const [league, setLeague] = useState<string>()
 	const leagues = trpc.companion.leagues.useQuery(undefined, { retry: false })
 	const chosen = league ?? leagues.data?.leagues[0]?.name ?? ''

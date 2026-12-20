@@ -125,7 +125,11 @@ export function TryDrop({ build, apply }: DraftProps) {
 	}, [])
 
 	function equip(result: Trial) {
-		apply(result.candidate, `Equipped ${result.drop.name} in ${slotLabel(result.slot)} in your draft.`)
+		apply(
+			result.candidate,
+			`Equipped ${result.drop.name} in ${slotLabel(result.slot)} in your draft.`,
+			result.weaponSet
+		)
 		setText('')
 		setChoice('')
 	}

@@ -19,20 +19,22 @@ export function Findings({ findings, skipped }: { findings: Finding[]; skipped: 
 							<strong className="mr-2 text-xs uppercase tracking-wider">{finding.severity}</strong>
 							{finding.message}
 							{finding.evidence.length > 0 && (
-								<small className="muted block">Evidence: {finding.evidence.join(' · ')}</small>
+								<small className="muted block text-muted">
+									Evidence: {finding.evidence.join(' · ')}
+								</small>
 							)}
 						</li>
 					))}
 				</ul>
 			) : (
-				<p className="muted">No issues found</p>
+				<p className="muted text-muted">No issues found</p>
 			)}
 			{skipped.length > 0 && (
 				<details>
-					<summary className="muted">
+					<summary className="muted text-muted">
 						{skipped.length} check{skipped.length === 1 ? '' : 's'} skipped for missing data
 					</summary>
-					<ul className="muted mt-2 list-disc pl-5 text-sm">
+					<ul className="muted mt-2 list-disc pl-5 text-muted text-sm">
 						{[...new Set(skipped)].map(line => (
 							<li key={line}>{line}</li>
 						))}
@@ -45,7 +47,7 @@ export function Findings({ findings, skipped }: { findings: Finding[]; skipped: 
 
 export function Snapshot({ snapshot }: { snapshot?: { revision: string; game: string; tree: string } }) {
 	return snapshot ? (
-		<p className="muted text-sm">
+		<p className="muted text-muted text-sm">
 			Catalog {snapshot.revision} · game {snapshot.game} · tree {snapshot.tree}
 		</p>
 	) : null

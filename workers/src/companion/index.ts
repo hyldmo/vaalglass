@@ -110,7 +110,7 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'get_market_prices',
-		'Exchange prices by league and category from poe.ninja, with volume and 7-day change. Seller listings are unavailable.',
+		'Exchange prices by league and category from poe.ninja, with volume and 7-day change.',
 		{
 			league,
 			category,

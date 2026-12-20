@@ -7,6 +7,8 @@ import { buildFilename, parseBuild } from '../../workers/src/build/model'
 import { useAccount } from '../lib/account'
 import { useBuild } from '../lib/build'
 import { trpcClient } from '../lib/trpc'
+import { Button, buttonClass } from '../ui/button'
+import { Input } from '../ui/input'
 
 type Props = {
 	onOpen: (build: NormalizedBuild, name: string) => void
@@ -22,7 +24,7 @@ export function Library({ label, onImport, ...props }: Props & { label: ReactNod
 	return (
 		<>
 			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger className="outline-button">
+				<PopoverTrigger className={buttonClass.outline}>
 					<span className="truncate">{label}</span>
 					<ChevronDown size={15} aria-hidden="true" />
 				</PopoverTrigger>
@@ -34,17 +36,17 @@ export function Library({ label, onImport, ...props }: Props & { label: ReactNod
 					keepMounted
 					aria-label="Builds"
 				>
-					<div className="table-head">
-						<span className="meta-strip" role="status">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
+						<span className="meta-strip text-[0.84rem] text-muted" role="status">
 							{draftStatus}
 						</span>
 						<div className="actions">
-							{user && <span className="muted">{user.name}</span>}
+							{user && <span className="muted text-muted">{user.name}</span>}
 							{button}
 						</div>
 					</div>
 					{error && (
-						<p className="error" role="alert">
+						<p className="error text-[#ffb0a7]" role="alert">
 							{error}
 						</p>
 					)}
@@ -60,24 +62,24 @@ export function Library({ label, onImport, ...props }: Props & { label: ReactNod
 						/>
 					)}
 					<div className="actions">
-						<button
+						<Button
 							type="button"
-							className="outline-button"
+							variant="outline"
 							onClick={() => {
 								setOpen(false)
 								onImport()
 							}}
 						>
 							<Upload size={15} aria-hidden="true" /> Import
-						</button>
+						</Button>
 						{(build || baseline) &&
 							(clearing ? (
 								<>
-									<button className="quiet-button" type="button" onClick={() => setClearing(false)}>
+									<Button variant="quiet" type="button" onClick={() => setClearing(false)}>
 										Cancel
-									</button>
-									<button
-										className="primary-button"
+									</Button>
+									<Button
+										variant="primary"
 										type="button"
 										onClick={() => {
 											setClearing(false)
@@ -86,12 +88,12 @@ export function Library({ label, onImport, ...props }: Props & { label: ReactNod
 										}}
 									>
 										Clear {build && baseline ? 'build and baseline' : build ? 'build' : 'baseline'}
-									</button>
+									</Button>
 								</>
 							) : (
-								<button className="quiet-button" type="button" onClick={() => setClearing(true)}>
+								<Button variant="quiet" type="button" onClick={() => setClearing(true)}>
 									Clear draft
-								</button>
+								</Button>
 							))}
 					</div>
 				</PopoverContent>
@@ -133,7 +135,7 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 	}
 	const error = action.error ?? library.error
 	return (
-		<fieldset disabled={action.isPending}>
+		<fieldset disabled={action.isPending} className="grid min-w-0 gap-[9px] border-0 p-0 text-base text-muted">
 			{library.data && library.data.length > 0 && (
 				<ul className="build-library-list">
 					{library.data.map(item => (
@@ -154,13 +156,13 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 								<span className="truncate">{item.name}</span>
 							</button>
 							{build && (
-								<button type="button" className="quiet-button" onClick={() => save(item.name, item.id)}>
+								<Button type="button" variant="quiet" onClick={() => save(item.name, item.id)}>
 									Replace
-								</button>
+								</Button>
 							)}
-							<button
+							<Button
 								type="button"
-								className="quiet-button"
+								variant="quiet"
 								aria-label={`Delete ${item.name}`}
 								onClick={() => {
 									if (!window.confirm(`Delete “${item.name}” from your account?`)) return
@@ -171,7 +173,7 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 								}}
 							>
 								<Trash2 size={15} aria-hidden="true" />
-							</button>
+							</Button>
 						</li>
 					))}
 				</ul>
@@ -184,20 +186,20 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 						save(name.trim() || buildFilename(build))
 					}}
 				>
-					<input
+					<Input
 						aria-label="Build name"
 						value={name}
 						onChange={event => setName(event.target.value)}
 						placeholder={buildFilename(build)}
 					/>
-					<button className="outline-button" type="submit">
-						<Save size={15} aria-hidden="true" /> Save as
-					</button>
+					<Button variant="outline" type="submit">
+						<Save size={15} aria-hidden="true" /> Save as new
+					</Button>
 				</form>
 			)}
 			{notice && <p role="status">{notice}</p>}
 			{error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{error.message}
 				</p>
 			)}

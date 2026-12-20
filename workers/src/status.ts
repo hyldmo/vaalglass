@@ -49,13 +49,10 @@ async function status(env: Bindings) {
 	const catalog = await coverage(env, release).catch(() => null)
 	const snapshot = catalog?.snapshot
 	const engineCommit = release?.engine ?? upstream
-	const engine = 'unavailable'
 	const browser = release?.wasm ? 'published' : 'awaiting a reviewed bundle'
 	return {
 		filters: 'available',
-		engine,
 		browser,
-		limitations: [limitation],
 		engineCommit,
 		release,
 		observed,
@@ -67,10 +64,7 @@ async function status(env: Bindings) {
 			tree: snapshot && release ? snapshot.tree !== observed.tree : null,
 			game: snapshot && release ? snapshot.game !== observed.live : null,
 			exportPending: observed.live !== observed.game
-		},
-		accounts: 'GGG authorization unavailable',
-		listings: 'No supported PoE 2 listing search integration',
-		desktop: 'Submitted builds only'
+		}
 	}
 }
 
@@ -79,11 +73,11 @@ const reportInput = z.object({
 	symptom: z.enum(['wrong result', 'missing data', 'unavailable', 'invalid output', 'other'])
 })
 async function report(env: Bindings, input: z.infer<typeof reportInput>) {
-	const { engine, engineCommit, snapshot } = await status(env)
+	const { engineCommit, snapshot } = await status(env)
 	const title = `${input.area} · ${input.symptom}`
 	const body = [
 		title,
-		`Engine ${engine} (${engineCommit})`,
+		`PoB2 ${engineCommit}`,
 		`Catalog ${snapshot?.revision ?? 'unavailable'}`,
 		'',
 		'Steps to reproduce (omit private data)',
@@ -98,17 +92,11 @@ export const router = t.router({
 })
 
 export function register(mcp: McpServer, env: Bindings) {
-	addTool(mcp, 'health_check', 'Check Vaalglass services, coverage and optional integrations.', {}, () => status(env))
-	addTool(
-		mcp,
-		'pob_status',
-		'Check remote and browser calculation availability. Does not inspect desktop apps.',
-		{},
-		async () => {
-			const { engine, engineCommit, desktop, release, browser, limitations } = await status(env)
-			return { engine, engineCommit, desktop, release, browser, limitations }
-		}
-	)
+	addTool(mcp, 'health_check', 'Check Vaalglass services and catalog coverage.', {}, () => status(env))
+	addTool(mcp, 'pob_status', 'Check remote and browser calculation availability.', {}, async () => {
+		const { engineCommit, release, browser } = await status(env)
+		return { engine: 'unavailable', engineCommit, release, browser, limitations: [limitation] }
+	})
 	addTool(
 		mcp,
 		'check_tree_freshness',
@@ -141,7 +129,7 @@ export function register(mcp: McpServer, env: Bindings) {
 		reportInput.shape,
 		input => report(env, input)
 	)
-	const content = { content: z.string().min(1).describe('Submitted PoB XML or share code. No desktop access.') }
+	const content = { content: z.string().min(1).describe('Submitted PoB XML or share code.') }
 	addTool(mcp, 'pob_get_build', 'Read the submitted build without retaining it.', content, async ({ content }) => {
 		const { className, level, ascendancy, skills, items, stats } = await parseBuild(content)
 		return { className, level, ascendancy, skills, items, savedStats: stats }

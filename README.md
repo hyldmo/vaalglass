@@ -28,7 +28,7 @@ For older builds, select **Catalog revision** on the Catalog or Mechanics page. 
 
 **Service status** shows which data and calculations are available. An installation with example records has incomplete game coverage. Import, edits, export and PoB calculations run in your browser. The optional build validation check sends the build to Vaalglass. Without a reviewed calculator bundle you can still use formulas and compare saved stats. Stats saved by PoB can predate your edits.
 
-**Game files** reads files you select in your browser. GGG account syncing is unavailable. Never paste session cookies. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
+**Game files** reads files you select in your browser. The jewel explorer shows recorded outcomes only and never predicts unseen seeds.
 
 ## Start mapping
 
@@ -64,7 +64,7 @@ The listings come from [StashSage](https://rheinze08.github.io/StashSage/). Vaal
 
 In **Integrations**, select **Copy MCP URL**. Add it to ChatGPT as a custom MCP server with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` if your client asks for default scopes. Sign in to Vaalglass and approve access. Then ask your client to find a build or loot filter saved to your account, inspect the build's gear and skills, or edit a copy of the filter.
 
-For builds, start with `health_check` and choose `analyze_build` or `optimize_for_goal`. Your client sends submitted content to the server. Remote recalculation is unavailable. For fresh stats, use **Combat** with a compatible calculator, export a snapshot and pass it to `pob_get_calcs` as `snapshot`. It cannot reach an open desktop PoB window. Share only the information you want your client and the service to process.
+For builds, start with `health_check` and choose `analyze_build` or `optimize_for_goal`. Your client sends submitted content to the server. For fresh stats, use **Combat** with a compatible calculator, export a snapshot and pass it to `pob_get_calcs` as `snapshot`. Share only the information you want your client and the service to process.
 
 ## Contributing
 

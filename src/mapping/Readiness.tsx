@@ -11,6 +11,12 @@ import { browserCalculator } from '../combat/local'
 import { describeBuild, format, Notes } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Autocomplete } from '../ui/autocomplete'
+import { Button, buttonClass } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
 import { Waystones } from './Waystones'
 
 type Plan = ReturnType<typeof mappingPlan>
@@ -68,8 +74,8 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 	return (
 		<div className="map-columns grid">
 			<div className="map-stack">
-				<section className="panel">
-					<div className="table-head">
+				<Panel>
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2>
 							<ShieldCheck aria-hidden="true" size={20} /> Defences
 						</h2>
@@ -77,18 +83,19 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 					</div>
 					{build && (
 						<div className="actions">
-							<button
+							<Button
 								type="button"
-								className="quiet-button compact-button"
+								variant="quiet"
+								className="compact-button min-h-8! px-[11px]! py-1! text-[0.86rem]!"
 								onClick={() => setManualFor(fromSheet ? undefined : build)}
 							>
 								{fromSheet ? 'Use PoB values' : 'Enter character sheet values'}
-							</button>
+							</Button>
 						</div>
 					)}
 					{!fromSheet ? (
 						<>
-							<p className="meta-strip" role="status">
+							<p className="meta-strip text-[0.84rem] text-muted" role="status">
 								{result.data
 									? `Calculated in PoB2 · ${result.data.skill} · Set ${result.data.weaponSet}`
 									: weaponSet
@@ -98,7 +105,7 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 										: `${result.isPending ? 'Calculating… ' : ''}${Object.keys(stats).length ? 'Saved PoB values may predate edits.' : 'No saved stats in this build.'}`}
 							</p>
 							{result.error && (
-								<details className="meta-strip">
+								<details className="meta-strip text-[0.84rem] text-muted">
 									<summary>Fresh calculation unavailable</summary>
 									{result.error.message}
 								</details>
@@ -108,12 +115,12 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 					) : (
 						<>
 							{build ? (
-								<p className="muted text-sm">
+								<p className="muted text-muted text-sm">
 									Using character sheet resistances for this check. Your draft stays unchanged.
 								</p>
 							) : (
 								<>
-									<p className="muted text-sm">
+									<p className="muted text-muted text-sm">
 										Import your build for a full check, or enter the resistances on your character
 										sheet.
 									</p>
@@ -126,7 +133,7 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 									return (
 										<label key={type}>
 											{type} %
-											<input
+											<Input
 												type="number"
 												min={-200}
 												max={90}
@@ -147,7 +154,7 @@ export function Readiness({ weaponSet }: { weaponSet?: number }) {
 						</>
 					)}
 					<DefenceReport plan={plan} />
-				</section>
+				</Panel>
 				{(plan.resists.length > 0 || result.data) && (
 					<Shopping plan={plan} build={result.data ? build : null} weaponSet={result.data?.weaponSet} />
 				)}
@@ -167,7 +174,7 @@ function DefenceReport({ plan }: { plan: Plan }) {
 	return (
 		<>
 			{requirements.length > 0 && (
-				<div className="map-callout error">
+				<div className="map-callout error text-[#ffb0a7]">
 					Short by {requirements.map(r => `${format(r.gap)} ${r.type}`).join(' · ')}. Check your gear, gems
 					and reservations.
 				</div>
@@ -183,10 +190,10 @@ function DefenceReport({ plan }: { plan: Plan }) {
 					</p>
 				</div>
 			) : (
-				full && <p className="delta-pos">All three elemental targets met.</p>
+				full && <p className="delta-pos text-[#a9d494]">All three elemental targets met.</p>
 			)}
 			{resists.length > 0 && (
-				<dl className="map-resists num">
+				<dl className="map-resists num tabular-nums">
 					{resists.map(row => (
 						<div key={row.type}>
 							<dt>{row.type}</dt>
@@ -199,7 +206,7 @@ function DefenceReport({ plan }: { plan: Plan }) {
 								<span>
 									{format(row.value)} / {format(row.cap)}%
 								</span>
-								<span className={row.gap ? 'delta-neg' : 'delta-pos'}>
+								<span className={row.gap ? 'delta-neg text-[#ff9f96]' : 'delta-pos text-[#a9d494]'}>
 									{row.gap
 										? `+${format(row.gap)} needed`
 										: row.over > 0
@@ -212,10 +219,14 @@ function DefenceReport({ plan }: { plan: Plan }) {
 				</dl>
 			)}
 			{resists.some(r => r.assumed) && (
-				<p className="meta-strip">Uses 75% or your higher displayed value when the actual cap is unknown.</p>
+				<p className="meta-strip text-[0.84rem] text-muted">
+					Uses 75% or your higher displayed value when the actual cap is unknown.
+				</p>
 			)}
 			{plan.chaosInoculation && (
-				<p className="meta-strip">Chaos Inoculation allocated. Chaos resistance excluded.</p>
+				<p className="meta-strip text-[0.84rem] text-muted">
+					Chaos Inoculation allocated. Chaos resistance excluded.
+				</p>
 			)}
 		</>
 	)
@@ -225,11 +236,13 @@ function CombatReport({ stats, plan }: { stats: Record<string, number>; plan: Pl
 	const { hits, mana } = plan
 	if (!(hits.length || mana)) return null
 	return (
-		<section className="panel num">
+		<Panel className="num tabular-nums">
 			<h2>Hit limits & sustain</h2>
 			{hits.length > 0 && (
 				<>
-					<p className="muted text-sm">Largest single hit by type in this configuration, weakest first.</p>
+					<p className="muted text-muted text-sm">
+						Largest single hit by type in this configuration, weakest first.
+					</p>
 					<dl className="map-hits">
 						{hits.map(({ type, value }) => (
 							<div key={type}>
@@ -242,7 +255,7 @@ function CombatReport({ stats, plan }: { stats: Record<string, number>; plan: Pl
 			)}
 			{mana && (
 				<div className="map-callout">
-					<strong className={mana.balance < 0 ? 'delta-neg' : 'delta-pos'}>
+					<strong className={mana.balance < 0 ? 'delta-neg text-[#ff9f96]' : 'delta-pos text-[#a9d494]'}>
 						{format(Math.abs(mana.balance))} mana/s {mana.balance < 0 ? 'short' : 'spare'} on regen alone
 					</strong>
 					<p>
@@ -251,11 +264,11 @@ function CombatReport({ stats, plan }: { stats: Record<string, number>; plan: Pl
 					</p>
 				</div>
 			)}
-			<div className="table-head meta-strip">
+			<div className="table-head meta-strip flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px] text-[0.84rem] text-muted">
 				{stats.CombinedDPS !== undefined && <span>Main skill · {format(stats.CombinedDPS)} DPS</span>}
 				<Link to="/combat">Inspect in Combat →</Link>
 			</div>
-		</section>
+		</Panel>
 	)
 }
 
@@ -271,23 +284,21 @@ function Shopping({ plan, build, weaponSet }: { plan: Plan; build: NormalizedBui
 	const leagues = trpc.companion.leagues.useQuery(undefined, { retry: false })
 	const chosen = league ?? leagues.data?.leagues[0]?.name ?? ''
 	return (
-		<section className="panel">
-			<div className="table-head">
+		<Panel>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2>Find gear</h2>
 				<Link to="/trade#upgrades">Unique upgrades →</Link>
 			</div>
 			{worn.length > 0 && (
-				<label>
-					Plan a replacement
-					<select value={item?.slot ?? ''} onChange={event => select(event.target.value)}>
-						<option value="">Current shortfalls</option>
-						{worn.map(i => (
-							<option key={i.slot} value={i.slot}>
-								{i.slot} · {i.name}
-							</option>
-						))}
-					</select>
-				</label>
+				<Select
+					label="Plan a replacement"
+					value={item?.slot ?? ''}
+					onChange={select}
+					options={[
+						{ value: '', label: 'Current shortfalls' },
+						...worn.map(i => ({ value: i.slot, label: `${i.slot} · ${i.name}` }))
+					]}
+				/>
 			)}
 			{item && !without.data ? (
 				<p role="status">{without.error?.message ?? `Recalculating without ${item.name}…`}</p>
@@ -295,13 +306,13 @@ function Shopping({ plan, build, weaponSet }: { plan: Plan; build: NormalizedBui
 				<>
 					{item && (
 						<>
-							<p className="meta-strip">
+							<p className="meta-strip text-[0.84rem] text-muted">
 								PoB2 with {item.slot} empty. Check attributes, sockets and any lost maximum resistance
 								before buying.
 							</p>
 							<Notes title="Unsupported details" items={without.data?.unsupported ?? []} />
 							{needs.requirements.length > 0 && (
-								<p className="delta-neg">
+								<p className="delta-neg text-[#ff9f96]">
 									Also need {needs.requirements.map(r => `${format(r.gap)} ${r.type}`).join(' · ')}
 								</p>
 							)}
@@ -309,26 +320,19 @@ function Shopping({ plan, build, weaponSet }: { plan: Plan; build: NormalizedBui
 					)}
 					{needs.gaps.length ? (
 						<>
-							<p className="meta-strip">
+							<p className="meta-strip text-[0.84rem] text-muted">
 								{item
 									? 'These gaps include the stats lost in the swap.'
 									: 'These are net gains. Allow for stats you lose in a swap.'}{' '}
 								Searches explicit rolls. Clear a field to skip it.
 							</p>
-							<label>
-								Trade league
-								<input
-									list="map-leagues"
-									placeholder="Enter league"
-									value={chosen}
-									onChange={event => setLeague(event.target.value)}
-								/>
-								<datalist id="map-leagues">
-									{leagues.data?.leagues.map(entry => (
-										<option key={entry.id} value={entry.name} />
-									))}
-								</datalist>
-							</label>
+							<Autocomplete
+								label="Trade league"
+								placeholder="Enter league"
+								value={chosen}
+								onChange={setLeague}
+								options={leagues.data?.leagues.map(entry => entry.name) ?? []}
+							/>
 							<TradeSearch
 								key={JSON.stringify([item?.slot, needs.gaps])}
 								gaps={needs.gaps}
@@ -337,11 +341,11 @@ function Shopping({ plan, build, weaponSet }: { plan: Plan; build: NormalizedBui
 							/>
 						</>
 					) : (
-						<p className="muted text-sm">No shortfall in the reported resistances.</p>
+						<p className="muted text-muted text-sm">No shortfall in the reported resistances.</p>
 					)}
 				</>
 			)}
-		</section>
+		</Panel>
 	)
 }
 
@@ -359,7 +363,7 @@ function TradeSearch({ gaps, base, league }: { gaps: Plan['gaps']; base?: string
 			<div className="actions">
 				<label>
 					Split gaps across items
-					<input
+					<Input
 						type="number"
 						min={1}
 						step={1}
@@ -374,11 +378,7 @@ function TradeSearch({ gaps, base, league }: { gaps: Plan['gaps']; base?: string
 				</label>
 				{base && (
 					<label className="inline">
-						<input
-							type="checkbox"
-							checked={sameBase}
-							onChange={event => setSameBase(event.target.checked)}
-						/>
+						<Checkbox checked={sameBase} onChange={setSameBase} />
 						Only {base}
 					</label>
 				)}
@@ -388,7 +388,7 @@ function TradeSearch({ gaps, base, league }: { gaps: Plan['gaps']; base?: string
 				{fields.map(({ label }, i) => (
 					<label key={label}>
 						{label} %
-						<input
+						<Input
 							type="number"
 							min={0}
 							value={minimums[i]}
@@ -399,7 +399,7 @@ function TradeSearch({ gaps, base, league }: { gaps: Plan['gaps']; base?: string
 			</div>
 			<div className="actions">
 				{url && minimums.some(v => Number(v) > 0) && (
-					<a href={url} target="_blank" rel="noreferrer" className="outline-button">
+					<a href={url} target="_blank" rel="noreferrer" className={buttonClass.outline}>
 						Search trade <ExternalLink size={14} aria-hidden="true" />
 					</a>
 				)}

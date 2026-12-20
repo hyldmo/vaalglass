@@ -10,6 +10,13 @@ import { ItemTip, rarity } from '../build/ItemTip'
 import { describeBuild } from '../combat/shared'
 import { useBuild } from '../lib/build'
 import { trpc } from '../lib/trpc'
+import { Autocomplete } from '../ui/autocomplete'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Page } from '../ui/page'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
 import { Findings, Snapshot } from './shared'
 import {
 	loadSprites,
@@ -286,12 +293,12 @@ export function BuildTree({ build, revision }: { build: NormalizedBuild; revisio
 	const error = graph.error ?? analysis.error
 	if (error)
 		return (
-			<p role="alert" className="error">
+			<p role="alert" className="error text-[#ffb0a7]">
 				{error.message}
 			</p>
 		)
-	if (!graph.data) return <p className="muted">Loading…</p>
-	if (!graph.data.nodes.length) return <p className="muted">No passive tree data in this catalog.</p>
+	if (!graph.data) return <p className="muted text-muted">Loading…</p>
+	if (!graph.data.nodes.length) return <p className="muted text-muted">No passive tree data in this catalog.</p>
 	return (
 		<PassiveMap
 			view={view}
@@ -365,93 +372,80 @@ export default function Tree() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>Passive tree</h1>
 			{graph.error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					{graph.error.message}
 				</p>
 			)}
-			{graph.data && !graph.data.nodes.length && <p className="muted">No passive tree data in this catalog.</p>}
+			{graph.data && !graph.data.nodes.length && (
+				<p className="muted text-muted">No passive tree data in this catalog.</p>
+			)}
 			<div className="grid lg:grid-cols-[2fr_1fr]">
-				<section className="panel" aria-labelledby="map-title">
-					<div className="table-head">
+				<Panel aria-labelledby="map-title">
+					<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 						<h2 id="map-title">Map</h2>
 						{build ? (
-							<span className="badge badge-gold">{describeBuild(build)}</span>
+							<Badge className="badge-gold">{describeBuild(build)}</Badge>
 						) : (
 							<Link to="/build">Import build →</Link>
 						)}
 					</div>
 					<div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
 						{!build && (
-							<label>
-								Class
-								<select value={className} onChange={event => setChosenClass(event.target.value)}>
-									{options.classes.map(item => (
-										<option key={item}>{item}</option>
-									))}
-								</select>
-							</label>
+							<Select
+								label="Class"
+								value={className}
+								onChange={setChosenClass}
+								options={options.classes}
+							/>
 						)}
 						{!build && ascendancies.length > 0 && (
-							<label>
-								Ascendancy
-								<select value={ascendancy} onChange={event => setChosenAscendancy(event.target.value)}>
-									<option value="">None</option>
-									{ascendancies.map(item => (
-										<option key={item}>{item}</option>
-									))}
-								</select>
-							</label>
+							<Select
+								label="Ascendancy"
+								value={ascendancy}
+								onChange={setChosenAscendancy}
+								options={[{ value: '', label: 'None' }, ...ascendancies]}
+							/>
 						)}
 						{view.list
 							.filter(node => node.variants.length)
 							.map(node => (
-								<label key={node.id}>
-									{node.name}
-									<select
-										value={chosen[node.id] ?? ''}
-										onChange={event => setPicks({ ...picks, [node.id]: event.target.value })}
-									>
-										<option value="">Not chosen</option>
-										{node.variants.map(item => (
-											<option key={item.id} value={item.id}>
-												{view.effects.get(item.id)}
-											</option>
-										))}
-									</select>
-								</label>
+								<Select
+									key={node.id}
+									label={node.name}
+									value={chosen[node.id] ?? ''}
+									onChange={pick => setPicks({ ...picks, [node.id]: pick })}
+									options={[
+										{ value: '', label: 'Not chosen' },
+										...node.variants.map(item => ({
+											value: item.id,
+											label: view.effects.get(item.id) ?? item.id
+										}))
+									]}
+								/>
 							))}
 						{weaponSetKeys.length > 0 && (
-							<label>
-								Weapon set
-								<select value={weapon} onChange={e => setWeapon(e.target.value)}>
-									<option value="">Shared</option>
-									{weaponSetKeys.map(id => (
-										<option key={id} value={id}>
-											Set {id}
-										</option>
-									))}
-								</select>
-							</label>
-						)}
-						<label>
-							Target node
-							<input
-								type="search"
-								list="passive-names"
-								// A linked target shows its name until the player types.
-								value={search || (view.byId.get(target)?.name ?? '')}
-								placeholder="Notable, keystone or socket"
-								onChange={event => pick(event.target.value)}
+							<Select
+								label="Weapon set"
+								value={weapon}
+								onChange={setWeapon}
+								options={[
+									{ value: '', label: 'Shared' },
+									...weaponSetKeys.map(id => ({ value: id, label: `Set ${id}` }))
+								]}
 							/>
-							<datalist id="passive-names">
-								{[...new Set(view.named.map(node => node.name))].map(item => (
-									<option key={item} value={item} />
-								))}
-							</datalist>
-						</label>
+						)}
+						<Autocomplete
+							label="Target node"
+							type="search"
+							options={[...new Set(view.named.map(node => node.name))]}
+							// A linked target shows its name until the player types.
+							value={search || (view.byId.get(target)?.name ?? '')}
+							placeholder="Notable, keystone or socket"
+							onChange={pick}
+						/>
 					</div>
 					{nodes && nodes.length > 0 && (
 						<PassiveMap
@@ -468,7 +462,7 @@ export default function Tree() {
 							onSelect={selectTarget}
 						/>
 					)}
-					<ul className="muted flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					<ul className="muted flex flex-wrap gap-x-4 gap-y-1 text-muted text-sm">
 						{(
 							[
 								['allocated', 'Allocated'],
@@ -479,11 +473,10 @@ export default function Tree() {
 						).map(([key, label]) => (
 							<li key={key} className="flex items-center gap-1.5">
 								{key === 'nearby' && (
-									<input
-										type="checkbox"
+									<Checkbox
 										aria-label="Show nearby notables on the map"
 										checked={showNearby}
-										onChange={event => setShowNearby(event.target.checked)}
+										onChange={setShowNearby}
 									/>
 								)}
 								<span
@@ -495,39 +488,37 @@ export default function Tree() {
 						))}
 					</ul>
 					<Snapshot snapshot={graph.data?.snapshot} />
-				</section>
+				</Panel>
 
-				<section className="panel" aria-labelledby="analysis-title" aria-live="polite">
+				<Panel aria-labelledby="analysis-title" aria-live="polite">
 					<h2 id="analysis-title">Analysis</h2>
 					{analysis.error && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{analysis.error.message}
 						</p>
 					)}
 					{result && (
 						<>
 							{build && (
-								<div className="chip-row">
-									<span className="badge">{result.connected.length} connected</span>
+								<div className="chip-row flex flex-wrap items-center gap-1.5">
+									<Badge>{result.connected.length} connected</Badge>
 									{result.disconnected.length > 0 && (
-										<span className="badge badge-neg">
-											{result.disconnected.length} disconnected
-										</span>
+										<Badge className="badge-neg">{result.disconnected.length} disconnected</Badge>
 									)}
 								</div>
 							)}
 							{target && (
 								<div className="grid gap-1.5">
-									<div className="table-head">
+									<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 										<h3>{name(target)}</h3>
-										<button type="button" className="quiet-button" onClick={() => selectTarget('')}>
+										<Button type="button" variant="quiet" onClick={() => selectTarget('')}>
 											Clear
-										</button>
+										</Button>
 									</div>
 									{result.path === null ? (
-										<p className="muted">Unreachable</p>
+										<p className="muted text-muted">Unreachable</p>
 									) : result.path.length === 0 ? (
-										<p className="muted">Allocated</p>
+										<p className="muted text-muted">Allocated</p>
 									) : (
 										<p>
 											<strong>
@@ -548,18 +539,18 @@ export default function Tree() {
 													type="button"
 													className={
 														target === node.id
-															? 'result-row result-row-active w-full'
-															: 'result-row w-full'
+															? 'result-row result-row-active flex w-full items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
+															: 'result-row flex w-full items-baseline justify-between gap-3 border border-transparent border-solid bg-transparent px-[10px] py-[7px] text-left text-ink no-underline [transition:background_140ms,border-color_140ms] hover:border-outline hover:bg-[#1a130e] hover:no-underline [&.result-row-active]:border-gold-dim [&.result-row-active]:bg-[#23170f] [&.result-row-active]:text-gold-hi'
 													}
 													onClick={() => selectTarget(node.id)}
 												>
 													<span>
 														{node.name}
 														{node.kind === 'keystone' && (
-															<span className="muted"> · keystone</span>
+															<span className="muted text-muted"> · keystone</span>
 														)}
 													</span>
-													<span className="muted num">
+													<span className="muted num text-muted tabular-nums">
 														{node.cost} pt{node.cost === 1 ? '' : 's'}
 													</span>
 												</button>
@@ -567,15 +558,15 @@ export default function Tree() {
 										))}
 									</ul>
 								) : (
-									<p className="muted">None nearby</p>
+									<p className="muted text-muted">None nearby</p>
 								)}
 							</div>
 							<Findings findings={result.findings} skipped={result.skipped} />
 						</>
 					)}
-				</section>
+				</Panel>
 			</div>
-		</main>
+		</Page>
 	)
 }
 
@@ -769,26 +760,26 @@ const PassiveMap = memo(function PassiveMap({
 	return (
 		<div ref={root} className={full ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0907] p-3' : 'grid gap-2'}>
 			<div className="flex justify-end gap-3">
-				<button type="button" className="quiet-button" aria-label="Zoom in" onClick={() => step(0.6)}>
+				<Button type="button" variant="quiet" aria-label="Zoom in" onClick={() => step(0.6)}>
 					+
-				</button>
-				<button type="button" className="quiet-button" aria-label="Zoom out" onClick={() => step(1 / 0.6)}>
+				</Button>
+				<Button type="button" variant="quiet" aria-label="Zoom out" onClick={() => step(1 / 0.6)}>
 					−
-				</button>
-				<button
+				</Button>
+				<Button
 					type="button"
-					className="quiet-button"
+					variant="quiet"
 					onClick={() => show(svg.current, viewport.current, camera.current, view.full)}
 				>
 					Whole tree
-				</button>
-				<button type="button" className="quiet-button" onClick={toggleFull}>
+				</Button>
+				<Button type="button" variant="quiet" onClick={toggleFull}>
 					{full ? 'Exit full screen' : 'Full screen'}
-				</button>
+				</Button>
 			</div>
 			<div
 				ref={viewport}
-				className={`${full ? 'min-h-0 w-full flex-1' : 'aspect-square w-full'} relative overflow-hidden border border-(--outline) bg-[#0c0907]`}
+				className={`${full ? 'min-h-0 w-full flex-1' : 'aspect-square w-full'} relative overflow-hidden border border-outline bg-[#0c0907]`}
 			>
 				<svg
 					ref={svg}

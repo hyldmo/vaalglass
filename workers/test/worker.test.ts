@@ -198,7 +198,6 @@ test('offers game resources and build prompts while keeping private and privileg
 		assert.match(JSON.stringify(messages), /import_pob/)
 	}
 	const health = await client.callTool({ name: 'health_check', arguments: {} })
-	assert.equal(health.structuredContent?.engine, 'unavailable')
 	assert.equal(health.structuredContent?.catalog, 'fixtures')
 	const draft = await client.callTool({
 		name: 'report_error',

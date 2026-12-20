@@ -7,6 +7,11 @@ import { DiffTable, describeBuild, format, Notes, statLabel } from '../combat/sh
 import { activeItems, fits, readDrop, slotLabel, type Trial, tryDrop } from './loot'
 import type { DraftProps } from './Mapping'
 import './try-drop.css'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Panel } from '../ui/panel'
+import { Select } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 
 const settings = {}
 const names = (stats: string[]) => stats.map(statLabel).join(', ')
@@ -43,39 +48,41 @@ function Result({ trial, onEquip }: { trial: Trial; onEquip: (trial: Trial) => v
 	const id = useId()
 	const verdict = VERDICTS[trial.verdict]
 	return (
-		<section className="panel try-drop-result" aria-labelledby={id}>
-			<div className="table-head">
+		<Panel className="try-drop-result" aria-labelledby={id}>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h3 id={id}>
-					<span className={`badge ${verdict.tone}`}>
+					<span
+						className={`badge inline-flex items-center gap-1.5 whitespace-nowrap border border-outline border-solid bg-[#19130f] px-[9px] py-[3px] text-[0.78rem] text-muted leading-[1.3] [&.badge-gold]:border-gold-dim [&.badge-gold]:bg-[#21160d] [&.badge-gold]:text-gold-hi [&.badge-neg]:border-[#7d3127] [&.badge-neg]:bg-[#24100d] [&.badge-neg]:text-[#ffb0a7] [&.badge-pos]:border-[#3f5e39] [&.badge-pos]:bg-[#121c11] [&.badge-pos]:text-[#b7dfa3] ${verdict.tone}`}
+					>
 						{verdict.title}
 						{trial.unsupported.length ? ' · partial calculation' : ''}
 					</span>
 				</h3>
-				<span className="meta-strip">
+				<span className="meta-strip text-[0.84rem] text-muted">
 					{trial.drop.name} in {slotLabel(trial.slot)} · PoB2 {trial.version.revision} · {trial.skill} · set{' '}
 					{trial.weaponSet}
 				</span>
 			</div>
 			<p>{verdict.detail(trial)}</p>
 			{trial.blockers.length > 0 && (
-				<ul className="delta-neg list-disc pl-5">
+				<ul className="delta-neg list-disc pl-5 text-[#ff9f96]">
 					{trial.blockers.map(line => (
 						<li key={line}>{line}</li>
 					))}
 				</ul>
 			)}
 			{trial.freed.length > 0 && (
-				<p className="meta-strip">
+				<p className="meta-strip text-[0.84rem] text-muted">
 					This weapon also removes {trial.freed[0].name} from {slotLabel(trial.freed[0].slot)}.
 				</p>
 			)}
 			{trial.unsupported.length > 0 && (
 				<div>
-					<p className="delta-neg">
+					<p className="delta-neg text-[#ff9f96]">
 						PoB does not model {trial.unsupported.length === 1 ? 'this line' : 'these lines'} on the item.
 						The numbers leave {trial.unsupported.length === 1 ? 'it' : 'them'} out.
 					</p>
-					<ul className="muted list-disc pl-5 text-sm">
+					<ul className="muted list-disc pl-5 text-muted text-sm">
 						{trial.unsupported.map(line => (
 							<li key={line}>{line}</li>
 						))}
@@ -91,12 +98,14 @@ function Result({ trial, onEquip }: { trial: Trial; onEquip: (trial: Trial) => v
 			{trial.verified && <DiffTable baselineLabel="Now" candidateLabel="With item" rows={trial.rows} />}
 			<Notes title="Assumptions" items={trial.assumptions} />
 			<div className="actions">
-				<button type="button" className="outline-button" onClick={() => onEquip(trial)}>
+				<Button type="button" variant="outline" onClick={() => onEquip(trial)}>
 					Equip in draft
-				</button>
-				<span className="meta-strip">Keeps your pinned baseline and other edits. You can undo it.</span>
+				</Button>
+				<span className="meta-strip text-[0.84rem] text-muted">
+					Keeps your pinned baseline and other edits. You can undo it.
+				</span>
 			</div>
-		</section>
+		</Panel>
 	)
 }
 
@@ -135,12 +144,12 @@ export function TryDrop({ build, apply }: DraftProps) {
 	}
 
 	return (
-		<section className="panel try-drop" aria-labelledby={`${hint}-title`}>
-			<div className="table-head">
+		<Panel className="try-drop" aria-labelledby={`${hint}-title`}>
+			<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 				<h2 id={`${hint}-title`}>Try loot on your character</h2>
-				<span className="badge badge-gold">{describeBuild(build)}</span>
+				<Badge className="badge-gold">{describeBuild(build)}</Badge>
 			</div>
-			<p id={hint} className="muted">
+			<p id={hint} className="muted text-muted">
 				Hover an item in game or on the trade site, press Ctrl+C and paste it here. PoB calculates your build
 				with and without it in this browser. Your draft stays the same until you choose Equip.
 			</p>
@@ -153,7 +162,7 @@ export function TryDrop({ build, apply }: DraftProps) {
 			>
 				<label>
 					Copied item
-					<textarea
+					<Textarea
 						value={text}
 						rows={8}
 						maxLength={20_000}
@@ -177,41 +186,38 @@ export function TryDrop({ build, apply }: DraftProps) {
 				</label>
 				{'error' in plan ? (
 					plan.error && (
-						<p role="alert" className="error">
+						<p role="alert" className="error text-[#ffb0a7]">
 							{plan.error}
 						</p>
 					)
 				) : (
-					<label className="try-drop-slot">
-						{choice ? 'Slot' : 'Slot · detected'}
-						<select
-							value={plan.slot}
-							onChange={event => {
-								setChoice(event.target.value)
-								start(text, event.target.value)
-							}}
-						>
-							{plan.slots.map(slot => (
-								<option key={slot} value={slot}>
-									{slotLabel(slot)} · {worn.get(slot)?.name || 'empty'}
-								</option>
-							))}
-						</select>
-					</label>
+					<Select
+						className="try-drop-slot"
+						label={choice ? 'Slot' : 'Slot · detected'}
+						value={plan.slot}
+						onChange={slot => {
+							setChoice(slot)
+							start(text, slot)
+						}}
+						options={plan.slots.map(slot => ({
+							value: slot,
+							label: `${slotLabel(slot)} · ${worn.get(slot)?.name || 'empty'}`
+						}))}
+					/>
 				)}
 				<div className="actions">
-					<button type="submit" className="primary-button" disabled={'error' in plan || trial.isPending}>
+					<Button type="submit" variant="primary" disabled={'error' in plan || trial.isPending}>
 						Compare
-					</button>
+					</Button>
 					{trial.isPending && (
-						<button type="button" className="outline-button" onClick={trial.reset}>
+						<Button type="button" variant="outline" onClick={trial.reset}>
 							Cancel
-						</button>
+						</Button>
 					)}
 					{text && (
-						<button
+						<Button
 							type="button"
-							className="quiet-button"
+							variant="quiet"
 							onClick={() => {
 								setText('')
 								setChoice('')
@@ -219,7 +225,7 @@ export function TryDrop({ build, apply }: DraftProps) {
 							}}
 						>
 							Clear
-						</button>
+						</Button>
 					)}
 				</div>
 			</form>
@@ -247,11 +253,11 @@ export function TryDrop({ build, apply }: DraftProps) {
 				<p role="status">PoB is calculating your build with and without {plan.drop.name}…</p>
 			)}
 			{trial.error && (
-				<p role="alert" className="error">
+				<p role="alert" className="error text-[#ffb0a7]">
 					No result. {trial.error.message} Vaalglass gives no verdict without a PoB calculation.
 				</p>
 			)}
 			{trial.data?.source === build.xml && <Result trial={trial.data} onEquip={equip} />}
-		</section>
+		</Panel>
 	)
 }

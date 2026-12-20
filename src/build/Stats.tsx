@@ -1,5 +1,6 @@
 import { Fragment, useId } from 'react'
 import './stats.css'
+import { Panel } from '../ui/panel'
 
 type Stats = Record<string, number>
 type Format = (value: number) => string
@@ -205,7 +206,7 @@ function StatRow({ row, stats }: { row: Row; stats: Stats }) {
 export function StatsPanel({ stats }: { stats: Stats }) {
 	const sections = SECTIONS.filter(section => section.rows.some(row => visible(row, stats).length))
 	return (
-		<section className="panel stats-panel">
+		<Panel className="stats-panel">
 			<h2>Stats</h2>
 			{sections.map(section => (
 				<div key={section.title} className="stats-group">
@@ -217,6 +218,6 @@ export function StatsPanel({ stats }: { stats: Stats }) {
 					</dl>
 				</div>
 			))}
-		</section>
+		</Panel>
 	)
 }

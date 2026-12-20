@@ -227,7 +227,7 @@ export function evaluate(check: Check, filters: Filters) {
 
 /** One line for the in-game tag, with the suggested filters. */
 export function summary(check: Check) {
-	if (check.error) return 'Price unavailable · see Vaalglass'
+	if (check.error) return check.error
 	const { matches, range, reason } = evaluate(check, defaults(check))
 	return `${range ? span(range) : reason} · ${matches.length} of ${check.listings.length}`
 }

@@ -88,11 +88,10 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
-test('prices exchange goods by league and currency, with dated history and no listings', async () => {
+test('prices exchange goods by league and currency, with dated history', async () => {
 	const runes = await marketPrices(undefined, 'Runes', 'exalted')
 	assert.equal(runes.league, league)
 	assert.equal(runes.currency, 'exalted')
-	assert.equal(runes.listings.available, false)
 	assert.ok(!Number.isNaN(Date.parse(runes.observed_at)))
 	assert.deepEqual(
 		runes.prices.map(price => [price.name, price.value, price.change_7d_percent]),
@@ -187,7 +186,6 @@ test('values the exchange parts of a build and ranks an upgrade by its cost', as
 			["Ahn's Citadel", 'LineageSupportGems', 2]
 		]
 	)
-	assert.equal(value.listings.available, false)
 
 	const upgrade = await compareUpgrade(baseline, candidate, league, 'exalted', 10)
 	assert.deepEqual(upgrade.cost, { value: 10, estimated: false })

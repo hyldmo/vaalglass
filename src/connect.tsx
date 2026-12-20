@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useAccount } from './lib/account'
 import { authClient } from './lib/auth'
+import { Button, buttonClass } from './ui/button'
+import { Page } from './ui/page'
+import { Panel } from './ui/panel'
 
 export function meta() {
 	return [{ title: 'Connect an app · Vaalglass' }]
@@ -49,15 +52,15 @@ export default function Connect() {
 	}
 
 	return (
-		<main className="page">
+		<Page>
 			<h1>{consent ? 'Allow account access' : 'Connect an app'}</h1>
 			{(error || accountError) && (
-				<p className="error" role="alert">
+				<p className="error text-[#ffb0a7]" role="alert">
 					{error || accountError}
 				</p>
 			)}
 			{connection && (
-				<section className="panel">
+				<Panel>
 					<p>
 						<strong>{connection.destination}</strong> requests read access to your saved builds and loot
 						filters.
@@ -66,33 +69,23 @@ export default function Connect() {
 					<div className="actions">
 						{consent && user ? (
 							<>
-								<button
-									type="button"
-									className="primary-button"
-									disabled={busy}
-									onClick={() => decide(true)}
-								>
+								<Button type="button" variant="primary" disabled={busy} onClick={() => decide(true)}>
 									Allow
-								</button>
-								<button
-									type="button"
-									className="outline-button"
-									disabled={busy}
-									onClick={() => decide(false)}
-								>
+								</Button>
+								<Button type="button" variant="outline" disabled={busy} onClick={() => decide(false)}>
 									Deny
-								</button>
+								</Button>
 							</>
 						) : user && connection.resume ? (
-							<a className="primary-button" href={connection.resume}>
+							<a className={buttonClass.primary} href={connection.resume}>
 								Continue
 							</a>
 						) : null}
 						{button}
 					</div>
 					{form}
-				</section>
+				</Panel>
 			)}
-		</main>
+		</Page>
 	)
 }

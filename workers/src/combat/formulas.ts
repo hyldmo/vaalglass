@@ -1,5 +1,5 @@
 // Every formula mirrors a calculation in the pinned PoB2 release. Sources point at the exact lines.
-const commit = '3d6df1a6600976d50131baa5698e606f31e51db5'
+const commit = 'fe64d19f40608af7595d4a737441c7651aa33e2f'
 
 function source(file: string, lines: string) {
 	const [from, to] = lines.split('-')
@@ -47,8 +47,8 @@ function ailment(
 		sources: [
 			source('Modules/Data.lua', '279-284'),
 			source('Data/Misc.lua', constants),
-			source('Modules/Data.lua', '456-476'),
-			source('Modules/CalcOffence.lua', '5720-5725')
+			source('Modules/Data.lua', '461-480'),
+			source('Modules/CalcOffence.lua', '5849-5854')
 		],
 		notes: [
 			ailmentNote,
@@ -87,7 +87,7 @@ export const formulas: Formula[] = [
 			input('cap', 'Critical hit chance cap %', 100),
 			input('hit_chance', 'Chance to hit %', 100)
 		],
-		sources: [source('Modules/CalcOffence.lua', '4049-4061')],
+		sources: [source('Modules/CalcOffence.lua', '4131-4143')],
 		notes: ['A critical hit that fails its second accuracy check becomes a normal hit.'],
 		evaluate: ({ base, increased, more, cap, hit_chance }) => {
 			const chance = Math.min(Math.round(base * (1 + increased / 100) * more * 100) / 100, cap)
@@ -102,7 +102,7 @@ export const formulas: Formula[] = [
 			input('chance', 'Effective critical hit chance %', 20),
 			input('bonus', 'Critical damage bonus %', 100)
 		],
-		sources: [source('Modules/CalcOffence.lua', '4199-4202'), source('Data/Misc.lua', '297')],
+		sources: [source('Modules/CalcOffence.lua', '4281-4284'), source('Data/Misc.lua', '297')],
 		notes: ['Players start with a 100% critical damage bonus.'],
 		evaluate: ({ chance, bonus }) => {
 			const multiplier = 1 + Math.max(0, bonus / 100)
@@ -176,7 +176,7 @@ export const formulas: Formula[] = [
 			input('maximum', 'Maximum resistance %', 75)
 		],
 		sources: [
-			source('Modules/CalcOffence.lua', '829-842'),
+			source('Modules/CalcOffence.lua', '845-858'),
 			source('Modules/Data.lua', '256-257'),
 			source('Data/Misc.lua', '286')
 		],
@@ -202,7 +202,7 @@ export const formulas: Formula[] = [
 			input('taken_increased', 'Enemy increased damage taken %'),
 			input('taken_more', 'Enemy more damage taken multiplier', 1)
 		],
-		sources: [source('Modules/CalcOffence.lua', '6366-6376')],
+		sources: [source('Modules/CalcOffence.lua', '6500-6510')],
 		notes: ['Enemy resistance is used as entered. Use the resistance formula for the clamp.'],
 		evaluate: ({ base, increased, more, resistance, taken_increased, taken_more }) => ({
 			damage_per_second:
@@ -233,7 +233,7 @@ export const formulas: Formula[] = [
 		],
 		sources: [
 			source('Modules/CalcDefence.lua', '40-47'),
-			source('Modules/CalcDefence.lua', '1509-1523'),
+			source('Modules/CalcDefence.lua', '1511-1525'),
 			source('Data/Misc.lua', '124')
 		],
 		notes: ['Flat evade chance modifiers and entropy are not included.'],
@@ -257,8 +257,8 @@ export const formulas: Formula[] = [
 			input('physical', 'Physical part of the hit damage taken')
 		],
 		sources: [
-			source('Modules/CalcDefence.lua', '2726-2738'),
-			source('Modules/CalcDefence.lua', '2802-2810'),
+			source('Modules/CalcDefence.lua', '2729-2741'),
+			source('Modules/CalcDefence.lua', '2805-2813'),
 			source('Modules/Data.lua', '294-295')
 		],
 		notes: ['PoB also applies melee and physical multipliers for the configured damage type and stun avoidance.'],
@@ -280,7 +280,7 @@ export const formulas: Formula[] = [
 			input('flat', 'Additional damage reduction %'),
 			input('cap', 'Damage reduction cap %', 90)
 		],
-		sources: [source('Modules/CalcDefence.lua', '3696-3725')],
+		sources: [source('Modules/CalcDefence.lua', '3716-3745')],
 		notes: ['Covers one damage type without conversion, flat damage taken or damage taken multipliers.'],
 		evaluate: ({ pool, armour, resistance, flat, cap }) => {
 			const unmitigated = pool / (1 - resistance / 100)

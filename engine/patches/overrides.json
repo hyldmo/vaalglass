@@ -1,1 +1,19 @@
-[]
+[
+	{
+		"kind": "skill",
+		"id": "ChargeRegulationPlayer",
+		"changes": {
+			"statSets.1.statMap.charge_mastery_crit_chance_+%_final_with_power_charges": null,
+			"statSets.1.statMap.charge_mastery_crit_chance_+%_with_power_charges": {
+				"1": {
+					"name": "CritChance",
+					"type": "INC",
+					"flags": 0,
+					"keywordFlags": 0,
+					"1": { "type": "StatThreshold", "stat": "PowerCharges", "threshold": 1 },
+					"2": { "type": "GlobalEffect", "effectType": "Buff", "effectName": "Charge Infusion" }
+				}
+			}
+		}
+	}
+]

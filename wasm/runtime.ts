@@ -34,6 +34,8 @@ export type Result = {
 	version: Version
 	assumptions: string[]
 	unsupported: string[]
+	/** Configuration options that PoB shows because of the build, with the value it calculates with. */
+	options?: Record<string, boolean | number | string>
 	upgrades?: { tested: number; skipped: number; singles: UpgradePlan[]; plans: UpgradePlan[] }
 	/** Wasm memory after the job. Memory never shrinks, so this is the job's peak. */
 	memoryBytes: number
@@ -276,6 +278,7 @@ export async function run(
 			...version.limitations
 		],
 		unsupported: result.unsupported,
+		options: result.options,
 		...(job.upgrades ? { upgrades: result.upgrades } : {}),
 		memoryBytes: exports.memory.buffer.byteLength
 	}

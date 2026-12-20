@@ -38,6 +38,8 @@ export const calculation = z.object({
 	version,
 	assumptions: z.array(z.string()),
 	unsupported: z.array(z.string()),
+	// Calculator bundles built before this field return no options.
+	options: z.record(z.string(), z.union([z.boolean(), z.number(), z.string()])).optional(),
 	upgrades: z
 		.object({
 			tested: z.number(),

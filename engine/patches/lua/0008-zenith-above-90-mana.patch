@@ -1,0 +1,27 @@
+diff --git a/src/Data/SkillStatMap.lua b/src/Data/SkillStatMap.lua
+index 087081a..5c95621 100644
+--- a/src/Data/SkillStatMap.lua
++++ b/src/Data/SkillStatMap.lua
+@@ -2558,7 +2558,7 @@ return function(mod, flag, skill)
+ 	mod("ChaosMax", "BASE", nil, 0, KeywordFlag.Spell),
+ },
+ ["support_spell_damage_+%_final_while_above_90%_maximum_mana"] = {
+-	mod("Damage", "MORE", nil, 0, KeywordFlag.Spell, { type = "Condition", var = "FullMana"}),
++	mod("Damage", "MORE", nil, 0, KeywordFlag.Spell, { type = "Condition", varList = { "FullMana", "Above90Mana" } }),
+ },
+ ["support_anticipation_rapid_fire_count"] = {
+ 	mod("SealCount", "BASE", nil),
+diff --git a/src/Modules/ConfigOptions.lua b/src/Modules/ConfigOptions.lua
+index 56c6ec1..0094853 100644
+--- a/src/Modules/ConfigOptions.lua
++++ b/src/Modules/ConfigOptions.lua
+@@ -75,6 +75,9 @@ local configSettings = {
+ 	{ var = "conditionFullMana", type = "check", label = "Are you always on Full ^x7070FFMana?", ifCond = "FullMana", apply = function(val, modList, enemyModList)
+ 		modList:NewMod("Condition:FullMana", "FLAG", true, "Config")
+ 	end },
++	{ var = "conditionAbove90Mana", type = "check", label = "Are you above 90% of maximum ^x7070FFMana?", ifCond = "Above90Mana", apply = function(val, modList, enemyModList)
++		modList:NewMod("Condition:Above90Mana", "FLAG", true, "Config")
++	end },
+ 	{ var = "conditionHighMana", type = "check", label = "Are you always on High ^x7070FFMana?", ifCond = "HighMana", apply = function(val, modList, enemyModList)
+ 		modList:NewMod("Condition:HighMana", "FLAG", true, "Config")
+ 	end },

@@ -34,7 +34,21 @@ const cases: { build: string; request?: Partial<Job> }[] = [
 	{ build: 'three-sets.xml', request: { weaponSet: 2, skill: 2 } },
 	{ build: 'twister-spear.xml' },
 	{ build: 'thorns-belt.xml' },
-	{ build: 'skill-groups.xml', request: { skill: 2 } }
+	{ build: 'skill-groups.xml', request: { skill: 2 } },
+	{ build: 'leviathan.xml' },
+	{ build: 'leviathan.xml', request: { configuration: { multiplierLeviathanScale: 0 } } },
+	{ build: 'treefingers-rage.xml' },
+	{ build: 'barrage-bow.xml' },
+	{ build: 'long-fuse.xml' },
+	{ build: 'charge-regulation.xml', request: { configuration: { usePowerCharges: true } } },
+	{ build: 'rage-loss.xml', request: { configuration: { multiplierRage: 10 } } },
+	{ build: 'zenith-mana.xml', request: { configuration: { conditionAbove90Mana: true } } },
+	{ build: 'uruks-smelting.xml', request: { configuration: { multiplierUruksSmeltingStacks: 4 } } },
+	{ build: 'dark-effigy.xml' },
+	{
+		build: 'elemental-confluence.xml',
+		request: { configuration: { conditionEnemyIgnited: true, conditionEnemyShocked: true } }
+	}
 ]
 const recorded = [
 	'Life',
@@ -54,7 +68,11 @@ const recorded = [
 	'CritChance',
 	'TotalDPS',
 	'CombinedDPS',
-	'FullDPS'
+	'FullDPS',
+	'StrRequirementsOnWeapon 1',
+	'MaximumRage',
+	'InherentRageLossDelay',
+	'InherentRageLoss'
 ]
 
 async function run(tree: string, build: string, request: Partial<Job> = {}): Promise<Result> {

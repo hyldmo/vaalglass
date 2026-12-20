@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { NormalizedBuild } from '../build'
 import type { categories, currencies } from './market'
+import { buildRolls, shoppingSearch, uniqueSearch } from './price'
 
 const api = 'https://poe.ninja/poe2/api'
 const userAgent = 'Vaalglass/1.0 (contact: https://github.com/hyldmo/vaalglass/issues)'
@@ -483,6 +484,94 @@ export async function valueBuild(
 	const prices = await priceTable(league, currency, [build], sources)
 	const { observed_at, stale } = prices
 	return { league, currency, source, observed_at, stale, ...appraise(build, prices) }
+}
+
+const GEAR: Record<string, string> = {
+	Helmet: 'armour.helmet',
+	'Body Armour': 'armour.chest',
+	Gloves: 'armour.gloves',
+	Boots: 'armour.boots',
+	Amulet: 'accessory.amulet',
+	Ring: 'accessory.ring',
+	Belt: 'accessory.belt'
+}
+
+/**
+ * The unique and rare items of a target build that the current build lacks, in buying order: weapons, then other
+ * uniques, then rares, cheapest first. Uniques, socketed goods and gems get market prices. No source prices a rare, so
+ * each one gets a trade search for its own rolls and the total is a lower bound.
+ */
+export async function planGear(
+	target: BuildParts,
+	current: (BuildParts & Pick<NormalizedBuild, 'level'>) | undefined,
+	leagueName: string | undefined,
+	currency: Currency,
+	budget?: number,
+	sources: Sources = {}
+) {
+	const league = sources.quotes && leagueName ? leagueName : await resolveLeague(leagueName)
+	const prices = await priceTable(league, currency, [target], sources)
+	const { components } = appraise(target, prices)
+	const key = (item: BuildParts['items'][number]) => (item.rarity === 'UNIQUE' ? item.name : item.text)
+	const owned = (current?.items ?? []).map(key)
+	const steps = target.items.flatMap(item => {
+		if (!['UNIQUE', 'RARE'].includes(item.rarity)) return []
+		const have = owned.indexOf(key(item))
+		if (have >= 0) {
+			// Each owned item covers one slot, so a second Greentusk still needs buying.
+			owned.splice(have, 1)
+			return []
+		}
+		const parts = components.filter(part => part.slot === item.slot)
+		const step = {
+			slot: item.slot,
+			item: item.name,
+			base: item.base,
+			rarity: item.rarity,
+			price: parts.find(part => part.category.startsWith('Unique'))?.value ?? null,
+			socketed: parts
+				.filter(part => !part.category.startsWith('Unique'))
+				.map(({ name, quantity, value }) => ({ name, quantity, value })),
+			requires_level: Number(/^LevelReq: (\d+)/m.exec(item.text)?.[1]) || null
+		}
+		if (item.rarity === 'UNIQUE') return [{ ...step, search: uniqueSearch(league, item.name, item.base) }]
+		const mods = buildRolls(item.text)
+		// shortcut: a weapon search keeps the exact base, so it shows no lower base for a character below its level.
+		// Map weapon classes to trade categories from the catalog when that is needed.
+		const category = GEAR[item.slot.replace(/ \d$/, '')]
+		const { url, look_for } = shoppingSearch(league, category ? undefined : item.base, mods, {
+			category,
+			level: category ? current?.level : undefined
+		})
+		return [{ ...step, search: url, look_for, mods: mods.map(mod => mod.display) }]
+	})
+	const rank = (step: (typeof steps)[number]) =>
+		step.slot.startsWith('Weapon') ? 0 : step.rarity === 'UNIQUE' ? 1 : 2
+	steps.sort((a, b) => rank(a) - rank(b) || (a.price ?? Number.MAX_VALUE) - (b.price ?? Number.MAX_VALUE))
+	const known = new Set(current?.skills.flatMap(skill => [skill.name, ...skill.supports]))
+	const gems = components
+		.filter(part => part.slot.startsWith('Skill: ') && !known.has(part.name))
+		.map(({ item, name, value }) => ({ skill: item, name, value }))
+	const total = round(
+		[
+			...steps.flatMap(step => [step.price ?? 0, ...step.socketed.map(part => part.value)]),
+			...gems.map(gem => gem.value)
+		].reduce((sum, value) => sum + value, 0)
+	)
+	return {
+		league,
+		currency,
+		source,
+		observed_at: prices.observed_at,
+		stale: prices.stale,
+		level: current?.level ?? null,
+		steps,
+		gems,
+		total,
+		unpriced: steps.filter(step => step.price === null).length,
+		budget: budget ?? null,
+		remaining: budget === undefined ? null : round(budget - total)
+	}
 }
 
 /** Compares two builds' stats against the cost of moving from one to the other. */

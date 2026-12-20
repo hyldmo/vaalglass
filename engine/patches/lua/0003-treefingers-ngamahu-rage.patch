@@ -1,0 +1,43 @@
+diff --git a/src/Modules/CalcPerform.lua b/src/Modules/CalcPerform.lua
+index 3532ce4..699c2ed 100644
+--- a/src/Modules/CalcPerform.lua
++++ b/src/Modules/CalcPerform.lua
+@@ -2147,6 +2147,7 @@ function calcs.perform(env, skipEHP)
+ 			end
+ 		end
+ 		local ignoreAttrReq = modDB:Flag(nil, "IgnoreAttributeRequirements")
++		local ignoreMainHandStr = modDB:Flag(nil, "IgnoreMainHandStrRequirement")
+ 		local strengthSatisfiesMeleeFlag = modDB:Flag(nil, "StrengthSatisfiesMeleeWeaponsAndSkills")
+ 		for _, attr in ipairs(attrTable) do
+ 			local breakdownAttr = attr
+@@ -2167,7 +2168,9 @@ function calcs.perform(env, skipEHP)
+ 					local req = 0
+ 					if reqSource.source == "Item" then
+ 						if reqSource.sourceItem.base.weapon then
+-							req = m_floor(reqSource[attr] * reqMultWeapon)
++							if not (ignoreMainHandStr and attr == "Str" and reqSource.sourceSlot == "Weapon 1") then
++								req = m_floor(reqSource[attr] * reqMultWeapon)
++							end
+ 						else
+ 							req = m_floor(reqSource[attr] * reqMultItem)
+ 						end
+diff --git a/src/Modules/ModParser.lua b/src/Modules/ModParser.lua
+index c90167e..d1d5966 100644
+--- a/src/Modules/ModParser.lua
++++ b/src/Modules/ModParser.lua
+@@ -2634,6 +2634,7 @@ local specialModList = {
+ 	["critical hits inflict scorch, brittle and sapped"] = { flag("CritAlwaysAltAilments") },
+ 	["you take (%d+)%% of damage from blocked hits"] = function(num) return { mod("BlockEffect", "BASE", num) } end,
+ 	["ignore attribute requirements"] = { flag("IgnoreAttributeRequirements") },
++	["ignore strength requirements of main hand weapon"] = { flag("IgnoreMainHandStrRequirement") },
+ 	["gain no inherent bonuses from attributes"] = { flag("NoAttributeBonuses") },
+ 	["gain no inherent bonuses from strength"] = { flag("NoStrengthAttributeBonuses") },
+ 	["gain no inherent bonuses from dexterity"] = { flag("NoDexterityAttributeBonuses") },
+@@ -5648,6 +5649,7 @@ local specialModList = {
+ 	["recover an additional (%d+)%% of flask's life recovery amount over 10 seconds if used while not on full life"] = function(num) return {
+ 		mod("FlaskAdditionalLifeRecovery", "BASE", num)
+ 	} end,
++	["grants up to your maximum rage on use"] = { flag("Condition:CanGainRage") },
+ 	["creates a smoke cloud on use"] = { },
+ 	["creates chilled ground on use"] = { },
+ 	["creates consecrated ground on use"] = { },

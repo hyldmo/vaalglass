@@ -395,7 +395,7 @@ export default function Build() {
 							</TabsPanel>
 							<TabsPanel value="conditions" className="build-tabpanel">
 								<SetBar kind="config" build={build} apply={apply} />
-								<Conditions build={build} apply={apply} />
+								<Conditions build={build} apply={apply} options={skillStats.options} />
 							</TabsPanel>
 						</Tabs>
 					</Panel>

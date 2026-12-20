@@ -126,3 +126,119 @@ save("three-sets.xml", function(xml)
 	xml = xml:gsub('(<PlayerStat stat="Life" value=")[^"]*"', '%11"', 1)
 	return xml:gsub("</PathOfBuilding2>", '<VaalglassFixture purpose="Unknown section that exporters must keep."/>\n</PathOfBuilding2>')
 end)
+
+local plated = "Rarity: NORMAL\nPlated Mace\nQuality: 0"
+local bow = "Rarity: NORMAL\nShortbow\nQuality: 0"
+local wand = "Rarity: NORMAL\nBone Wand\nQuality: 0"
+
+local function mainSkillName()
+	local mainSkill = build.calcsTab.mainEnv.player.mainSkill
+	return mainSkill and mainSkill.activeEffect.grantedEffect.name
+end
+
+-- vg-0003: Treefingers and Ngamahu's Chosen. Clean PoB2 v0.27.0 parses neither line.
+start(90)
+build.skillsTab:PasteSocketGroup("Boneshatter 20/0  1")
+addItem(plated, "Weapon 1")
+addItem(plated, "Weapon 2")
+addItem(table.concat({
+	"Rarity: UNIQUE",
+	"Treefingers",
+	"Riveted Mitts",
+	"45% increased Armour",
+	"Adds 8 to 14 Physical Damage to Attacks",
+	"5% reduced Attack Speed",
+	"+18 to Strength",
+	"25% increased Stun Buildup",
+	"Ignore Strength Requirements of main hand Weapon",
+}, "\n"))
+addItem("Rarity: RARE\nFixture Strap\nUtility Belt\nImplicits: 1\nHas 2 Charm Slots\n+40 to maximum Life")
+addItem(table.concat({
+	"Rarity: UNIQUE",
+	"Ngamahu's Chosen",
+	"Ruby Charm",
+	"Implicits: 1",
+	"Used when you take Fire damage from a Hit",
+	"35% increased maximum Charges",
+	"Grants up to your maximum Rage on use",
+}, "\n"), "Charm 1")
+-- A charm applies its lines only while its slot is active.
+local charmSwitch = build.itemsTab.slots["Charm 1"].controls.activate
+charmSwitch.state = true
+charmSwitch.changeFunc(true)
+frame()
+save("treefingers-rage.xml")
+
+-- vg-0004: Barrage repeats Lightning Arrow. Clean PoB2 v0.27.0 adds a ratio as a percentage.
+start(90)
+build.skillsTab:PasteSocketGroup("Lightning Arrow 20/0  1")
+build.skillsTab:PasteSocketGroup("Barrage 20/0  1")
+addItem(bow)
+build.mainSocketGroup = 1
+save("barrage-bow.xml")
+
+-- vg-0005: Long Fuse I on a grenade. Clean PoB2 v0.27.0 ignores its detonation damage stat.
+start(90)
+build.skillsTab:PasteSocketGroup("Explosive Grenade 20/0  1\nLong Fuse I 1/0  1")
+addItem("Rarity: NORMAL\nMakeshift Crossbow\nQuality: 0")
+save("long-fuse.xml")
+
+-- vg-0006: Charge Regulation with a spell. Clean PoB2 v0.27.0 maps the wrong Power Charge stat key.
+start(90)
+build.skillsTab:PasteSocketGroup("Fireball 20/0  1")
+build.skillsTab:PasteSocketGroup("Charge Regulation 20/0  1")
+addItem(wand)
+build.mainSocketGroup = 1
+save("charge-regulation.xml")
+
+-- vg-0007: Rage from a ring line that clean PoB2 v0.27.0 parses. Its Rage loss constants are out of date.
+start(90)
+build.skillsTab:PasteSocketGroup("Boneshatter 20/0  1")
+addItem(plated, "Weapon 1")
+addItem("Rarity: RARE\nFixture Band\nIron Ring\nGain 3 Rage on Melee Hit\n+30 to maximum Life")
+save("rage-loss.xml")
+
+-- vg-0008: Zenith I on a spell. Clean PoB2 v0.27.0 has no condition for above 90% of maximum Mana.
+start(90)
+build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nZenith I 1/0  1")
+addItem(wand)
+save("zenith-mana.xml")
+
+-- vg-0009: Uruk's Smelting on a physical attack. Clean PoB2 v0.27.0 maps neither of its stats.
+start(90)
+build.skillsTab:PasteSocketGroup("Boneshatter 20/0  1\nUruk's Smelting 1/0  1")
+addItem(plated, "Weapon 1")
+save("uruks-smelting.xml")
+
+-- vg-0010: Dark Effigy's Vile Effusion against an enemy with no Chaos damage over time Debuff.
+start(90)
+build.skillsTab:PasteSocketGroup("Dark Effigy 20/0  1")
+addItem(wand)
+build.skillsTab.socketGroupList[1].mainActiveSkill = 2
+build.buildFlag = true
+frame()
+assert(mainSkillName() == "Vile Effusion", "Vile Effusion is not the main skill: " .. tostring(mainSkillName()))
+save("dark-effigy.xml")
+
+-- vg-0011: Elemental Confluence on an attack. Clean PoB2 v0.27.0 ignores its damage per Elemental Ailment.
+start(90)
+build.skillsTab:PasteSocketGroup("Boneshatter 20/0  1\nElemental Confluence 1/0  1")
+addItem(plated, "Weapon 1")
+save("elemental-confluence.xml")
+
+-- Regression: The Leviathan, with its Leviathan Scale and Lightning Resistance lines.
+start(90)
+build.skillsTab:PasteSocketGroup("Boneshatter 20/0  1")
+addItem(plated, "Weapon 1")
+addItem(table.concat({
+	"Rarity: UNIQUE",
+	"The Leviathan",
+	"Chieftain Cuirass",
+	"200% increased Armour",
+	"+30 to Spirit",
+	"+40% to Fire and Cold Resistances",
+	"Gain 1 Leviathan Scale every 4 seconds",
+	"Gain 3 Leviathan Scales for each Endurance Charge you consume",
+	"You have no Lightning Resistance",
+}, "\n"))
+save("leviathan.xml")

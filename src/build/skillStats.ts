@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
-import type { NormalizedBuild } from '../../workers/src/build'
+import type { ConfigValue, NormalizedBuild } from '../../workers/src/build'
 import { engineOptions } from '../../workers/src/combat/service'
 import { browserCalculator } from '../combat/local'
 import { useBuild } from '../lib/build'
 
-export type SkillStats = { bySkill: Map<number, Record<string, number>>; pending: boolean; error?: Error }
+export type SkillStats = {
+	bySkill: Map<number, Record<string, number>>
+	/** Configuration options that PoB shows for the main skill, with the value it calculates with. */
+	options?: Record<string, ConfigValue>
+	pending: boolean
+	error?: Error
+}
 
 // One PoB job takes several seconds and a few hundred MiB, so two run at once and each result shows as it lands.
 const PARALLEL = 2
 const DEBOUNCE_MS = 800
 const idle: SkillStats = { bySkill: new Map(), pending: false }
 // The last finished run, so returning to the page does not recalculate an unchanged build.
-let last: { key: string; bySkill: SkillStats['bySkill'] } | undefined
+let last: { key: string; bySkill: SkillStats['bySkill']; options: SkillStats['options'] } | undefined
 
 /** Fresh PoB output for every enabled skill group with an active gem, keyed by 1-based group index. */
 export function useSkillStats(build: NormalizedBuild | null): SkillStats {
@@ -31,20 +37,29 @@ export function useSkillStats(build: NormalizedBuild | null): SkillStats {
 			return
 		}
 		if (last?.key === key) {
-			setState({ bySkill: last.bySkill, pending: false })
+			setState({ bySkill: last.bySkill, options: last.options, pending: false })
 			return
 		}
-		setState({ bySkill: new Map(), pending: true })
+		// Keep the previous options until the main skill recalculates, so the Conditions tab does not jump after each edit.
+		setState(previous => ({ bySkill: new Map(), options: previous.options, pending: true }))
 		const controller = new AbortController()
 		const calculate = browserCalculator(controller.signal, revision)
 		const bySkill = new Map<number, Record<string, number>>()
+		const main = queue[0]
+		let options: SkillStats['options']
 		async function next(): Promise<void> {
 			const skill = queue.shift()
 			if (skill === undefined || controller.signal.aborted || !build) return
 			try {
 				const [result] = await calculate([engineOptions(build, { build: build.xml, skill, clean: false })])
 				bySkill.set(skill, result.stats)
-				if (!controller.signal.aborted) setState({ bySkill: new Map(bySkill), pending: true })
+				if (skill === main) options = result.options
+				if (!controller.signal.aborted)
+					setState(previous => ({
+						bySkill: new Map(bySkill),
+						options: skill === main ? options : previous.options,
+						pending: true
+					}))
 			} catch (error) {
 				// Nothing calculated yet means the calculator itself is unavailable. A later failure skips one skill.
 				if (!bySkill.size) throw error
@@ -56,8 +71,8 @@ export function useSkillStats(build: NormalizedBuild | null): SkillStats {
 				Promise.all(Array.from({ length: PARALLEL }, next)).then(
 					() => {
 						if (controller.signal.aborted) return
-						last = { key, bySkill }
-						setState({ bySkill, pending: false })
+						last = { key, bySkill, options }
+						setState({ bySkill, options, pending: false })
 					},
 					(error: unknown) => {
 						if (controller.signal.aborted) return

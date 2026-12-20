@@ -1,0 +1,32 @@
+diff --git a/src/Data/SkillStatMap.lua b/src/Data/SkillStatMap.lua
+index 087081a..c67d21f 100644
+--- a/src/Data/SkillStatMap.lua
++++ b/src/Data/SkillStatMap.lua
+@@ -3269,6 +3269,13 @@ return function(mod, flag, skill)
+ ["armour_break_fire_damage_%_dealt_as_armour_break"] = {
+ 	flag("Condition:CanArmourBreak", { type = "GlobalEffect", effectType = "Buff", effectName = "ArmourBreak" }),
+ },
++["support_increased_armour_break_armour_break_amount_+%_final"] = {
++	mod("ArmourBreakEffect", "MORE", nil),
++},
++["support_demolisher_physical_damage_taken_+%_on_fully_armour_breaking_up_to_20%"] = {
++	flag("Condition:CanApplyUruksSmelting", { type = "GlobalEffect", effectType = "Buff", effectName = "Uruk's Smelting" }),
++	mod("PhysicalDamageTaken", "INC", nil, 0, 0, { type = "GlobalEffect", effectType = "Debuff", effectName = "Uruk's Smelting" }, { type = "Multiplier", var = "UruksSmeltingStacks", limit = 20, limitTotal = true }),
++},
+ --
+ -- Spectre or Minion-specific stats
+ --
+diff --git a/src/Modules/ConfigOptions.lua b/src/Modules/ConfigOptions.lua
+index 56c6ec1..6193d3e 100644
+--- a/src/Modules/ConfigOptions.lua
++++ b/src/Modules/ConfigOptions.lua
+@@ -1691,6 +1691,9 @@ Huge sets the radius to 11.
+ 		enemyModList:NewMod("Multiplier:ArmourBreakStack", "BASE", val, "ArmourBreak", { type = "Condition", var = "ArmourBroken" })
+ 		enemyModList:NewMod("Armour", "BASE", -1, "ArmourBreak", { type = "Multiplier", var = "ArmourBreakStack" }, { type = "GlobalEffect", effectType= "Debuff", effectName = "ArmourBreak" })
+ 	end },
++	{ var = "multiplierUruksSmeltingStacks", type = "count", label = "# of Uruk's Smelting Stacks:", ifFlag = "Condition:CanApplyUruksSmelting", tooltip = "Fully Breaking Armour with a skill supported by Uruk's Smelting permanently increases Physical Damage taken by 5%, up to 20% (4 stacks).", apply = function(val, modList, enemyModList)
++		enemyModList:NewMod("Multiplier:UruksSmeltingStacks", "BASE", m_max(m_min(val, 4), 0), "Uruk's Smelting", { type = "Condition", var = "Effective" })
++	end },
+ 	{ var = "conditionEnemyCursed", type = "check", label = "Is the enemy Cursed?", ifEnemyCond = "Cursed", tooltip = "The enemy will automatically be considered to be Cursed if you have at least one curse enabled,\nbut you can use this option to force it if necessary.", apply = function(val, modList, enemyModList)
+ 		enemyModList:NewMod("Condition:Cursed", "FLAG", true, "Config", { type = "Condition", var = "Effective" })
+ 	end },

@@ -62,7 +62,7 @@ The listings come from [StashSage](https://rheinze08.github.io/StashSage/). Vaal
 
 ## Use Vaalglass with an MCP client
 
-In **Integrations**, select **Copy MCP URL**. Add it to ChatGPT as a custom MCP server with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` if your client asks for default scopes. Sign in to Vaalglass and approve access. Then ask your client to find a build or loot filter saved to your account, inspect the build's gear and skills, or edit a copy of the filter.
+In **Integrations**, select **Copy MCP URL**. Add it to ChatGPT as a custom MCP server with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` if your client asks for default scopes. Sign in to Vaalglass and approve access. Then ask your client to find a build or loot filter saved to your account, inspect the build's gear and skills, or edit a copy of the filter. Give it a build you want to copy, such as a poe.ninja character, and it can plan what to buy first.
 
 For builds, start with `health_check` and choose `analyze_build` or `optimize_for_goal`. Your client sends submitted content to the server. For fresh stats, use **Combat** with a compatible calculator, export a snapshot and pass it to `pob_get_calcs` as `snapshot`. Share only the information you want your client and the service to process.
 

@@ -7,7 +7,16 @@ import { MAX_CONTENT_CHARS } from '../build/codec'
 import { calculation } from '../engine'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
-import { compareUpgrade, exchangeHour, leagues, marketPrices, priceHistory, upgradePrices, valueBuild } from './economy'
+import {
+	compareUpgrade,
+	exchangeHour,
+	leagues,
+	marketPrices,
+	planGear,
+	priceHistory,
+	upgradePrices,
+	valueBuild
+} from './economy'
 import { gameState, readClientLog, readGameConfig } from './game'
 import { mappingPlan } from './mapping'
 import { categories, currencies } from './market'
@@ -147,6 +156,33 @@ export function register(mcp: McpServer, env: Bindings) {
 		'Estimate improvement per currency, using saved stats. For a fresh calculation use the browser Market page.',
 		upgradeArgs,
 		input => upgrade(input, db)
+	)
+	addTool(
+		mcp,
+		'plan_gear',
+		'Plan how to buy the gear of a target build, such as a poe.ninja character. Lists each unique and rare item that your current build lacks: weapons first, then other uniques, then rares, cheapest first. Uniques, socketed goods and gems get market prices. A rare gets a trade search for its own rolls and no price, so the total is a lower bound. Jewels and magic items are left out.',
+		{
+			target: build.describe(
+				'Path of Building XML or share code of the build to copy. For a link like https://poe.ninja/poe2/pob/<id>, fetch https://poe.ninja/poe2/pob/raw/<id> and pass that text.'
+			),
+			current: build
+				.optional()
+				.describe(
+					'Path of Building XML or share code of your own build. The plan skips its items and gems. Armour and jewellery searches stop at its level.'
+				),
+			budget: z.number().positive().optional().describe('What you can spend, in the chosen currency.'),
+			league,
+			currency
+		},
+		async input =>
+			planGear(
+				await parseBuild(input.target),
+				input.current ? await parseBuild(input.current) : undefined,
+				input.league,
+				input.currency,
+				input.budget,
+				{ gems: gems(db) }
+			)
 	)
 	addTool(
 		mcp,

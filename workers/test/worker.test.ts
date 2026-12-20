@@ -129,6 +129,7 @@ test('exposes the tools, resources and prompts only after MCP sign-in', async ()
 			'list_all_supports',
 			'list_all_uniques',
 			'list_neversink_filters',
+			'plan_gear',
 			'plan_mapping',
 			'pob_get_build',
 			'pob_get_calcs',

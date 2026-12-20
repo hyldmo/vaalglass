@@ -100,6 +100,8 @@ curl --fail-with-body --silent --show-error \
 
 The Mapping page combines local PoB calculations with the catalog. `analyze_passive_tree` and `rules.tree` return ordered node IDs in each nearby path. `plan_mapping` accepts a saved build or an unverified Combat snapshot and an optional English Waystone. It also accepts a Waystone alone. The web page and F7 share the [Waystone reader](workers/src/companion/waystones.ts). See the [1.0 clipboard format](https://github.com/Kvan7/Exiled-Exchange-2/issues/1109) and [penetration rules](https://poe2db.tw/us/Resistance_Penetration).
 
+`plan_gear` takes a target build and optionally the player's own build, and returns the unique and rare items to buy in order. Uniques, socketed goods and gems get the same prices as `estimate_build_value`. A rare gets an official trade search built from its own rolls in [price.ts](workers/src/companion/price.ts), and no price. The Worker never runs that search itself. Stat and category IDs come from GGG's `api/trade2/data/stats` and `data/filters`.
+
 `get_live_game_state` parses the submitted log excerpt, including visits grouped by map instance. The Windows helper sends a bounded summary via `helper.reportGame`. Keep seeds and raw lines out of reports. Earlier helpers omit `runs`.
 
 The browser and public MCP endpoint share the PoB parser, rules and calculation contracts. The menu routes are registered in [src/routes.ts](src/routes.ts). IndexedDB stores linked folder handles and local drafts, including the active build, comparison baseline and catalog revision. Explicit account saves use the owner-scoped `savedBuilds` router. Keep private content in POST bodies. Never put a build, raw game file or token in a query key, shared cache, issue draft or log.

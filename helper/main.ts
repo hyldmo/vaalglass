@@ -88,9 +88,11 @@ function save() {
 	renameSync(`${STATE_FILE}.tmp`, STATE_FILE)
 }
 
+// The helper opens its own server, and the official trade site for a search that the player asked for.
 function open(url: string) {
 	const target = new URL(url, server)
-	if (!/^https?:$/.test(target.protocol) || target.origin !== server) return log(`Refused to open ${target.origin}`)
+	if (!(/^https?:$/.test(target.protocol) && [server, 'https://www.pathofexile.com'].includes(target.origin)))
+		return log(`Refused to open ${target.origin}`)
 	// rundll32 passes its own show state to the browser, so it must not start hidden.
 	const [command, ...rest] =
 		process.platform === 'win32'
@@ -467,7 +469,7 @@ async function main() {
 	setInterval(checkUpdate, UPDATE_EVERY)
 	documents = await documentsDir()
 	if (process.platform === 'win32') {
-		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT)
+		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT, open)
 		panels(state.panels !== false, state.prices === true)
 	}
 	await loop()

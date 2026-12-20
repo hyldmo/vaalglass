@@ -40,6 +40,8 @@ SignedUninstaller=yes
 
 [Files]
 Source: "{#SourceDir}\VaalglassHelper.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The helper draws its popups in Cinzel, so the font licence goes with it.
+Source: "{#SourceDir}\..\OFL.txt"; DestDir: "{app}"; DestName: "Cinzel-OFL.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Vaalglass Helper"; Filename: "{app}\VaalglassHelper.exe"

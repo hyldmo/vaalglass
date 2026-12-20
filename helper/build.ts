@@ -31,6 +31,7 @@ if (step === 'identity') {
 		bundle,
 		import.meta.filename,
 		join(here, 'installer.iss'),
+		join(here, 'OFL.txt'),
 		join(here, 'sign.ps1'),
 		join(here, '..', 'public', 'logo.png'),
 		join(here, '..', '.github', 'workflows', 'helper.yml')

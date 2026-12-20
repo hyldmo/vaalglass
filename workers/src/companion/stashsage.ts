@@ -14,7 +14,7 @@ const CLAIM = 30_000
 const ROWS = 200
 
 export type League = { id: string; label: string; trade: string }
-export type Answer = { asOf: string | null; listings: Listing[]; mods?: Mod[]; error?: string }
+export type Answer = { asOf: string | null; estimate?: number; listings: Listing[]; mods?: Mod[]; error?: string }
 
 const request = (key: string, path: string, body?: object) =>
 	fetch(`${STASHSAGE}${path}`, {
@@ -74,6 +74,7 @@ const rowSchema = z.object({
 const envelope = z.object({
 	league: z.object({ id: z.string(), defaulted: z.boolean() }),
 	release: z.object({ training_data_as_of: z.string().nullish() }).nullish(),
+	xgb: z.object({ predictions: z.object({ xgb: z.number().nullish() }).nullish() }).nullish(),
 	target_item: z.object({ mods: z.array(z.unknown()).nullish() }).nullish(),
 	knn: z.object({ neighbors: z.array(z.unknown()) })
 })
@@ -91,9 +92,10 @@ const readMods = (list: unknown[]) => list.flatMap(mod => modSchema.safeParse(mo
 function readAnswer(json: unknown, league: string): Answer | string {
 	const parsed = envelope.safeParse(json)
 	if (!parsed.success) return 'StashSage sent an answer Vaalglass cannot read.'
-	const { league: answered, release, target_item, knn } = parsed.data
+	const { league: answered, release, xgb, target_item, knn } = parsed.data
 	if (answered.id !== league || answered.defaulted) return 'StashSage answered for another league.'
 	const asOf = release?.training_data_as_of
+	const estimate = xgb?.predictions?.xgb
 	const seen = new Set<string>()
 	const listings = knn.neighbors.flatMap(entry => {
 		const row = rowSchema.safeParse(entry).data
@@ -116,6 +118,7 @@ function readAnswer(json: unknown, league: string): Answer | string {
 	})
 	return {
 		asOf: asOf && !Number.isNaN(Date.parse(asOf)) ? asOf : null,
+		estimate: estimate && Number.isFinite(estimate) && estimate > 0 ? estimate : undefined,
 		mods: target_item?.mods ? readMods(target_item.mods) : undefined,
 		listings: listings.slice(0, ROWS)
 	}

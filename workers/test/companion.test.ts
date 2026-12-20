@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
 import { compareUpgrade, marketPrices, priceHistory, upgradePrices, valueBuild } from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
-import { type Check, defaults, evaluate, readItem, statsFor, tradeLink } from '../src/companion/price'
+import { type Check, defaults, evaluate, readItem, statsFor, tradeIds, tradeLink } from '../src/companion/price'
 import { readRewards } from '../src/companion/runeshape'
 import { ringPrediction, ringText } from './stashsage'
 
@@ -465,6 +465,18 @@ test('F7 filters saved listings locally and suggests a range only from four or m
 	])
 	assert.deepEqual(manual, ['Life Regeneration per second ≥ 3'])
 	assert.equal(tradeLink({ ...check, league: '' }, filters).url, null)
+	// The helper passes the trade site's own stat list, so every bound reaches the search. Armour pieces use the (Local) stat.
+	const listed = [
+		{ id: 'explicit.stat_1', text: '# Life Regeneration per second' },
+		{ id: 'explicit.stat_2', text: '# to Armour' },
+		{ id: 'explicit.stat_3', text: '# to Armour (Local)' }
+	]
+	const regen = { ...filters, '# life regeneration per second': { on: true, min: 3 } }
+	assert.deepEqual(tradeLink(check, regen, tradeIds(listed, 'Rings')).manual, [])
+	assert.deepEqual(
+		[tradeIds(listed, 'Gloves')('# to armour'), tradeIds(listed, 'Rings')('# to armour')],
+		['explicit.stat_3', 'explicit.stat_2']
+	)
 
 	// A listing without rolls or base data can match nothing it cannot show, and only listings on the same base set a range.
 	const unknown = { ...check, listings: check.listings.map(({ mods, ...listing }) => listing) }

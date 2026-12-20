@@ -28,6 +28,8 @@ export type Check = {
 	item: Item
 	/** When StashSage assembled the market data, or null when it did not say. */
 	asOf: string | null
+	/** StashSage's own model value in exalted orbs, the Discord bot's first prediction. */
+	estimate?: number
 	listings: Listing[]
 	/** Why StashSage returned no listings. */
 	error?: string
@@ -225,26 +227,93 @@ export function evaluate(check: Check, filters: Filters) {
 	return { stats, matches, range: reason ? null : ([quartile(0.25), quartile(0.75)] as const), reason, invalid }
 }
 
-/** One line for the in-game tag, with the suggested filters. */
-export function summary(check: Check) {
-	if (check.error) return check.error
-	const { matches, range, reason } = evaluate(check, defaults(check))
-	return `${range ? span(range) : reason} · ${matches.length} of ${check.listings.length}`
+/** How old a snapshot is, in whole minutes, hours or days. Null for a date that cannot be read. */
+export function age(iso: string) {
+	const minutes = Math.max(0, (Date.now() - Date.parse(iso)) / 60_000)
+	if (Number.isNaN(minutes)) return null
+	const [value, unit] =
+		minutes < 120 ? [minutes, 'minute'] : minutes < 2880 ? [minutes / 60, 'hour'] : [minutes / 1440, 'day']
+	const whole = Math.floor(value)
+	return `${whole} ${unit}${whole === 1 ? '' : 's'}`
+}
+
+// The in-game card has room for short column heads only.
+const head = (stat: Stat) =>
+	stat.key === TOTAL_RES
+		? 'Ele res'
+		: stat.label
+				.replace(/^maximum /i, '')
+				.replace(/ rating$/i, '')
+				.slice(0, 14)
+
+/**
+ * The in-game card of a check without an error: StashSage's estimate, or else the asks of the similar items, then
+ * your item and the five nearest listings under the two suggested stats. The hosted API sends three similar items,
+ * too few for a filtered range.
+ */
+export function card(check: Check) {
+	const stats = statsFor(check)
+	const columns = Object.keys(defaults(check))
+		.slice(0, 2)
+		.flatMap(key => stats.filter(stat => stat.key === key))
+	const cells = (entry: Parameters<Stat['read']>[0]) =>
+		columns.map(stat => {
+			const value = stat.read(entry)
+			return value === undefined ? '—' : `${Number(value.toFixed(1))}${stat.unit}`
+		})
+	const prices = check.listings.flatMap(listing => (listing.price === null ? [] : [listing.price]))
+	const [low, high] = [Math.min(...prices), Math.max(...prices)]
+	const asks = prices.length ? (low === high ? ask(low) : span([low, high])) : 'No prices'
+	return {
+		price: check.estimate ? `~${ask(check.estimate)}` : asks,
+		source: check.estimate
+			? 'StashSage estimate'
+			: prices.length
+				? `Asks of ${prices.length} similar item${prices.length === 1 ? '' : 's'}`
+				: '',
+		age: check.asOf && age(check.asOf),
+		columns: columns.map(head),
+		own: cells(check.item),
+		rows: check.listings.slice(0, 5).map(listing => ({
+			name: listing.name,
+			values: cells(listing),
+			ask: listing.price === null ? '—' : ask(listing.price)
+		}))
+	}
+}
+
+const ARMOUR = /^(Body Armours|Helmets|Gloves|Boots|Shields|Bucklers|Foci)$/
+const WEAPON = /(Maces|Bows|Crossbows|Quarterstaves|Spears|Swords|Axes|Daggers|Claws|Flails|Wands|Staves|Sceptres)$/
+
+/**
+ * Trade stat IDs for an item's modifiers, from the explicit entries of the trade site's own stat list. The site lists
+ * the defences of armour pieces, and the accuracy and attack speed of weapons, a second time as (Local).
+ */
+export function tradeIds(entries: { id: string; text: string }[], itemClass: string) {
+	const ids = new Map<string, string>()
+	for (const entry of entries) if (!ids.has(normal(entry.text))) ids.set(normal(entry.text), entry.id)
+	return (key: string) => {
+		const local = /armour|evasion|energy shield|block chance/.test(key)
+			? ARMOUR.test(itemClass)
+			: /accuracy|attack speed/.test(key) && WEAPON.test(itemClass)
+		return TRADE_STATS[key] ?? (local ? ids.get(`${key} (local)`) : undefined) ?? ids.get(key)
+	}
 }
 
 /**
- * The official trade search for the active bounds, or no URL without a known league. Bounds the trade site has no
- * known filter for need manual entry.
+ * The official trade search for the active bounds, or no URL without a known league. Bounds without a trade stat ID
+ * need manual entry. The Price page knows a few IDs. The helper passes the IDs of the trade site's own list.
  */
-export function tradeLink(check: Check, filters: Filters) {
-	return equipmentSearch(check.league, check.item.base, statsFor(check), filters)
+export function tradeLink(check: Check, filters: Filters, id?: (key: string) => string | undefined) {
+	return equipmentSearch(check.league, check.item.base, statsFor(check), filters, id)
 }
 
 export function equipmentSearch(
 	league: string,
 	base: string | undefined,
 	fields: Pick<Stat, 'key' | 'label'>[],
-	filters: Filters
+	filters: Filters,
+	id: (key: string) => string | undefined = key => TRADE_STATS[key]
 ) {
 	const manual: string[] = []
 	const stats: { id: string; value: { min?: number; max?: number } }[] = []
@@ -253,8 +322,9 @@ export function equipmentSearch(
 		const { on, min, max } = filters[stat.key] ?? { on: false }
 		if (!on || (min === undefined && max === undefined)) continue
 		const value = { min, max }
+		const found = id(stat.key)
 		if (stat.key === PDPS) pdps = value
-		else if (TRADE_STATS[stat.key]) stats.push({ id: TRADE_STATS[stat.key], value })
+		else if (found) stats.push({ id: found, value })
 		else
 			manual.push(
 				`${stat.label} ${[min !== undefined && `≥ ${min}`, max !== undefined && `≤ ${max}`].filter(Boolean).join(' ')}`

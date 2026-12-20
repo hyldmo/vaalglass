@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
+	age,
 	ask,
 	type Check,
 	defaults,
@@ -28,15 +29,6 @@ export function meta() {
 }
 
 const INSPECTOR = 'price-inspector'
-
-function age(iso: string) {
-	const minutes = Math.max(0, (Date.now() - Date.parse(iso)) / 60_000)
-	if (Number.isNaN(minutes)) return null
-	const [value, unit] =
-		minutes < 120 ? [minutes, 'minute'] : minutes < 2880 ? [minutes / 60, 'hour'] : [minutes / 1440, 'day']
-	const whole = Math.floor(value)
-	return `${whole} ${unit}${whole === 1 ? '' : 's'}`
-}
 
 const number = (value: number) => String(Number(value.toFixed(1)))
 function show(stat: Stat, entry: Parameters<Stat['read']>[0]) {
@@ -147,15 +139,21 @@ function Result({ check }: { check: Check }) {
 				<div className="price-summary mb-[2px] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 					<span
 						className={
-							range
+							range || check.estimate
 								? 'price-estimate text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
 								: 'price-estimate plain text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
 						}
 					>
-						{range ? span(range) : reason}
+						{range ? span(range) : check.estimate ? `~${ask(check.estimate)}` : reason}
 					</span>
 					<span className="muted text-muted">
-						{range ? 'Typical asking range' : check.error || invalid ? '' : 'No range'}
+						{range
+							? 'Typical asking range'
+							: check.error || invalid
+								? ''
+								: check.estimate
+									? `StashSage estimate · ${reason}`
+									: 'No range'}
 					</span>
 				</div>
 				{check.error ? (

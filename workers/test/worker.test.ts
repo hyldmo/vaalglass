@@ -12,7 +12,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { afterAll, beforeAll, test } from 'vitest'
 import { unstable_getMiniflareWorkerOptions } from 'wrangler'
-import { type Check, summary } from '../src/companion/price'
+import { type Check, card } from '../src/companion/price'
 import { ringPrediction, ringText } from './stashsage'
 
 const openIdNamespace = 'http://specs.openid.net/auth/2.0'
@@ -796,8 +796,19 @@ test('F7 prices a copied rare from shared StashSage listings, and only its owner
 	const checked: Check = (await check(ringText, owner)).json.result.data
 	assert.equal(checked.league, 'Test League')
 	assert.equal(checked.asOf, '2026-12-14T06:00:00Z')
-	// The repeated Dusk Coil counts once, and the unpriced ring matches without setting the range.
-	assert.equal(summary(checked), '12–16 ex · 6 of 9')
+	// The in-game card leads with StashSage's estimate, then compares the suggested stats. The repeated Dusk Coil counts once.
+	const view = card(checked)
+	assert.deepEqual(
+		[view.price, view.source, view.columns, view.own, view.rows.length, view.rows[0]],
+		[
+			'~13 ex',
+			'StashSage estimate',
+			['Life', 'Ele res'],
+			['84', '71%'],
+			5,
+			{ name: 'Dusk Coil', values: ['84', '71%'], ask: '14 ex' }
+		]
+	)
 	const stored = (await api('helper.itemCheck', 'GET', undefined, owner)).json.result.data
 	assert.deepEqual(stored, checked)
 	// Only the parse is stored, never the copied text.
@@ -809,7 +820,7 @@ test('F7 prices a copied rare from shared StashSage listings, and only its owner
 	assert.equal(await named('Wrong Coil'), 'StashSage answered for another league.')
 	assert.equal(await named('Busy Coil'), 'StashSage is busy. Try again in 30 s.')
 	// During the cooldown a cached item still works, and a new one waits without asking StashSage.
-	assert.equal(summary((await check(ringText, other)).json.result.data), '12–16 ex · 6 of 9')
+	assert.equal(card((await check(ringText, other)).json.result.data).price, '~13 ex')
 	assert.match(String(await named('Late Coil')), /^StashSage is busy\. Try again in \d+ s\.$/)
 })
 

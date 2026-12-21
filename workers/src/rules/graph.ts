@@ -52,6 +52,15 @@ export type PassiveNode = {
 export type Override = { name: string; icon: string | null; text: string; stats: string[] }
 export type Graph = Map<string, PassiveNode>
 
+/**
+ * Entwined Realities: notables and small passives this close to an allocated keystone need no path, and give no path on.
+ * shortcut: PoB2's Medium radius (1150) times PassiveTreeJewelDistanceMultiplier (0.84) is fixed here. Read it from
+ * the pob-radius source if a patch changes either number.
+ */
+export const keystoneRadius = 1150 * 0.84
+export const keystoneLeap =
+	/Medium Radius of allocated Keystone Passive Skills can be allocated without being connected/i
+
 const passiveKinds = new Set<Entry['kind']>(['keystone', 'notable', 'node'])
 const terminalTypes = new Set(['keystone', 'mastery'])
 const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
@@ -221,6 +230,15 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	}
 	const owners = new Map<string, PassiveNode>()
 	for (const node of graph.values()) for (const variant of node.variants) owners.set(variant.id, node)
+	const taken = [...allocated].flatMap(id => graph.get(id) ?? [])
+	const keystones = taken.some(node => legal(node) && keystoneLeap.test(node.text))
+		? taken.filter(node => node.kind === 'keystone')
+		: []
+	const leaps = (node: PassiveNode) =>
+		node.kind !== 'keystone' &&
+		!['mastery', 'socket'].includes(node.type) &&
+		!(node.start || node.ascendancy || node.blighted) &&
+		keystones.some(keystone => Math.hypot(keystone.x - node.x, keystone.y - node.y) <= keystoneRadius)
 
 	/** Unknown when the requirement is an effect of an allocated variant node with no choice given. */
 	function unlockState(node: PassiveNode): 'met' | 'locked' | 'unknown' {
@@ -325,7 +343,7 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 		const allocated = new Set(nodes)
 		const strict = reach(allocated, true, possiblyOpen)
 		const relaxed = reach(allocated, false, possiblyOpen)
-		const loose = nodes.filter(id => graph.has(id) && !granted.has(id) && !strict.has(id))
+		const loose = nodes.filter(id => graph.has(id) && !granted.has(id) && !strict.has(id) && !leaps(graph.get(id)!))
 		for (const id of loose) {
 			const node = graph.get(id)!
 			if (!(legal(node) && possiblyOpen(node)) || (node.ascendancy && !ascendancyRoot)) continue
@@ -388,6 +406,14 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 				}
 			}
 		}
+	// Entwined Realities nodes can be bought alone. They stay out of the search because they open no path on.
+	const alone = new Map<string, number>()
+	for (const node of graph.values()) {
+		const cost = node.free ? 0 : 1
+		if (!leaps(node) || connected.has(node.id) || allocated.has(node.id) || node.placeholder) continue
+		if (legal(node) && open(node) && cost < (distance.get(node.id) ?? Number.POSITIVE_INFINITY))
+			alone.set(node.id, cost)
+	}
 
 	const trace = (id: string) => {
 		const steps: string[] = []
@@ -398,7 +424,8 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	let path: string[] | null = null
 	const target = input.target ? graph.get(input.target) : undefined
 	if (input.target && !target) skipped.push(`Target "${input.target}" is not in this catalog's tree.`)
-	else if (target && reached.has(target.id)) path = []
+	else if (target && (reached.has(target.id) || (allocated.has(target.id) && leaps(target)))) path = []
+	else if (target && alone.has(target.id)) path = [target.id]
 	else if (target && distance.has(target.id)) path = trace(target.id)
 	else if (target && !open(target))
 		findings.push({
@@ -417,7 +444,7 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			evidence: [target.id]
 		})
 
-	const nearby = [...distance]
+	const nearby = [...new Map([...distance, ...alone])]
 		.map(([id, cost]) => ({ node: graph.get(id)!, cost }))
 		.filter(({ node }) => (node.kind === 'notable' || node.kind === 'keystone') && !input.nodes.includes(node.id))
 		.map(({ node, cost }) => ({ node, cost, name: label(node) }))
@@ -431,14 +458,18 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 			stats: version(node)?.stats ?? node.stats,
 			text: version(node)?.text ?? node.text,
 			/** Nodes to allocate, in order, ending at this one. */
-			path: trace(node.id)
+			path: alone.has(node.id) ? [node.id] : trace(node.id)
 		}))
 
 	return {
 		connected: [...reached],
 		disconnected: input.nodes.filter(
 			id =>
-				graph.has(id) && !granted.has(id) && !reached.has(id) && !(graph.get(id)!.ascendancy && !ascendancyRoot)
+				graph.has(id) &&
+				!granted.has(id) &&
+				!reached.has(id) &&
+				!leaps(graph.get(id)!) &&
+				!(graph.get(id)!.ascendancy && !ascendancyRoot)
 		),
 		path,
 		cost: path ? path.filter(id => !graph.get(id)!.free).length : null,

@@ -19,6 +19,7 @@ import { Panel } from '../ui/panel'
 import { Select } from '../ui/select'
 import { Findings, Snapshot } from './shared'
 import {
+	KeystoneRings,
 	loadSprites,
 	MasteryArt,
 	type SocketedJewels,
@@ -829,6 +830,7 @@ const PassiveMap = memo(function PassiveMap({
 						colors={colors}
 					/>
 					{rings}
+					<KeystoneRings tree={view.art ? tree : ''} nodes={view.list} allocated={allocated} />
 					{ordered.map(node => {
 						const major = node.kind !== 'node' || node.type === 'socket'
 						const color = fill(node.id)

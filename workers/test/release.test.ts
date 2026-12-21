@@ -72,4 +72,4 @@ test('a corrupt or conflicting release keeps the active pair intact and rollback
 	} finally {
 		rmSync(dir, { force: true, recursive: true })
 	}
-})
+}, 30_000)

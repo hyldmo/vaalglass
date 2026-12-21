@@ -4,7 +4,7 @@ import { createDb, eq } from '@vaalglass/db'
 import { user } from '@vaalglass/db/schema'
 import { isAPIError } from 'better-auth/api'
 import { type Context, Hono } from 'hono'
-import { type Bindings, createAuth, MCP_SCOPE } from './auth'
+import { type Bindings, createAuth, MCP_SCOPE, MCP_STUDIO, MCP_WRITE, mcpScopes } from './auth'
 
 const resourcePath = '/mcp'
 const issuerPath = '/api/auth'
@@ -16,7 +16,7 @@ function protectedResourceMetadata(c: Context) {
 	return c.json({
 		resource: new URL(resourcePath, url).href,
 		authorization_servers: [new URL(issuerPath, url).href],
-		scopes_supported: [MCP_SCOPE, 'offline_access'],
+		scopes_supported: mcpScopes,
 		bearer_methods_supported: ['header']
 	})
 }
@@ -54,6 +54,7 @@ mcpAuth.get('/api/mcp/connection', async c => {
 	for (const key of ['sig', 'exp', 'ba_iat', 'ba_param', 'ba_pl']) query.delete(key)
 	return c.json({
 		destination: destination.host || destination.href,
+		scopes: query.get('scope')?.split(' ') ?? [MCP_SCOPE],
 		resume: current ? `${issuerPath}/oauth2/authorize?${query}` : null
 	})
 })
@@ -74,7 +75,7 @@ export async function authenticateMcp(request: Request, env: Bindings) {
 	const auth = createAuth(env, url)
 	if (!auth) return new Response('Sign-in is unavailable.', { status: 503 })
 	try {
-		const { sub } = await oauthProviderResourceClient(auth)
+		const { sub, scope } = await oauthProviderResourceClient(auth)
 			.getActions()
 			.verifyAccessTokenRequest(request, {
 				verifyOptions: {
@@ -89,7 +90,10 @@ export async function authenticateMcp(request: Request, env: Bindings) {
 			.select({ id: user.id, name: user.name })
 			.from(user)
 			.where(eq(user.id, sub))
-		return identity ?? denied(401, 'invalid_token')
+		const scopes = typeof scope === 'string' ? scope.split(' ') : []
+		return identity
+			? { ...identity, write: scopes.includes(MCP_WRITE), studio: scopes.includes(MCP_STUDIO) }
+			: denied(401, 'invalid_token')
 	} catch (error) {
 		if (isAPIError(error) && error.statusCode === 403) return denied(403, 'insufficient_scope')
 		if (isAPIError(error) && error.statusCode === 401) return denied(401, 'invalid_token')

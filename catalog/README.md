@@ -43,6 +43,19 @@ yarn biome format --write workers/src/catalog/fixture.json
 
 The [candidate fetcher](../workers/scripts/fetch-catalog.ts) checks the game manifest and file digests, the official tree release and the PoB export version. It records missing effects and unresolved unique bases. It uses the explicit coordinates and shared class starts in the official tree when present. Base IDs have a `base/` prefix so an item and the skill it grants can coexist. Record the upstream revision and rights in the manifest. The fetcher marks every source for hosted processing and public display. GGG publishes the tree export for tool developers, and the other sources extract GGG-owned game data on the same basis as other fan tools. That basis needs the non-affiliation notice on every page and no commercial use. Redistribution stays off, so bulk MCP resources leave these records out. Review these rights again when a source or GGG's developer policy changes.
 
+### Gems, skills and uniques from the pinned engine
+
+RePoE's PoB export can be days behind a PoB2 release. Gems that it lacks drop out of the candidate. To take gems, skills and uniques from the engine pin, export them from a prepared engine directory and pass the export to the fetcher:
+
+```sh
+node --experimental-transform-types workers/scripts/export-pob.ts <engine dir> <runtime.wasm> .context/pob
+node --experimental-transform-types workers/scripts/fetch-catalog.ts .context/releases/discovery.json .context/sources --pob .context/pob
+```
+
+The engine directory comes from `engine/scripts/prepare.ts`, and `runtime.wasm` from `wasm/build.ts`. The export runs PoB's own data modules in the WebAssembly runtime with [`export-catalog.lua`](../engine/scripts/export-catalog.lua) and writes `Gems.json`, `Skills/<group>.json` and `Uniques/<file>.json` in RePoE's shapes. It reads only the clean tree, so Vaalglass overrides still apply in the importer. `version.json` names the upstream commit and the SHA-256 of each Lua file. Each hash matches the raw file on GitHub at that commit. The fetcher rejects an export when its commit differs from the engine in the discovery report. The manifest then names Path of Building 2 at that commit as the `pob` source, and the RePoE version gap does not apply. Without `--pob`, the fetcher uses RePoE as before.
+
+PoB2 keeps the history of a unique as `Version:` lines. A `{version:...}` line, the base line too, applies only to the versions it lists. The fetcher keeps the version that PoB selects: the last one, unless the item names a `Selected Version`.
+
 ## Overrides
 
 `engine/patches/overrides.json` is an array of `{ kind, id, changes }`. Keys in `changes` are dotted paths, such as `fields.castTime`. An override with a catalog kind changes that record, or adds it when `changes.name` is set. A PoB `skill` override applies to matching granted effects on gems. The importer translates Lua stat-set indices to array offsets. Records absent from this catalog are listed under `engineOnly`.

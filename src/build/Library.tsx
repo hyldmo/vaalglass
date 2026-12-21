@@ -123,10 +123,10 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 			await task()
 		}
 	})
-	function save(name: string, id?: string) {
+	function save(name: string, id?: string, version?: string) {
 		if (!build || (id && !window.confirm(`Replace “${name}” with the active build?`))) return
 		action.mutate(async () => {
-			await api.save.mutate({ name, id, xml: build.xml })
+			await api.save.mutate({ name, id, version, xml: build.xml })
 			onSaved(build.xml)
 			setName('')
 			setNotice(`Saved “${name}”`)
@@ -156,7 +156,11 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 								<span className="truncate">{item.name}</span>
 							</button>
 							{build && (
-								<Button type="button" variant="quiet" onClick={() => save(item.name, item.id)}>
+								<Button
+									type="button"
+									variant="quiet"
+									onClick={() => save(item.name, item.id, item.version)}
+								>
 									Replace
 								</Button>
 							)}
@@ -167,7 +171,7 @@ function SavedBuilds({ owner, onOpen, onSaved }: Props & { owner: string }) {
 								onClick={() => {
 									if (!window.confirm(`Delete “${item.name}” from your account?`)) return
 									action.mutate(async () => {
-										await api.remove.mutate({ id: item.id })
+										await api.remove.mutate({ id: item.id, version: item.version })
 										await library.refetch()
 									})
 								}}

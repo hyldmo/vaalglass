@@ -4,7 +4,9 @@ import { z } from 'zod'
 import type { Bindings } from '../auth'
 import { parseBuild } from '../build'
 import { MAX_CONTENT_CHARS } from '../build/codec'
-import { calculation } from '../engine'
+import { loadCatalog } from '../catalog/catalog'
+import { calculationShape, engineOptions } from '../combat/service'
+import { type Calculator, calculation } from '../engine'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
 import {
@@ -17,10 +19,13 @@ import {
 	upgradePrices,
 	valueBuild
 } from './economy'
+import { registerEquipment } from './equipment'
 import { gameState, readClientLog, readGameConfig } from './game'
 import { mappingPlan } from './mapping'
 import { categories, currencies } from './market'
+import { statuses } from './price'
 import { sharedQuotes } from './quotes'
+import { readRewards } from './runeshape'
 import { readWaystone } from './waystones'
 
 const league = z
@@ -77,14 +82,56 @@ export const router = t.router({
 	upgrade: publicProcedure.input(z.object(upgradeArgs)).mutation(({ ctx, input }) => upgrade(input, ctx.db))
 })
 
-export function register(mcp: McpServer, env: Bindings) {
+export function register(mcp: McpServer, env: Bindings, build: z.ZodType<string>, calculate: Calculator) {
 	const db = createDb(env.DB)
+	registerEquipment(mcp, build, calculate)
+	addTool(mcp, 'list_market_leagues', 'List the leagues available for pricing.', {}, () => leagues())
+	addTool(
+		mcp,
+		'get_shared_quotes',
+		'Read league-specific median prices for known rewards from at least three players in the last hour. Missing names have insufficient data. No trade requests.',
+		{ league: z.string().trim().min(1).max(80), names: z.array(item).min(1).max(300) },
+		async ({ league, names }) => {
+			const quotes = await sharedQuotes(db, league, names)
+			return { league, quotes, currency: 'exalted', missing: names.filter(name => !Object.hasOwn(quotes, name)) }
+		}
+	)
+	addTool(
+		mcp,
+		'read_runeshape_rewards',
+		'Read English Runeshape reward lines and match known names to shared quotes. Check unrecognized lines. A missing quote or null listing is not a zero price.',
+		{
+			league: z.string().trim().min(1).max(80),
+			lines: z.array(z.object({ text: z.string(), right: z.number().min(0).max(1).default(1) })).min(1)
+		},
+		async ({ league, lines }) => {
+			const found = readRewards(lines)
+			const quotes = await sharedQuotes(
+				db,
+				league,
+				found.map(row => row.name)
+			)
+			return {
+				league,
+				currency: 'exalted',
+				rewards: found.map(({ name, quantity }) => ({
+					name,
+					quantity,
+					quoted: Object.hasOwn(quotes, name),
+					unit_price: quotes[name] ?? null
+				})),
+				unmatched: lines.filter(line => !found.some(row => row.line === line))
+			}
+		}
+	)
 	addTool(
 		mcp,
 		'plan_mapping',
-		'Find resistance and attribute gaps, maximum hits, mana sustain and Waystone risks from saved PoB stats or an unverified Combat snapshot. Assumed caps use a 75% baseline. Never guarantees survival.',
+		'Find resistance and attribute gaps, maximum hits, mana sustain and Waystone risks from saved PoB stats, an unverified snapshot or the connected PoB2 calculator with recalculate enabled. Assumed caps use a 75% baseline. Never guarantees survival.',
 		{
+			...calculationShape,
 			build: build.optional(),
+			recalculate: z.boolean().default(false),
 			snapshot: calculation.optional(),
 			waystone: z
 				.string()
@@ -94,16 +141,33 @@ export function register(mcp: McpServer, env: Bindings) {
 				.optional()
 				.describe('One English Waystone copied with Ctrl+C.')
 		},
-		async ({ build, snapshot, waystone }) => {
+		async ({ build, snapshot, waystone, recalculate, ...options }) => {
+			if (!build && recalculate) throw new Error('Supply a build to recalculate.')
 			if (build && snapshot) throw new Error('Choose either a build or a snapshot.')
 			if (!(build || snapshot || waystone)) throw new Error('Supply a build, a snapshot or a Waystone.')
 			const saved = build ? await parseBuild(build) : undefined
-			const plan = mappingPlan(snapshot?.stats ?? saved?.stats ?? {}, saved)
+			const fresh =
+				saved && recalculate
+					? (await calculate([engineOptions(saved, { ...options, build: saved.xml })]))[0]
+					: undefined
+			const plan = mappingPlan(fresh?.stats ?? snapshot?.stats ?? saved?.stats ?? {}, saved, fresh?.weaponSet)
 			const stone = waystone && readWaystone(waystone, plan)
 			if (waystone && !stone) throw new Error('Paste one complete English Waystone.')
 			return {
-				source: snapshot ? 'user-provided snapshot' : saved ? 'saved PoB stats' : 'Waystone only',
-				warnings: snapshot?.unsupported ?? saved?.warnings ?? [],
+				...(fresh && {
+					version: fresh.version,
+					skill: fresh.skill,
+					weapon_set: fresh.weaponSet,
+					assumptions: fresh.assumptions
+				}),
+				source: fresh
+					? 'PoB2 calculator'
+					: snapshot
+						? 'user-provided snapshot'
+						: saved
+							? 'saved PoB stats'
+							: 'Waystone only',
+				warnings: [...(fresh?.unsupported ?? snapshot?.unsupported ?? []), ...(saved?.warnings ?? [])],
 				...plan,
 				waystone: stone
 			}
@@ -153,17 +217,36 @@ export function register(mcp: McpServer, env: Bindings) {
 	addTool(
 		mcp,
 		'compare_upgrade_value',
-		'Estimate improvement per currency, using saved stats. For a fresh calculation use the browser Market page.',
-		upgradeArgs,
-		input => upgrade(input, db)
+		'Estimate improvement per currency. Set recalculate to require a comparison in the connected PoB2 calculator instead of saved stats.',
+		{ ...upgradeArgs, baseline: build, candidate: build, recalculate: z.boolean().default(false) },
+		async input => {
+			if (!input.recalculate) return upgrade(input, db)
+			const pair = await Promise.all([parseBuild(input.baseline), parseBuild(input.candidate)])
+			const [before, after] = await calculate(pair.map(b => engineOptions(b, { build: b.xml, clean: false })))
+			const result = await compareUpgrade(
+				{ ...pair[0], stats: before.stats },
+				{ ...pair[1], stats: after.stats },
+				input.league,
+				input.currency,
+				input.cost,
+				{ gems: gems(db) }
+			)
+			return {
+				...result,
+				stats_source: 'PoB2 calculator',
+				version: before.version,
+				unsupported: [...before.unsupported, ...after.unsupported],
+				assumptions: [...before.assumptions, ...after.assumptions]
+			}
+		}
 	)
 	addTool(
 		mcp,
 		'plan_gear',
-		'Plan how to buy the gear of a target build, such as a poe.ninja character. Lists each unique and rare item that your current build lacks: weapons first, then other uniques, then rares, cheapest first. Uniques, socketed goods and gems get market prices. A rare gets a trade search for its own rolls and no price, so the total is a lower bound. Jewels and magic items are left out.',
+		'Plan how to buy the gear of a target build, such as a poe.ninja character. Lists each unique and rare item that your current build lacks: weapons first, then other uniques, then rares, cheapest first. Uniques, socketed goods and gems get market prices. Each item gets a trade search: a unique for its variable rolls, a rare for its own rolls with no price, so the total is a lower bound. Jewels and magic items are left out. Name the returned plan and pass it to save_build_plan.',
 		{
 			target: build.describe(
-				'Path of Building XML or share code of the build to copy. For a link like https://poe.ninja/poe2/pob/<id>, fetch https://poe.ninja/poe2/pob/raw/<id> and pass that text.'
+				'Target PoB XML, share code, or a saved build id and version. For a poe.ninja build, copy the Path of Building code from its page.'
 			),
 			current: build
 				.optional()
@@ -172,17 +255,30 @@ export function register(mcp: McpServer, env: Bindings) {
 				),
 			budget: z.number().positive().optional().describe('What you can spend, in the chosen currency.'),
 			league,
-			currency
+			currency,
+			status: z
+				.enum(statuses)
+				.default('available')
+				.describe('Listings: securable instant buyout, available adds in person, online in person, any.')
 		},
-		async input =>
-			planGear(
+		async input => {
+			// Without the catalog, a rare weapon search keeps its exact base.
+			const catalog = await loadCatalog(env).catch(() => undefined)
+			const classes = new Map(
+				catalog?.entries
+					.filter(entry => entry.kind === 'base')
+					.map(base => [base.name, String(base.fields.class)])
+			)
+			return planGear(
 				await parseBuild(input.target),
 				input.current ? await parseBuild(input.current) : undefined,
 				input.league,
 				input.currency,
 				input.budget,
-				{ gems: gems(db) }
+				{ gems: gems(db), classes },
+				input.status
 			)
+		}
 	)
 	addTool(
 		mcp,

@@ -3,7 +3,7 @@ name: Helper
 on:
   pull_request:
     branches: [main]
-    paths: ['helper/**', 'workers/src/companion/game.ts', 'public/logo.png', '.github/workflows/helper.yml']
+    paths: ['helper/**', 'workers/src/companion/game.ts', 'wasm/runtime.ts', 'public/logo.png', '.github/workflows/helper.yml']
   # release.yml calls this with the next version when the helper identity changed.
   workflow_call:
     inputs:

@@ -150,13 +150,41 @@ function rolls(lines: string[]) {
 	)
 }
 
-/** The rolls of a Path of Building item. Implicit, rune and enchant lines are left out: they come with a base or a socket. */
-export function buildRolls(text: string) {
+const RANGE = /\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g
+const ranged = (line: string) => /\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/.test(line)
+// PoB writes a roll as {range:0.5}+(60-80) to maximum Life. The range picks the value between the bounds.
+function resolve(line: string) {
+	const range = Number(/\{range:([\d.]+)\}/.exec(line)?.[1] ?? 0.5)
+	return line.replace(/^(\{[^}]*\})+/, '').replace(RANGE, (_, min: string, max: string) => {
+		const digits = Math.max(...[min, max].map(value => value.split('.')[1]?.length ?? 0))
+		return (Number(min) + (Number(max) - Number(min)) * range).toFixed(digits)
+	})
+}
+
+/**
+ * The rolls of a Path of Building item. Implicit, rune and enchant lines are left out: they come with a base or a socket.
+ * `varying` keeps only the lines with a (min-max) range, a unique's variable rolls, when the text has any.
+ */
+export function buildRolls(text: string, varying = false) {
 	const lines = text.split('\n').map(line => line.trim())
 	const at = lines.findIndex(line => line.startsWith('Implicits: '))
-	return rolls(
-		lines.slice(at + 1 + (Number(lines[at]?.slice(11)) || 0)).map(line => line.replace(/^(\{[^}]*\})+/, ''))
-	)
+	// PoB tags a line with the versions or variants of the item that have it. It selects the last one unless the
+	// text names another, so the rolls of the other versions must not count.
+	const picks = (kind: string) => {
+		const named = lines.flatMap(
+			line => new RegExp(`^Selected (?:Alt )?${kind}(?: \\w+)?: (\\d+)`).exec(line)?.[1] ?? []
+		)
+		return named.length ? named : [String(lines.filter(line => line.startsWith(`${kind}: `)).length)]
+	}
+	const chosen: Record<string, string[]> = { version: picks('Version'), variant: picks('Variant') }
+	const mods = lines
+		.slice(at + 1 + (Number(lines[at]?.slice(11)) || 0))
+		.filter(line =>
+			[...line.matchAll(/\{(version|variant):([\d,]+)\}/g)].every(([, kind, list]) =>
+				list.split(',').some(id => chosen[kind].includes(id))
+			)
+		)
+	return rolls((varying && mods.some(ranged) ? mods.filter(ranged) : mods).map(resolve))
 }
 
 /** Reads the text that Ctrl+C copies from a rare item in Path of Exile 2. Null for anything else or an incomplete copy. */
@@ -509,10 +537,17 @@ export function offer({ listing, item }: Offer, rates: Record<string, number | u
 	}
 }
 
-const tradeUrl = (league: string, query: object) =>
+export const tradeUrl = (league: string, query: object) =>
 	league
 		? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(query))}`
 		: null
+
+/**
+ * Listing status IDs of the trade site: instant buyout, instant buyout and in person, in person (online), any. From
+ * LISTED_STATUS_OPTIONS in PoB2's CompareBuySimilar.lua.
+ */
+export const statuses = ['securable', 'available', 'online', 'any'] as const
+export type Where = { category?: string; level?: number; status?: (typeof statuses)[number]; name?: string }
 
 /** The official trade search for a unique item, cheapest first. */
 export const uniqueSearch = (league: string, name: string, base: string) =>
@@ -520,14 +555,10 @@ export const uniqueSearch = (league: string, name: string, base: string) =>
 
 /**
  * A trade search for buying an item with rolls like these, cheapest first. It bounds the stats that a search for the
- * item carries at 90% of the roll, where this server knows the trade stat ID.
+ * item carries at 90% of the roll, where this server knows the trade stat ID. A name searches for that unique. `stats`
+ * holds the bounds by trade stat ID.
  */
-export function shoppingSearch(
-	league: string,
-	base: string | undefined,
-	mods: Mod[],
-	where: { category?: string; level?: number }
-) {
+export function shoppingSearch(league: string, base: string | undefined, mods: Mod[], where: Where) {
 	const item = { mods }
 	const keys = wanted(mods)
 	const fields = statsFor({ item, listings: [] }).filter(stat => TRADE_STATS[stat.key] && keys.includes(stat.key))
@@ -536,7 +567,10 @@ export function shoppingSearch(
 	)
 	return {
 		url: equipmentSearch(league, base, fields, filters, where).url,
-		look_for: fields.map(stat => `${stat.label} ≥ ${filters[stat.key].min}${stat.unit}`)
+		look_for: fields.map(stat => `${stat.label} ≥ ${filters[stat.key].min}${stat.unit}`),
+		stats: Object.fromEntries(
+			fields.map(stat => [TRADE_STATS[stat.key], { min: filters[stat.key].min, label: stat.label }])
+		)
 	}
 }
 
@@ -545,7 +579,7 @@ export function equipmentSearch(
 	base: string | undefined,
 	fields: Pick<Stat, 'key' | 'label'>[],
 	filters: Filters,
-	where: { category?: string; level?: number } = {},
+	where: Where = {},
 	id: (key: string) => string | undefined = key => TRADE_STATS[key]
 ) {
 	const manual: string[] = []
@@ -565,13 +599,14 @@ export function equipmentSearch(
 	}
 	const query = {
 		query: {
-			status: { option: 'online' },
+			status: { option: where.status ?? 'online' },
+			...(where.name && { name: where.name }),
 			type: base,
 			stats: [{ type: 'and', filters: stats }],
 			filters: {
 				type_filters: {
 					filters: {
-						rarity: { option: 'nonunique' },
+						rarity: { option: where.name ? 'unique' : 'nonunique' },
 						...(where.category && { category: { option: where.category } })
 					}
 				},

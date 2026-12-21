@@ -7,7 +7,9 @@ import { test } from 'node:test'
 import { CalculationError, type Job, run } from '../runtime.ts'
 
 const root = join(import.meta.dirname, '../..')
-const files = { wasm: join(root, '.context/wasm/runtime.wasm'), bundle: join(root, '.context/wasm/bundle.bin') }
+// WASM_DIR points at another local build, such as .context/pob-tooling.
+const dir = process.env.WASM_DIR ?? join(root, '.context/wasm')
+const files = { wasm: join(dir, 'runtime.wasm'), bundle: join(dir, 'bundle.bin') }
 const skip = !(existsSync(files.wasm) && existsSync(files.bundle)) && 'Build .context/wasm first.'
 const fixture = (name: string) => readFileSync(join(root, 'engine/fixtures', name), 'utf8')
 const baseline = JSON.parse(readFileSync(join(root, 'engine/fixtures/baseline.json'), 'utf8'))
@@ -51,4 +53,63 @@ test('repeats exactly and rejects invalid jobs like the reference engine', { ski
 	assert.equal(await status({ xml: fixture('control.xml'), skill: 9 }), 400)
 	assert.equal(await status({ xml: fixture('skill-groups.xml'), skill: 3 }), 422)
 	assert.equal(await status({ xml: '<PathOfBuilding2><Build' }), 400)
+})
+
+test('tries items on every weapon set and explains attributes in one job', { skip }, async () => {
+	const ring = (lines: string[], base = 'Iron Ring') =>
+		[
+			'Item Class: Rings',
+			'Rarity: Rare',
+			'Test Loop',
+			base,
+			'--------',
+			'Item Level: 60',
+			'--------',
+			...lines
+		].join('\n')
+	const sets = [
+		{ weaponSet: 3, skill: 1 },
+		{ weaponSet: 1, skill: 1 },
+		{ weaponSet: 2, skill: 2 }
+	]
+	const result = await calculate({
+		xml: fixture('three-sets.xml'),
+		skill: 1,
+		weaponSet: 3,
+		trials: {
+			slot: 'Ring 2',
+			items: [
+				{ text: ring(['+30 to Intelligence', '+50 to maximum Life']), clear: [] },
+				{ text: ring(['+90 to maximum Life'], 'Mystery Ring'), clear: [] }
+			],
+			sets,
+			stats: ['Int', 'Life']
+		},
+		sources: { sets }
+	})
+	const [known, unknown] = result.trials?.items ?? []
+	assert.equal(known.verified, true)
+	assert.deepEqual(
+		known.sets?.map(run => [run.weaponSet, run.skill, run.stats?.Int, run.stats?.Life]),
+		result.trials?.baseline.map(run => [
+			run.weaponSet,
+			run.skill,
+			(run.stats?.Int ?? 0) + 30,
+			(run.stats?.Life ?? 0) + 50
+		])
+	)
+	assert.deepEqual(unknown, {
+		error: 'PoB does not recognise this item or its base.',
+		verified: false,
+		unsupported: []
+	})
+	// Each attribute is the sum of its sources times its multiplier, and the fixture has no attribute travel nodes.
+	for (const set of result.sources?.sets ?? [])
+		for (const attribute of set.attributes ?? [])
+			assert.equal(
+				Math.round(attribute.sources.reduce((sum, source) => sum + source.value, 0) * attribute.multiplier),
+				attribute.have
+			)
+	assert.equal(result.sources?.sets.length, 3)
+	assert.match(result.sources?.note ?? '', /No set of attribute travel-node changes/)
 })

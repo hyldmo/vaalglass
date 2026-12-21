@@ -1,7 +1,8 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Test helpers assert the results they receive.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -40,6 +41,7 @@ test('MCP resolves gem, effect, base and modifier records from the bundled catal
 		'explain_mechanic',
 		'find_stat_sources',
 		'get_available_mods',
+		'get_catalog_entry',
 		'get_mod_tiers',
 		'inspect_base_item',
 		'inspect_keystone',
@@ -55,10 +57,14 @@ test('MCP resolves gem, effect, base and modifier records from the bundled catal
 		'list_all_spells',
 		'list_all_supports',
 		'list_all_uniques',
+		'search_catalog',
 		'search_items',
 		'search_mods_by_stat'
 	])
 
+	const effects = await call('search_catalog', { kinds: ['effect'], query: 'Ignite' })
+	const effect = await call('get_catalog_entry', { id: effects.results[0].id })
+	assert.equal(effect.entry.kind, 'effect')
 	const spell = await call('inspect_spell_gem', { name: 'ember bolt', level: 7 })
 	assert.equal(spell.catalog.revision, bundled)
 	assert.equal(spell.catalog.coverage.spell, 'partial')
@@ -256,6 +262,48 @@ test('the importer rebuilds the bundled release, applies corrections and rejects
 		assert.equal(rejected.status, 1)
 		assert.match(rejected.stderr, /references missing keystone\/notable\/node 999/)
 		await expect(readFile(join(scratch, 'broken.json'))).rejects.toThrow()
+	} finally {
+		await rm(scratch, { recursive: true, force: true })
+	}
+}, 30_000)
+
+// Agent-built local engine files, absent in CI. See .context/pob-tooling/READY.md.
+const tooling = join(root, '.context/pob-tooling')
+test('the PoB export takes gems, skills and uniques from the pinned engine', {
+	skip: !existsSync(join(tooling, 'READY.md')),
+	timeout: 300_000
+}, async () => {
+	const scratch = await mkdtemp(join(tmpdir(), 'vaalglass-pob-export-'))
+	const out = join(scratch, 'pob')
+	try {
+		const exported = spawnSync(
+			process.execPath,
+			[
+				'--experimental-transform-types',
+				'workers/scripts/export-pob.ts',
+				join(tooling, 'engine'),
+				join(tooling, 'runtime.wasm'),
+				out
+			],
+			{ cwd: root, encoding: 'utf8' }
+		)
+		assert.equal(exported.status, 0, exported.stderr)
+		const read = async (file: string) => JSON.parse(await readFile(join(out, file), 'utf8'))
+		const pin = JSON.parse(await readFile(join(root, 'engine/upstream.json'), 'utf8'))
+		assert.equal((await read('version.json')).upstream, pin.commit)
+
+		// These gems were missing while RePoE's export lagged the pinned release.
+		const gems = Object.values<{ name: string; grantedEffectId: string }>(await read('Gems.json'))
+		const skills = Object.assign(
+			{},
+			...(await Promise.all((await readdir(join(out, 'Skills'))).map(file => read(`Skills/${file}`))))
+		)
+		for (const name of ['Eviscerate', 'Engage', 'Vampirism']) {
+			const gem = gems.find(gem => gem.name === name)
+			assert.ok(gem && skills[gem.grantedEffectId], `${name} and its skill`)
+		}
+		const amulets: string[] = await read('Uniques/amulet.json')
+		assert.ok(amulets.some(text => text.startsWith('Dreadroar\nBloodstone Amulet\n')))
 	} finally {
 		await rm(scratch, { recursive: true, force: true })
 	}

@@ -8,20 +8,21 @@ export function browserCalculator(signal: AbortSignal, revision?: string): Calcu
 		new Promise((resolve, reject) => {
 			signal.throwIfAborted()
 			const worker = new Worker(new URL('./pob.worker.ts', import.meta.url), { type: 'module' })
-			signal.addEventListener(
-				'abort',
-				() => {
-					worker.terminate()
-					reject(signal.reason)
-				},
-				{ once: true }
-			)
-			worker.onerror = () => {
+			const abort = () => {
 				worker.terminate()
+				reject(signal.reason)
+			}
+			signal.addEventListener('abort', abort, { once: true })
+			const finish = () => {
+				signal.removeEventListener('abort', abort)
+				worker.terminate()
+			}
+			worker.onerror = () => {
+				finish()
 				reject(new Error('The browser calculator stopped. Check available memory and WebAssembly support.'))
 			}
 			worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-				worker.terminate()
+				finish()
 				if ('error' in data) reject(new Error(data.error))
 				else resolve(data.results)
 			}

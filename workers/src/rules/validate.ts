@@ -1,5 +1,6 @@
 import type { NormalizedBuild } from '../build'
 import type { Entry } from '../catalog'
+import type { Calculation } from '../engine'
 import { analyzeTree, passiveGraph, treeVersionFinding } from './graph'
 
 export type Finding = {
@@ -18,7 +19,10 @@ const lower = (values: string[]) => new Set(values.map(value => value.toLowerCas
 export function lookup(entries: Entry[], kinds: Entry['kind'][], ref: string) {
 	const name = ref.trim().toLowerCase()
 	const pool = entries.filter(entry => kinds.includes(entry.kind))
-	return pool.find(entry => entry.id === ref) ?? pool.find(entry => entry.name.toLowerCase() === name)
+	return (
+		pool.find(entry => entry.id === ref || entry.fields.gameId === ref || entry.fields.skillId === ref) ??
+		pool.find(entry => entry.name.toLowerCase() === name)
+	)
 }
 
 const evidence = (...entries: Entry[]) => entries.map(entry => `${entry.id} (${entry.source})`)
@@ -57,14 +61,27 @@ export function supportFit(skill: Entry, support: Entry, chosen: Entry[]) {
 	const rules = support.fields
 	const active = skill.fields
 	const needed = rules.requireSkillTypes
-	const blocked = matches(rules.excludeSkillTypes, active.skillTypes)
-	const allowed =
-		Array.isArray(needed) && needed.length
-			? matches(needed, active.skillTypes, rules.ignoreMinionTypes ? undefined : active.minionTypes)
-			: true
+	const effects = [active, ...(Array.isArray(active.additionalSkills) ? active.additionalSkills : [])]
+	const checks = effects.map(effect => ({
+		blocked: matches(rules.excludeSkillTypes, effect.skillTypes),
+		allowed:
+			Array.isArray(needed) && needed.length
+				? matches(needed, effect.skillTypes, rules.ignoreMinionTypes ? undefined : effect.minionTypes)
+				: true
+	}))
+	const { blocked, allowed } = checks.find(check => check.blocked === false && check.allowed === true) ?? checks[0]
 	if (active.cannotBeSupported || (active.fromItem && (rules.supportGemsOnly || rules.fromItem))) {
 		fit = 'conflict'
 		reasons.push('This skill cannot receive the selected support from this source.')
+	} else if (
+		(blocked || allowed === false) &&
+		active.additionalSkills === undefined &&
+		active.skillId === 'WolfPouncePlayer'
+	) {
+		fit = 'unknown'
+		reasons.push(
+			'Pounce also grants a mark and a summon. This catalog lacks secondary effects. Check a connected PoB calculation.'
+		)
 	} else if (blocked) {
 		fit = 'conflict'
 		reasons.push('The skill matches an excluded skill type.')
@@ -178,20 +195,57 @@ export function checkBuild(
 	entries: Entry[],
 	snapshot: { tree: string },
 	build: Pick<NormalizedBuild, 'className' | 'ascendancy' | 'treeVersion' | 'nodes' | 'skills' | 'stats'> &
-		Partial<Pick<NormalizedBuild, 'treeSets' | 'active'>>
+		Partial<Pick<NormalizedBuild, 'treeSets' | 'active' | 'skillSets'>>,
+	calculated?: Calculation
 ) {
 	const findings: Finding[] = []
 	const skipped: string[] = []
-	const { stats } = build
+	const stats = calculated?.stats ?? build.stats
+	const groups = build.skillSets?.find(set => set.id === build.active?.skills)?.groups
+	const activeGroups = groups?.flatMap((group, index) =>
+		group.gems.filter(gem => !gem.support).map(gem => ({ index: index + 1, gem, group }))
+	)
+	const catalog_gaps = new Set<string>()
+	function reference(gem: { name: string; gemId: string; skillId: string }, kind: 'spell' | 'support') {
+		return [gem.gemId, gem.skillId].find(id => id && lookup(entries, [kind], id)) ?? gem.name
+	}
+	const seen = new Set<number>()
+	const basis = calculated ? 'PoB' : 'saved'
 	findings.push(...treeVersionFinding(build.treeVersion, snapshot.tree))
 
 	const uses = new Map<string, { entry: Entry; skills: string[] }>()
-	for (const group of build.skills) {
+	for (const [at, group] of build.skills.entries()) {
 		if (!group.enabled) continue
-		const result = checkSupports(entries, group.name, group.supports)
-		findings.push(...result.findings)
-		skipped.push(...result.skipped)
-		for (const support of group.supports) {
+		const linked = activeGroups?.[at]
+		const index = linked?.index
+		const actual = calculated?.gems?.filter(g => g.group === index && g.recognized && g.effects.length)
+		const applied = new Set(actual?.map(g => g.name))
+		const supports =
+			linked?.group.gems.filter(gem => gem.support && gem.enabled).map(gem => reference(gem, 'support')) ??
+			group.supports
+		const result = checkSupports(entries, linked ? reference(linked.gem, 'spell') : group.name, supports)
+		for (const finding of result.findings) {
+			// A secondary effect (such as Pounce's mark) can receive a support the primary skill cannot.
+			const support = result.supports.find(
+				s => s.name && applied.has(s.name) && finding.evidence.some(e => e.startsWith(`${s.id} (`))
+			)
+			if (
+				support &&
+				(finding.code === 'ineffective-support' || finding.code === 'incompatible-support') &&
+				!support.reasons.some(reason => reason.includes('family'))
+			)
+				continue
+			findings.push(finding)
+		}
+		for (const gap of result.skipped) catalog_gaps.add(gap)
+		if (!applied.has(group.name) || group.supports.some(name => !applied.has(name))) skipped.push(...result.skipped)
+		if (index && calculated?.gems && linked?.group.weaponSets.includes(calculated.weaponSet)) {
+			for (const name of [group.name, ...group.supports])
+				if (!applied.has(name)) skipped.push(`Group ${index}: no applied effect verified by PoB for ${name}.`)
+		}
+		if (index && seen.has(index)) continue
+		if (index) seen.add(index)
+		for (const support of supports) {
 			const entry = lookup(entries, ['support'], support)
 			if (entry) uses.set(entry.id, { entry, skills: [...(uses.get(entry.id)?.skills ?? []), group.name] })
 		}
@@ -210,37 +264,42 @@ export function checkBuild(
 				evidence: evidence(entry)
 			})
 	}
+	if (calculated && !calculated.gems) skipped.push('This calculator does not report which gem effects applied.')
 	if ([...uses.values()].some(({ entry }) => number(entry.fields.limit) === undefined))
 		skipped.push('Per-character support limits are unknown for some supports in this catalog.')
 
 	for (const [short, label] of attributes) {
 		const required = number(stats[`Req${short}`])
 		const have = number(stats[short])
-		if (required === undefined || have === undefined) skipped.push(`${label} requirement: saved stats are missing.`)
+		if (required === undefined || have === undefined)
+			skipped.push(`${label} requirement: ${basis} stats are missing.`)
 		else if (required > have)
 			findings.push({
 				severity: 'error',
 				code: 'attribute-requirement',
 				message: `${label} is ${have}, but the build requires ${required}.`,
-				evidence: [`saved stat Req${short}=${required}`, `saved stat ${short}=${have}`]
+				evidence: [`${basis} stat Req${short}=${required}`, `${basis} stat ${short}=${have}`]
 			})
 	}
 
 	for (const element of elements) {
 		const value = number(stats[`${element}Resist`])
-		const saved = number(stats[`${element}ResistMax`])
+		const missing = number(stats[`Missing${element}Resist`])
+		const saved =
+			number(stats[`${element}ResistMax`]) ??
+			(missing !== undefined && value !== undefined ? value + missing : undefined)
 		const max = saved ?? 75
-		if (value === undefined) skipped.push(`${element} resistance: saved value is missing.`)
+		if (value === undefined) skipped.push(`${element} resistance: ${basis} value is missing.`)
 		else if (value < max)
 			findings.push({
 				severity: 'warning',
 				code: 'resistance-below-max',
 				message: `${element} resistance is ${value}%, below its ${max}% maximum.`,
 				evidence: [
-					`saved stat ${element}Resist=${value}`,
+					`${basis} stat ${element}Resist=${value}`,
 					saved === undefined
 						? 'base maximum resistance 75% (no saved maximum)'
-						: `saved stat ${element}ResistMax=${max}`
+						: `${basis} stat ${element}ResistMax=${max}`
 				]
 			})
 	}
@@ -250,42 +309,43 @@ export function checkBuild(
 			severity: 'info',
 			code: 'negative-chaos-resistance',
 			message: `Chaos resistance is ${chaos}%.`,
-			evidence: [`saved stat ChaosResist=${chaos}`]
+			evidence: [`${basis} stat ChaosResist=${chaos}`]
 		})
 
 	const spirit = number(stats.SpiritUnreserved)
-	if (spirit === undefined) skipped.push('Spirit: saved unreserved Spirit is missing.')
+	if (spirit === undefined) skipped.push(`Spirit: ${basis} unreserved Spirit is missing.`)
 	else if (spirit < 0)
 		findings.push({
 			severity: 'error',
 			code: 'spirit-overreserved',
 			message: `Reservations exceed available Spirit by ${-spirit}.`,
-			evidence: [`saved stat SpiritUnreserved=${spirit}`]
+			evidence: [`${basis} stat SpiritUnreserved=${spirit}`]
 		})
 
 	const ehp = number(stats.TotalEHP)
-	if (ehp === undefined) skipped.push('Survivability: saved effective life (TotalEHP) is missing.')
+	if (ehp === undefined) skipped.push(`Survivability: ${basis} effective life (TotalEHP) is missing.`)
 	else
 		findings.push({
 			severity: 'info',
 			code: 'effective-life',
-			message: `Saved effective life is ${ehp}. Recalculate to confirm it after edits.`,
-			evidence: [`saved stat TotalEHP=${ehp}`]
+			message: `Effective life is ${ehp} (${basis}). Recalculate to confirm it after edits.`,
+			evidence: [`${basis} stat TotalEHP=${ehp}`]
 		})
 
 	if (treeVersionFinding(build.treeVersion, snapshot.tree).length) {
 		skipped.push('Paths require a matching tree revision.')
-		return { findings, skipped }
+		return { findings, skipped, catalog_gaps: [...catalog_gaps] }
 	}
 	const tree = analyzeTree(passiveGraph(entries), {
 		nodes: build.nodes,
 		className: build.className,
 		ascendancy: build.ascendancy,
-		weaponSets: activeWeaponSets(build)
+		weaponSets: activeWeaponSets(build),
+		choices: build.treeSets?.find(set => set.id === build.active?.tree)?.overrides.variants
 	})
 	findings.push(...tree.findings)
 	skipped.push(...tree.skipped)
-	return { findings, skipped }
+	return { findings, skipped, catalog_gaps: [...catalog_gaps] }
 }
 
 /** Spawn weights are ordered: the first tag the base has decides the weight. */

@@ -400,14 +400,64 @@ for _, slotName in ipairs(slotNames) do
 		end
 	end
 end
+-- Tree loading can silently discard allocations and choices the calculator does not know.
+if job.expectedTree then
+	local spec, expected = build.spec, job.expectedTree
+	if tonumber(expected.id) ~= build.treeTab.activeSpec then
+		fail(3, "PoB selected a different passive tree.")
+	end
+	local sets, choices = {}, {}
+	for set, nodes in pairs(expected.weaponSets) do
+		for _, id in ipairs(nodes) do sets[id] = tonumber(set) end
+	end
+	for _, name in ipairs({ "Strength", "Dexterity", "Intelligence" }) do
+		for _, id in ipairs(expected.overrides[name:lower()]) do choices[id] = name end
+	end
+	for _, id in ipairs(expected.nodes) do
+		local node = spec.allocNodes[tonumber(id)]
+		local override = spec.hashOverrides[tonumber(id)] or {}
+		local variant = expected.overrides.variants[id]
+		if not node then
+			note(unsupported, "Passive tree: PoB did not allocate node %s.", id)
+		elseif (node.allocMode or 0) ~= (sets[id] or 0) then
+			note(unsupported, "Passive tree: weapon allocation differs at node %s.", id)
+		elseif choices[id] and override.dn ~= choices[id] then
+			note(unsupported, "Passive tree: PoB did not apply %s at node %s.", choices[id], id)
+		elseif variant and override.variantEffectId ~= tonumber(variant) then
+			note(unsupported, "Passive tree: PoB did not apply effect %s at node %s.", variant, id)
+		end
+	end
+end
 -- Numbered as saved, like the skill option.
+local gems = list()
 for number, socketGroup in ipairs(loaded) do
 	for _, name in ipairs(unrecognised(socketGroup)) do
 		note(unsupported, "Group %d: unrecognised gem %s.", number, name)
 	end
+	for index, gem in ipairs(socketGroup.gemList or {}) do
+		local effects = list()
+		for _, active in ipairs(socketGroup.displaySkillList or {}) do
+			for _, effect in ipairs(active.effectList or {}) do
+				if effect.srcInstance == gem then
+					effects[#effects+1] = active.activeEffect.grantedEffect.name
+					break
+				end
+			end
+		end
+		gems[#gems+1] = { group = number, index = index, name = gem.nameSpec or "", recognized = not not (gem.gemData or gem.grantedEffect), effects = effects }
+	end
+end
+
+local trade
+if job.trade then
+	local ok, result = pcall(dofile("/bridge/trade.lua"), build, job.trade, list)
+	if not ok then fail(3, "PoB could not generate trade weights: " .. tostring(result)) end
+	trade = result
 end
 
 finish(0, {
+	gems = gems,
+	trade = trade,
 	stats = stats,
 	skill = skillName,
 	weaponSet = env.weaponSet,
@@ -415,4 +465,6 @@ finish(0, {
 	unsupported = unsupported,
 	options = options,
 	upgrades = job.upgrades and dofile("/bridge/upgrades.lua")(build, job.upgrades, list) or nil,
+	trials = job.trials and dofile("/bridge/trials.lua")(build, job.trials, list, loaded) or nil,
+	sources = job.sources and dofile("/bridge/sources.lua")(build, job.sources, list, loaded) or nil,
 })

@@ -167,10 +167,9 @@ type TreeInput = {
 	choices?: Record<string, string>
 }
 
-export function analyzeTree(graph: Graph, input: TreeInput) {
-	const findings: Finding[] = []
-	const skipped: string[] = []
-	const requested = input.ascendancy || undefined
+/** Which nodes a class and ascendancy may use, where their paths start, and the names they see. */
+export function classRules(graph: Graph, className: string, ascendancyName?: string) {
+	const requested = ascendancyName || undefined
 	// An alternate ascendancy uses its base ascendancy's nodes with its own overrides.
 	const base = requested
 		? [...graph.values()].find(node => node.alternates.some(a => same(a.name, requested)))?.ascendancy
@@ -178,23 +177,48 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	const ascendancy = base ?? requested
 	const version = (node: PassiveNode) => {
 		const keys = Object.keys(node.overrides)
-		const key = keys.find(k => base && same(k, requested)) ?? keys.find(k => same(k, input.className))
+		const key = keys.find(k => base && same(k, requested)) ?? keys.find(k => same(k, className))
 		return key ? node.overrides[key] : undefined
 	}
-	const label = (node: PassiveNode) => version(node)?.name ?? node.name
-	const allowedClass = (node: PassiveNode) => node.classes.some(c => same(c, input.className))
-	const legal = (node: PassiveNode) =>
-		!(
-			(node.ascendancy && !same(node.ascendancy, ascendancy)) ||
-			(node.start && !node.ascendancy && !allowedClass(node))
+	const allowedClass = (node: PassiveNode) => node.classes.some(c => same(c, className))
+	return {
+		requested,
+		ascendancy,
+		version,
+		label: (node: PassiveNode) => version(node)?.name ?? node.name,
+		allowedClass,
+		legal: (node: PassiveNode) =>
+			!(
+				(node.ascendancy && !same(node.ascendancy, ascendancy)) ||
+				(node.start && !node.ascendancy && !allowedClass(node))
+			),
+		roots: [...graph.values()].filter(
+			node => node.start && allowedClass(node) && (!node.ascendancy || same(node.ascendancy, ascendancy))
 		)
-	const roots = [...graph.values()].filter(
-		node => node.start && allowedClass(node) && (!node.ascendancy || same(node.ascendancy, ascendancy))
-	)
+	}
+}
+
+export function analyzeTree(graph: Graph, input: TreeInput) {
+	const findings: Finding[] = []
+	const skipped: string[] = []
+	const { requested, ascendancy, version, label, legal, roots } = classRules(graph, input.className, input.ascendancy)
 	const granted = new Set(input.granted ?? [])
 	const chosen = new Set([...input.nodes, ...Object.values(input.weaponSets ?? {}).flat()])
 	const allocated = new Set([...chosen, ...granted])
 	const choices = input.choices ?? {}
+	for (const [id, effect] of Object.entries(choices)) {
+		const node = graph.get(id)
+		if (!(allocated.has(id) && node)) continue
+		if (!node.variants.length)
+			skipped.push(`No catalog variants for ${label(node)}. Cannot check effect ${effect}.`)
+		else if (!node.variants.some(option => option.id === effect))
+			findings.push({
+				severity: 'error',
+				code: 'invalid-variant',
+				message: `Effect ${effect} does not belong to ${label(node)}.`,
+				evidence: [id, effect]
+			})
+	}
 	const owners = new Map<string, PassiveNode>()
 	for (const node of graph.values()) for (const variant of node.variants) owners.set(variant.id, node)
 
@@ -441,4 +465,173 @@ export function nodesInRadius(graph: Graph, socketId: string, radius: number) {
 			distance: Math.round(distance),
 			stats: node.stats
 		}))
+}
+
+// PoB2's act estimate in Modules/Build.lua: the level each act starts at and the quest points earned by then.
+const ACTS = [
+	[16, 4],
+	[33, 8],
+	[46, 12],
+	[54, 16],
+	[61, 20],
+	[65, 24]
+] as const
+
+/** Passive points at a level, as Path of Building estimates them: one per level after the first, plus quest points. */
+export const passivePoints = (level: number) => level - 1 + (ACTS.filter(([at]) => level >= at).at(-1)?.[1] ?? 0)
+
+export type Allocation = { nodes: string[]; weaponSets: Record<string, string[]> }
+
+/**
+ * Removes allocations until the tree costs at most `budget` points and every remaining node still reaches the class
+ * start. Shared nodes cost a point each, and weapon-set nodes cost the points of the fullest set, as in Path of
+ * Building. Start, free and ascendancy passives cost nothing and stay. With `measure`, which returns a goal value per
+ * allocation with the current one first, the dead-end path that loses the least per point goes first. Without it,
+ * the leaf farthest from the start goes first.
+ */
+export async function fitTree(
+	graph: Graph,
+	input: Pick<TreeInput, 'nodes' | 'weaponSets' | 'className' | 'ascendancy'> & { keep: string[]; budget: number },
+	measure?: (allocations: Allocation[]) => Promise<(number | null)[]>
+) {
+	const { label, legal, roots } = classRules(graph, input.className, input.ascendancy)
+	const starts = new Set(roots.map(node => node.id))
+	const keep = new Set(input.keep)
+	const sets = new Map(Object.entries(input.weaponSets ?? {}).map(([set, nodes]) => [set, new Set(nodes)]))
+	const shared = new Set(input.nodes.filter(id => ![...sets.values()].some(set => set.has(id))))
+	const owner = (id: string) => [...sets.values()].find(set => set.has(id)) ?? (shared.has(id) ? shared : undefined)
+	const countable = (id: string) => {
+		const node = graph.get(id)
+		return !(node?.start || node?.free || node?.ascendancy)
+	}
+	const count = (nodes: Set<string>) => [...nodes].filter(countable).length
+	const fullest = () => Math.max(0, ...[...sets.values()].map(count))
+	const cost = () => count(shared) + fullest()
+	const allocation = (drop: string[] = []): Allocation => ({
+		nodes: [...shared, ...[...sets.values()].flatMap(set => [...set])].filter(id => !drop.includes(id)),
+		weaponSets: Object.fromEntries(
+			[...sets].map(([set, nodes]) => [set, [...nodes].filter(id => !drop.includes(id))])
+		)
+	})
+	/** Removes a node and returns how to put it back. */
+	const take = (id: string) => {
+		const set = owner(id)
+		set?.delete(id)
+		return () => set?.add(id)
+	}
+
+	/** Steps from the class start per reached node. A shared path never uses weapon-set passives, as in analyzeTree. */
+	function reached() {
+		const reach = (nodes: Set<string>) => {
+			const steps = new Map([...starts].map(id => [id, 0]))
+			const queue = [...starts]
+			for (let index = 0; index < queue.length; index++) {
+				const node = graph.get(queue[index])!
+				if (node.terminal && !starts.has(node.id)) continue
+				for (const next of node.neighbors) {
+					if (steps.has(next) || !nodes.has(next) || !legal(graph.get(next)!)) continue
+					steps.set(next, steps.get(node.id)! + 1)
+					queue.push(next)
+				}
+			}
+			return steps
+		}
+		const all = reach(shared)
+		for (const set of sets.values())
+			for (const [id, steps] of reach(new Set([...shared, ...set]))) if (!all.has(id)) all.set(id, steps)
+		return all
+	}
+	function removable(id: string, before: Map<string, number>) {
+		const set = owner(id)
+		if (!(graph.has(id) && set && countable(id)) || keep.has(id)) return false
+		// A node in a smaller weapon set frees no point.
+		if (set !== shared && count(set) < fullest()) return false
+		const undo = take(id)
+		const after = reached()
+		undo()
+		return [...before.keys()].every(other => other === id || after.has(other))
+	}
+	/** The leaf and the plain travel nodes that only lead to it, tip first. */
+	function branch(tip: string) {
+		const chain = [tip]
+		const undo = [take(tip)]
+		for (;;) {
+			const next = graph.get(chain.at(-1)!)!.neighbors.filter(id => {
+				const node = graph.get(id)!
+				return (
+					owner(id) &&
+					node.type === 'small' &&
+					node.neighbors.filter(other => owner(other) || starts.has(other)).length === 1 &&
+					removable(id, reached())
+				)
+			})
+			if (next.length !== 1) break
+			chain.push(next[0])
+			undo.push(take(next[0]))
+		}
+		for (const step of undo.reverse()) step()
+		return chain
+	}
+
+	const before = cost()
+	const losses = new Map<string, number | null>()
+	const removed: { id: string; loss: number | null }[] = []
+	while (cost() > input.budget) {
+		const current = reached()
+		const leaves = allocation().nodes.filter(id => removable(id, current))
+		if (!leaves.length) break
+		let pick: string[]
+		let loss: number | null = null
+		if (measure) {
+			const branches = leaves.map(branch)
+			const fresh = branches.filter(nodes => !losses.has(nodes.join()))
+			if (fresh.length) {
+				const [base, ...values] = await measure([allocation(), ...fresh.map(nodes => allocation(nodes))])
+				fresh.forEach((nodes, at) => {
+					const value = values[at]
+					losses.set(nodes.join(), base === null || value === null ? null : base - value)
+				})
+			}
+			const excess = cost() - input.budget
+			// Removing part of a path loses its tip, so a path longer than the excess saves only the excess.
+			const score = (nodes: string[]) =>
+				(losses.get(nodes.join()) ?? Number.POSITIVE_INFINITY) / Math.min(nodes.length, excess)
+			pick = branches.reduce((best, nodes) =>
+				score(nodes) < score(best) || (score(nodes) === score(best) && nodes.length < best.length)
+					? nodes
+					: best
+			)
+			const total = losses.get(pick.join()) ?? null
+			loss = total === null ? null : total / pick.length
+		} else {
+			const steps = (id: string) => current.get(id) ?? Number.POSITIVE_INFINITY
+			pick = [
+				leaves.reduce((best, id) =>
+					steps(id) > steps(best) || (steps(id) === steps(best) && Number(id) > Number(best)) ? id : best
+				)
+			]
+		}
+		for (const id of pick) {
+			if (cost() <= input.budget) break
+			take(id)
+			removed.push({ id, loss })
+		}
+	}
+
+	const { nodes, weaponSets } = allocation()
+	return {
+		budget: input.budget,
+		before,
+		after: cost(),
+		fits: cost() <= input.budget,
+		kept: nodes.length,
+		nodes,
+		weaponSets,
+		// Retake the last removal first: it cost the most per point, and a path comes before the notable it leads to.
+		removed: removed.reverse().map(({ id, loss }) => {
+			const node = graph.get(id)!
+			return { id, name: label(node), kind: node.kind, loss_per_point: loss }
+		}),
+		ranked: Boolean(measure)
+	}
 }

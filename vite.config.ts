@@ -69,6 +69,7 @@ export default defineConfig({
 		port: Number(process.env.PORT || 1337),
 		strictPort: Boolean(process.env.PORT),
 		proxy: {
+			'/api/mcp/calculator': { ...proxy, ws: true },
 			'/api': proxy,
 			'/filter': proxy,
 			'/mcp': proxy,

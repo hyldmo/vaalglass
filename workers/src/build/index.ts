@@ -1,13 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import pin from '../../../engine/upstream.json' with { type: 'json' }
 import type { Bindings } from '../auth'
 import { loadCatalog, revisionSchema } from '../catalog/catalog'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
 import { decodeContent, MAX_CONTENT_CHARS } from './codec'
-import { buildEdit, editBuild, exportText, load, normalize, parseBuild } from './model'
-import { exportNative, type NativeIds, type NativeOptions } from './native'
+import { buildEdit, copySetFrom, editBuild, exportText, load, newBuild, normalize, parseBuild } from './model'
+import { exportNative, type NativeIds, type NativeOptions, parseNative } from './native'
 import { BuildError } from './xml'
 
 export type {
@@ -16,12 +17,13 @@ export type {
 	Gem,
 	Item,
 	ItemSet,
+	Kind,
 	NormalizedBuild,
 	SkillGroup,
 	SkillSet,
 	TreeSet
 } from './model'
-export { buildEdit, editBuild, parseBuild } from './model'
+export { buildEdit, CLASSES, copySetFrom, editBuild, newBuild, parseBuild, treeClass } from './model'
 export type { NativeBuild, NativeIds, NativeOptions } from './native'
 export { toNative } from './native'
 export { SLOTS } from './slots'
@@ -67,8 +69,8 @@ export async function nativeIds(env: Bindings, revision?: string) {
 	return { tree: catalog.snapshot.tree, passiveIds, gemIds: [...gemIds], gemNames, ascendancies } satisfies NativeIds
 }
 
-const content = z.string().min(1).max(MAX_CONTENT_CHARS)
-const edits = z.array(buildEdit).max(100)
+export const content = z.string().min(1).max(MAX_CONTENT_CHARS)
+export const edits = z.array(buildEdit).max(100)
 
 async function guard<T>(run: () => T | Promise<T>) {
 	try {
@@ -106,20 +108,27 @@ export const router = t.router({
 		)
 })
 
-export function register(mcp: McpServer, env: Bindings) {
+export function register(mcp: McpServer, env: Bindings, source: z.ZodType<string> = content) {
+	addTool(
+		mcp,
+		'import_build_planner',
+		'Convert an in-game .build JSON file to PoB2. Check import warnings before saving.',
+		{ content, revision: revisionSchema.optional() },
+		async input => parseNative(input.content, await nativeIds(env, input.revision))
+	)
 	addTool(
 		mcp,
 		'import_pob',
 		'Read a Path of Building 2 share code or build XML. Returns class, level, passive tree, skills, equipment, configuration, saved stats and every alternate set. Saved stats come from the file, not a fresh calculation. Pass the returned xml to export_pob or the calculation tools.',
-		{ content: content.describe('Path of Building 2 share code or build XML.') },
+		{ content: source },
 		({ content }) => parseBuild(content)
 	)
 	addTool(
 		mcp,
 		'export_pob',
-		'Apply optional edits to a Path of Building 2 build, then export it as a share code, XML or a native Path of Exile 2 Build Planner (.build) file. Native exports list every omission, such as meta gems and passives without game IDs.',
+		'Edit a copy and export a share code, XML or native Build Planner file. Never saves to the account. Saved stats can predate edits. Native exports list omissions.',
 		{
-			content: content.describe('Path of Building 2 share code or build XML.'),
+			content: source,
 			format: exportFormat.default('code'),
 			revision: revisionSchema.optional(),
 			edits: edits.default([]).describe('Edits to apply in order before export. Set ids come from import_pob.')
@@ -128,5 +137,46 @@ export function register(mcp: McpServer, env: Bindings) {
 			const xml = await decodeContent(content)
 			return exportBuild(edits.length ? editBuild(xml, edits).xml : xml, format, {}, env, revision)
 		}
+	)
+	addTool(
+		mcp,
+		'copy_build_set',
+		'Copy a tree, skill, item or config set from another build into a copy of this build as a new set. Item sets bring their items and tree sets their socketed jewels. Active sets stay. Returns the build, the copied set and warnings.',
+		{
+			build: source,
+			from: source.describe('The build to copy from. Same forms as build.'),
+			kind: z.enum(['tree', 'skills', 'items', 'config']),
+			id: z
+				.string()
+				.regex(/^\d{1,4}$/)
+				.describe('Set id in the other build, from import_pob.'),
+			title: z.string().max(100).optional().describe('Title of the new set. Defaults to the copied title.')
+		},
+		async input => {
+			const [xml, from] = await Promise.all([decodeContent(input.build), decodeContent(input.from)])
+			return copySetFrom(xml, from, input.kind, input.id, input.title)
+		}
+	)
+	addTool(
+		mcp,
+		'new_build',
+		'Create an empty PoB2 build for a class, ascendancy and level, with one empty tree, skill, item and config set. Pass its xml to export_pob edits, copy_build_set or save_build.',
+		{
+			class_name: z.string().trim().min(1).max(40),
+			ascendancy: z.string().trim().min(1).max(40).optional().describe('Ascendancy name. Omit for none.'),
+			level: z.number().int().min(1).max(100).default(1),
+			tree_version: z
+				.string()
+				.regex(/^\d+[._]\d+$/)
+				.default(pin.tree)
+				.describe("Passive tree version. Defaults to the calculator's tree.")
+		},
+		input =>
+			newBuild({
+				className: input.class_name,
+				ascendancy: input.ascendancy,
+				level: input.level,
+				treeVersion: input.tree_version
+			})
 	)
 }

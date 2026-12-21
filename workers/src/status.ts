@@ -4,7 +4,7 @@ import type { Bindings } from './auth'
 import { parseBuild } from './build'
 import { loadCatalog } from './catalog'
 import bundled from './discovery.json'
-import { type activeRelease, getRelease, limitation, upstream } from './engine'
+import { type activeRelease, getRelease, limitation, matchesEngine, upstream } from './engine'
 import { addTool } from './tools'
 import { publicProcedure, t } from './trpc'
 
@@ -91,11 +91,33 @@ export const router = t.router({
 	draft: publicProcedure.input(reportInput).mutation(({ ctx, input }) => report(ctx.env, input))
 })
 
-export function register(mcp: McpServer, env: Bindings) {
+export function register(
+	mcp: McpServer,
+	env: Bindings,
+	source: z.ZodType<string>,
+	connected: () => Promise<'studio' | 'helper' | null>
+) {
 	addTool(mcp, 'health_check', 'Check Vaalglass services and catalog coverage.', {}, () => status(env))
-	addTool(mcp, 'pob_status', 'Check remote and browser calculation availability.', {}, async () => {
+	addTool(mcp, 'pob_status', 'Check remote, browser and desktop helper calculation availability.', {}, async () => {
 		const { engineCommit, release, browser } = await status(env)
-		return { engine: 'unavailable', engineCommit, release, browser, limitations: [limitation] }
+		const calculator = await connected()
+		const mismatch = env.CATALOG && !(release?.wasm && matchesEngine(release))
+		const limitations = []
+		if (!calculator) limitations.push(limitation)
+		if (mismatch) limitations.push('A reviewed browser release matching the pinned calculator is required.')
+		if (calculator)
+			limitations.push(
+				`Results are client-reported by ${calculator === 'helper' ? 'the Vaalglass Helper on your PC' : 'your signed-in Studio tab'}. Check the returned release, skipped checks and unsupported mechanics.`
+			)
+		return {
+			engine: calculator && !mismatch ? calculator : 'unavailable',
+			connected: !!calculator,
+			engineCommit,
+			expected_engine: upstream,
+			release,
+			browser,
+			limitations
+		}
 	})
 	addTool(
 		mcp,
@@ -129,7 +151,7 @@ export function register(mcp: McpServer, env: Bindings) {
 		reportInput.shape,
 		input => report(env, input)
 	)
-	const content = { content: z.string().min(1).describe('Submitted PoB XML or share code.') }
+	const content = { content: source }
 	addTool(mcp, 'pob_get_build', 'Read the submitted build without retaining it.', content, async ({ content }) => {
 		const { className, level, ascendancy, skills, items, stats } = await parseBuild(content)
 		return { className, level, ascendancy, skills, items, savedStats: stats }
@@ -140,8 +162,8 @@ export function register(mcp: McpServer, env: Bindings) {
 		'Read allocated nodes from the submitted PoB build.',
 		content,
 		async ({ content }) => {
-			const { treeVersion, nodes } = await parseBuild(content)
-			return { treeVersion, nodes }
+			const { treeVersion, nodes, active, treeSets } = await parseBuild(content)
+			return { treeVersion, nodes, active: active.tree, treeSets }
 		}
 	)
 	addTool(

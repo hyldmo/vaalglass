@@ -11,6 +11,7 @@ import {
 } from '../src/companion/economy'
 import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/companion/game'
 import {
+	buildRolls,
 	type Check,
 	card,
 	carried,
@@ -23,6 +24,7 @@ import {
 	tradeLink
 } from '../src/companion/price'
 import { readRewards } from '../src/companion/runeshape'
+import { planDocument } from '../src/plan'
 import { ringPrediction, ringText } from './stashsage'
 
 const league = 'Test League'
@@ -218,13 +220,22 @@ test('values the exchange parts of a build and ranks an upgrade by its cost', as
 	})
 })
 
-test('plans the gear a target build needs in buying order, with a trade search for each rare', async () => {
+test('plans the gear a target build needs in buying order, with a trade search for each item and a plan to save', async () => {
 	const helmet = {
 		slot: 'Helmet',
 		name: 'Crown of Eyes',
 		base: 'Hubris Circlet',
 		rarity: 'UNIQUE',
-		text: 'Rarity: UNIQUE\nCrown of Eyes\nHubris Circlet\ndifferent roll\nLevelReq: 50'
+		text: [
+			'Rarity: UNIQUE',
+			'Crown of Eyes',
+			'Hubris Circlet',
+			'different roll',
+			'LevelReq: 50',
+			'Implicits: 0',
+			'{range:0.5}+(60-80) to maximum Life',
+			'+30% to Fire Resistance'
+		].join('\n')
 	}
 	const target = {
 		items: [
@@ -277,17 +288,47 @@ test('plans the gear a target build needs in buying order, with a trade search f
 		{ id: 'explicit.stat_1509134228', value: { min: 153 } }
 	])
 	assert.deepEqual([query(crown.search).name, query(crown.search).type], ['Crown of Eyes', 'Hubris Circlet'])
+	// Only the variable roll gets a bound, at 90% of the target's roll.
+	assert.deepEqual(query(crown.search).stats[0].filters, [{ id: 'explicit.stat_3299347043', value: { min: 63 } }])
+	const saved = planDocument.parse({ name: 'Copy', ...plan.plan })
+	assert.deepEqual(
+		saved.slots.map(slot => [
+			slot.slot,
+			slot.expected_price,
+			slot.trade_url === plan.steps.find(step => step.slot === slot.slot)?.search
+		]),
+		[
+			['Weapon 1', undefined, true],
+			['Helmet', 194, true],
+			['Body Armour', undefined, true]
+		]
+	)
+	assert.deepEqual(saved.slots[2].search.stats, {
+		'pseudo.pseudo_total_elemental_resistance': { min: 63, label: 'Total elemental resistance' },
+		'explicit.stat_3299347043': { min: 76, label: 'Maximum Life' }
+	})
 	assert.deepEqual(chest.socketed, [{ name: 'Greater Desert Rune', quantity: 1, value: 10 }])
 	assert.deepEqual('look_for' in chest && chest.look_for, ['Total elemental resistance ≥ 63%', 'Maximum Life ≥ 76'])
 	assert.equal(query(chest.search).filters.req_filters, undefined)
 
 	const mine = { level: 68, items: [helmet], skills: target.skills }
-	const rest = await planGear(target, mine, league, 'exalted')
+	const classes = new Map([['Hungering Longsword', 'One Hand Sword']])
+	const rest = await planGear(target, mine, league, 'exalted', undefined, { classes }, 'securable')
 	assert.deepEqual(
 		rest.steps.map(step => step.slot),
 		['Weapon 1', 'Body Armour']
 	)
 	assert.deepEqual([rest.total, rest.gems, rest.remaining], [10, [], null])
+	const blade = query(rest.steps[0].search)
+	assert.deepEqual(
+		[
+			blade.type,
+			blade.status.option,
+			blade.filters.type_filters.filters.category.option,
+			blade.filters.req_filters
+		],
+		[undefined, 'securable', 'weapon.onesword', { filters: { lvl: { max: 68 } } }]
+	)
 	const filters = query(rest.steps[1].search).filters
 	assert.equal(filters.type_filters.filters.category.option, 'armour.chest')
 	assert.deepEqual(filters.req_filters, { filters: { lvl: { max: 68 } } })
@@ -749,4 +790,17 @@ test('F7 filters saved listings locally and suggests a range only from four or m
 		edps: { on: true, min: 6.5 },
 		'# to dexterity': { on: true, min: 5 }
 	})
+})
+
+test('a unique with version history counts only the rolls of the version that PoB selects', () => {
+	const text =
+		'Rarity: UNIQUE\nEzomyte Peak\nSoldier Greathelm\nVersion: Pre 0.1.1\nVersion: Current\n{version:1}+(30-50) to maximum Life\n{version:2}+(50-80) to maximum Life'
+	assert.deepEqual(
+		buildRolls(text, true).map(mod => mod.value),
+		[65]
+	)
+	assert.deepEqual(
+		buildRolls(`${text}\nSelected Version: 1`, true).map(mod => mod.value),
+		[40]
+	)
 })

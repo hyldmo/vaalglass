@@ -1,8 +1,13 @@
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { forget, type Saved, saveFile } from '../../helper/files'
+import pin from '../../engine/upstream.json'
+import { pobCalculator } from '../../helper/calculator'
+import { forget, type Saved, saveFile, sha256 } from '../../helper/files'
 import { onlineFilterName, uploadFiles } from '../../helper/upload'
 import { safeFilename } from '../../src/lib/filename'
 
@@ -283,5 +288,80 @@ test('the helper uploads PoB2 subfolder and planner builds once, and a web edit 
 		expect(server.size).toBe(2)
 	} finally {
 		await rm(root, { recursive: true, force: true })
+	}
+})
+
+/** Serves `files` by path like the Worker's /api/pob routes. Change the map to change the answers. */
+async function serve(files: Record<string, Uint8Array | object>) {
+	const server = createServer((request, response) => {
+		const body = files[request.url ?? '']
+		if (!body) return response.writeHead(404).end()
+		response.end(body instanceof Uint8Array ? body : JSON.stringify(body))
+	})
+	await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+	return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() }
+}
+
+test('the helper calculator runs no file that fails its SHA-256 or names a path, and keeps none', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'vaalglass-calculator-'))
+	const [runtime, bundle] = [sha256('runtime'), sha256('bundle')]
+	const release = { game: '1.0', engine: pin.commit, tree: '1_0', patchRevision: 'p', fixes: [] }
+	const files: Record<string, Uint8Array | object> = {
+		'/api/pob/active.json': { ...release, wasm: { runtime, bundle } },
+		[`/api/pob/${runtime}`]: Buffer.from('changed in transit'),
+		[`/api/pob/${bundle}`]: Buffer.from('bundle')
+	}
+	const server = await serve(files)
+	try {
+		const calculate = pobCalculator(server.origin, dir, 'VaalglassHelper/1.0.0')
+		const jobs = [{ xml: '<PathOfBuilding2/>', treeVersion: '1_0' }]
+		const signal = new AbortController().signal
+		await expect(calculate(jobs, signal)).rejects.toThrow('Calculator integrity check failed. No calculation ran.')
+		files['/api/pob/active.json'] = { ...release, wasm: { runtime: '../../escape', bundle } }
+		await expect(calculate(jobs, signal)).rejects.toThrow('No reviewed calculator is available on this server.')
+		expect(await readdir(dir)).toEqual([])
+	} finally {
+		server.close()
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+// Agent-built local calculator files, absent in CI. One job takes about 40 s.
+const tooling = new URL('../../.context/pob-tooling/', import.meta.url)
+test('the helper calculator runs a real PoB2 job with the reviewed files and keeps them for the next run', {
+	skip: !existsSync(new URL('READY.md', tooling)),
+	timeout: 300_000
+}, async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'vaalglass-calculator-'))
+	const [code, data, xml] = await Promise.all([
+		readFile(new URL('runtime.wasm', tooling)),
+		readFile(new URL('bundle.bin', tooling)),
+		readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+	])
+	const [runtime, bundle] = [sha256(code), sha256(data)]
+	const server = await serve({
+		'/api/pob/active.json': {
+			game: pin.game,
+			engine: pin.commit,
+			tree: pin.tree,
+			patchRevision: 'unused by clean jobs',
+			fixes: [],
+			wasm: { runtime, bundle }
+		},
+		[`/api/pob/${runtime}`]: code,
+		[`/api/pob/${bundle}`]: data
+	})
+	try {
+		const calculate = pobCalculator(server.origin, dir, 'VaalglassHelper/1.0.0')
+		const [result] = await calculate(
+			[{ xml, treeVersion: '1_0', clean: true, weaponSet: 1 }],
+			new AbortController().signal
+		)
+		expect(result.version).toEqual({ upstream: pin.commit, game: pin.game, revision: 'clean', fixes: [] })
+		expect(result.stats.Life).toBeGreaterThan(0)
+		expect((await readdir(dir)).sort()).toEqual([bundle, runtime].sort())
+	} finally {
+		server.close()
+		await rm(dir, { recursive: true, force: true })
 	}
 })

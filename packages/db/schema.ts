@@ -134,6 +134,22 @@ export const savedBuildParts = sqliteTable(
 	table => [primaryKey({ columns: [table.buildId, table.part] })]
 )
 
+/** Gear plans as JSON (workers/src/plan.ts), optionally linked to a saved build. `updated_at` is the version. */
+export const buildPlans = sqliteTable(
+	'build_plans',
+	{
+		id: text().primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		buildId: text('build_id').references(() => savedBuilds.id, { onDelete: 'set null' }),
+		name: text().notNull(),
+		plan: text().notNull(),
+		updatedAt: integer('updated_at').notNull()
+	},
+	table => [index('build_plans_owner_date_idx').on(table.userId, table.updatedAt)]
+)
+
 /**
  * The latest trade price each player's helper found for a runeshape reward, in exalted orbs per unit.
  * Null means the search found no priced listings. Helpers share these, so most rewards need no trade search.

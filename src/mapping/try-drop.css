@@ -22,12 +22,89 @@
 	max-width: 100%;
 	margin: 0;
 }
-.try-drop-items figcaption {
+.try-drop-items .item-tip {
+	pointer-events: auto;
+}
+.try-drop-sets {
+	display: grid;
+	gap: 6px;
+	font-size: 0.9rem;
+}
+.try-drop-items figcaption,
+.try-drop-sets h4 {
 	font: 600 0.68rem var(--display);
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	color: var(--muted);
 }
-.try-drop-items .item-tip {
-	pointer-events: auto;
+.try-drop-list {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.try-drop-rank {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+	padding: 10px 12px;
+	background: #0d0a08;
+	border: 1px solid var(--outline);
+}
+.try-drop-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	min-width: 0;
+}
+.try-drop-place {
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.try-drop-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font: 600 1.02rem var(--serif);
+	color: var(--ink);
+}
+.try-drop-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 4px;
+	text-align: left;
+	background: transparent;
+}
+.try-drop-toggle:hover {
+	background: #1d140e;
+}
+.try-drop-toggle svg {
+	flex-shrink: 0;
+	color: var(--muted);
+	transition: transform 0.15s;
+}
+.try-drop-toggle[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.try-drop-changes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	font-size: 0.88rem;
+}
+.try-drop-changes span {
+	font-variant-numeric: tabular-nums;
+}
+.try-drop-detail {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	padding-top: 10px;
+	border-top: 1px solid var(--outline);
+}
+.try-drop-detail[hidden] {
+	display: none;
 }

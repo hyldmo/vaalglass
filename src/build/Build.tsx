@@ -28,6 +28,7 @@ import { Conditions } from './Conditions'
 import { Equipment } from './Equipment'
 import { BuildImport, importBuild } from './Import'
 import { Library } from './Library'
+import { Notes } from './Notes'
 import { SkillsTab } from './Skills'
 import { StatsPanel } from './Stats'
 import { useSkillStats } from './skillStats'
@@ -381,6 +382,9 @@ export default function Build() {
 								<TabsTab value="conditions" className="build-tab">
 									Conditions
 								</TabsTab>
+								<TabsTab value="notes" className="build-tab">
+									Notes
+								</TabsTab>
 							</TabsList>
 							<TabsPanel value="skills" className="build-tabpanel">
 								<SetBar kind="skills" build={build} apply={apply} />
@@ -396,6 +400,9 @@ export default function Build() {
 							<TabsPanel value="conditions" className="build-tabpanel">
 								<SetBar kind="config" build={build} apply={apply} />
 								<Conditions build={build} apply={apply} options={skillStats.options} />
+							</TabsPanel>
+							<TabsPanel value="notes" className="build-tabpanel">
+								<Notes build={build} apply={apply} />
 							</TabsPanel>
 						</Tabs>
 					</Panel>

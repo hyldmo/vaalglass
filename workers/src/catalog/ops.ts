@@ -128,7 +128,8 @@ export function resolve(catalog: Catalog, ref: string, kinds: readonly Kind[]) {
 		catalog.byId.get(key) ??
 		catalog.entries.find(
 			({ kind, name, fields }) =>
-				kinds.includes(kind) && (name.toLowerCase() === key.toLowerCase() || fields.gameId === key)
+				kinds.includes(kind) &&
+				(name.toLowerCase() === key.toLowerCase() || fields.gameId === key || fields.skillId === key)
 		)
 	if (entry && kinds.includes(entry.kind)) return entry
 	const close = search(catalog, { query: key, kinds, limit: 5 }).results.map(result => result.name)

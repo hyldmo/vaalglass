@@ -4,6 +4,7 @@ import {
 	age,
 	ask,
 	type Check,
+	card,
 	defaults,
 	evaluate,
 	type Filter,
@@ -77,8 +78,9 @@ function Latest() {
 					The check appears here.
 				</p>
 				<p className="muted text-muted">
-					F7 copies the item with Ctrl+C, which replaces your clipboard. The item text goes through Vaalglass
-					to StashSage. Vaalglass keeps only the parsed stats.
+					F7 copies the item with Ctrl+C, which replaces your clipboard. The helper searches the official
+					trade site for items that are at least as good. If none is listed, the item text goes through
+					Vaalglass to StashSage for an estimate. Vaalglass keeps only the parsed stats and the listings.
 				</p>
 			</Panel>
 		)
@@ -103,6 +105,8 @@ function Result({ check }: { check: Check }) {
 		.flatMap(key => stats.filter(stat => stat.key === key))
 	const grid = { gridTemplateColumns: `repeat(${columns.length}, 4.25rem) minmax(0, 1fr) auto` }
 	const asOf = check.asOf && age(check.asOf)
+	// The trade site's listings price the item as on the in-game card: each is at least as good, so the lowest ask leads.
+	const live = check.total ? card(check) : undefined
 
 	useEffect(() => {
 		const release = (event: KeyboardEvent) => event.key === 'Escape' && setShown(null)
@@ -139,28 +143,32 @@ function Result({ check }: { check: Check }) {
 				<div className="price-summary mb-[2px] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 					<span
 						className={
-							range || check.estimate
+							range || live || check.estimate
 								? 'price-estimate text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
 								: 'price-estimate plain text-gold-hi [font:600_1.9rem/1.25_var(--font-display)] [&.plain]:text-[1.3rem]'
 						}
 					>
-						{range ? span(range) : check.estimate ? `~${ask(check.estimate)}` : reason}
+						{live ? live.price : range ? span(range) : check.estimate ? `~${ask(check.estimate)}` : reason}
 					</span>
 					<span className="muted text-muted">
-						{range
-							? 'Typical asking range'
-							: check.error || invalid
-								? ''
-								: check.estimate
-									? `StashSage estimate · ${reason}`
-									: 'No range'}
+						{live
+							? live.source
+							: range
+								? 'Typical asking range'
+								: check.error || invalid
+									? ''
+									: check.estimate
+										? `StashSage estimate · ${reason}`
+										: 'No range'}
 					</span>
 				</div>
 				{check.error ? (
 					<p className="error text-[#ffb0a7]">{check.error}</p>
 				) : (
 					<p className="meta-strip text-[0.84rem] text-muted">
-						StashSage · {asOf ? `Snapshot ${asOf} old` : 'Age unknown'}
+						{check.total
+							? 'Live from the official trade site'
+							: `StashSage · ${asOf ? `Snapshot ${asOf} old` : 'Age unknown'}${check.total === 0 ? ' · None as good listed on trade' : ''}`}
 					</p>
 				)}
 			</div>

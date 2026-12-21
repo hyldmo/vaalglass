@@ -1,0 +1,143 @@
+name: Publish calculator release
+
+# CONTRIBUTING.md#publish-a-release. The stage job writes only under staging/ in R2, which the Worker never serves.
+# The publish job waits for approval of the calculator-release environment, so the comparison is read before anything goes live.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calculator-release
+  cancel-in-progress: false
+
+env:
+  BUCKET: vaalglass-catalog
+  SITE: https://vaalglass.hyldmo.workers.dev
+
+jobs:
+  check:
+    uses: ./.github/workflows/discovery.yml
+
+  stage:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    outputs:
+      revision: ${{ steps.stage.outputs.revision }}
+      catalog: ${{ steps.stage.outputs.catalog }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: corepack enable
+      - run: yarn install --immutable
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-calculator
+          path: ${{ runner.temp }}/calculator
+      - uses: actions/download-artifact@v4
+        with:
+          name: upstream-versions
+          path: ${{ runner.temp }}
+      - name: Build the catalog from the pinned PoB2 source
+        run: |
+          pob="$RUNNER_TEMP/pob2"
+          git init -q "$pob"
+          git -C "$pob" fetch -q --depth 1 "$(node -p "require('./engine/upstream.json').repository")" "$(node -p "require('./engine/upstream.json').commit")"
+          git -C "$pob" checkout -q FETCH_HEAD
+          # export-pob.ts reads only the clean tree, so the patches and their ModCache step are not needed here.
+          node --experimental-transform-types engine/scripts/prepare.ts "$pob" "$RUNNER_TEMP/engine" --patches=none
+          node --experimental-transform-types workers/scripts/export-pob.ts "$RUNNER_TEMP/engine" "$RUNNER_TEMP/calculator/runtime.wasm" "$RUNNER_TEMP/pob"
+          node --experimental-transform-types workers/scripts/fetch-catalog.ts "$RUNNER_TEMP/discovery.json" "$RUNNER_TEMP/sources" --pob "$RUNNER_TEMP/pob"
+          node --experimental-transform-types catalog/import.ts "$RUNNER_TEMP/sources" "$RUNNER_TEMP/catalog.json" > /dev/null
+      - name: Compare with the live release and stage it in R2
+        id: stage
+        run: |
+          wrangler() { yarn workspace @vaalglass/workers wrangler "$@"; }
+          calc="$RUNNER_TEMP/calculator" store="$RUNNER_TEMP/store" live="$RUNNER_TEMP/live.json" catalog="$RUNNER_TEMP/catalog.json"
+          wrangler r2 object get "$BUCKET/active.json" --remote --file "$live"
+          node --experimental-transform-types workers/scripts/browser-release.ts "$calc" "$catalog"
+          revision=$(node -p "require('$calc/active.json').revision")
+          previous=$(node -p "require('$live').revision")
+          mkdir -p "$store"
+          if [ "$revision" != "$previous" ]; then
+            changed=changed
+            mkdir -p "$store/releases/$previous"
+            cp "$live" "$store/active.json"
+            wrangler r2 object get "$BUCKET/releases/$previous/catalog.json" --remote --file "$store/releases/$previous/catalog.json"
+          elif node -e "const [a, b] = process.argv.slice(1).map(require); process.exit(a.wasm.runtime === b.wasm?.runtime && a.wasm.bundle === b.wasm?.bundle ? 0 : 1)" "$calc/active.json" "$live"; then
+            echo "Release $revision is already live. Nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          else
+            # Only the calculator changed. The store stays empty, so stage does not collide with the live revision.
+            changed=same
+          fi
+          node --experimental-transform-types workers/scripts/release.ts compare "$store" "$catalog" > "$RUNNER_TEMP/comparison.json"
+          node --experimental-transform-types workers/scripts/review.ts "$calc" "$store" "$catalog" "$RUNNER_TEMP/comparison.json" "$live" >> "$GITHUB_STEP_SUMMARY"
+          node --experimental-transform-types workers/scripts/release.ts stage "$store" "$catalog" "$calc/review.json" > /dev/null
+          node --experimental-transform-types workers/scripts/release.ts activate "$store" "$revision" > /dev/null
+          for file in "$store/releases/$revision"/* "$store/active.json" "$RUNNER_TEMP/discovery.json"; do
+            wrangler r2 object put "$BUCKET/staging/$GITHUB_RUN_ID/$(basename "$file")" --remote --file "$file"
+          done
+          wrangler r2 object put "$BUCKET/staging/$GITHUB_RUN_ID/previous.json" --remote --file "$live"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "catalog=$changed" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: stage
+    if: needs.stage.outputs.revision != ''
+    runs-on: ubuntu-latest
+    environment: calculator-release
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      REVISION: ${{ needs.stage.outputs.revision }}
+      CATALOG: ${{ needs.stage.outputs.catalog }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Publish the approved release
+        run: |
+          wrangler() { yarn workspace @vaalglass/workers wrangler "$@"; }
+          sha() { sha256sum | cut -c1-64; }
+          dir="$RUNNER_TEMP/release"
+          mkdir -p "$dir" "$RUNNER_TEMP/empty"
+          for file in catalog.json index.sql runtime.wasm runtime.wasm.gz bundle.bin bundle.bin.gz active.json discovery.json; do
+            wrangler r2 object get "$BUCKET/staging/$GITHUB_RUN_ID/$file" --remote --file "$dir/$file"
+          done
+          test "$(node -p "require('$dir/active.json').revision")" = "$REVISION"
+          # compare rechecks the catalog checksum.
+          node --experimental-transform-types workers/scripts/release.ts compare "$RUNNER_TEMP/empty" "$dir/catalog.json" > /dev/null
+          runtime=$(node -p "require('$dir/active.json').wasm.runtime")
+          bundle=$(node -p "require('$dir/active.json').wasm.bundle")
+          for pair in "runtime.wasm:$runtime" "bundle.bin:$bundle"; do
+            name=${pair%%:*} hash=${pair#*:}
+            test "$(sha < "$dir/$name")" = "$hash"
+            test "$(gunzip -c "$dir/$name.gz" | sha)" = "$hash"
+          done
+          if [ "$CATALOG" = changed ]; then
+            # The revision is not live, so clearing its rows first makes a rerun safe.
+            wrangler d1 execute vaalglass --env production --remote -y --command "DELETE FROM catalog_index WHERE revision = '$REVISION'"
+            wrangler d1 execute vaalglass --env production --remote -y --file "$dir/index.sql"
+            wrangler r2 object put "$BUCKET/releases/$REVISION/catalog.json" --remote --file "$dir/catalog.json"
+          fi
+          for pair in "runtime.wasm:$runtime" "bundle.bin:$bundle"; do
+            name=${pair%%:*} hash=${pair#*:}
+            wrangler r2 object put "$BUCKET/browser/$hash" --remote --file "$dir/$name"
+            wrangler r2 object put "$BUCKET/browser/$hash.gz" --remote --file "$dir/$name.gz"
+            test "$(curl -fsS --compressed "$SITE/api/pob/$hash" | sha)" = "$hash"
+          done
+          wrangler r2 object put "$BUCKET/discovery.json" --remote --file "$dir/discovery.json"
+          wrangler r2 object put "$BUCKET/active.json" --remote --file "$dir/active.json"
+          test "$(curl -fsS "$SITE/api/pob/active.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).revision")" = "$REVISION"
+          echo "Published $REVISION. To roll back, put staging/$GITHUB_RUN_ID/previous.json back as active.json." >> "$GITHUB_STEP_SUMMARY"

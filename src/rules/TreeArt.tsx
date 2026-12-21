@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
-import { Fragment, memo, useId, useMemo } from 'react'
+import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react'
 import type { NormalizedBuild } from '../../workers/src/build'
 import type { AppRouter } from '../../workers/src/router'
 import { keystoneLeap, keystoneRadius } from '../../workers/src/rules/graph'
@@ -35,17 +35,23 @@ export async function loadSprites(tree: string, names: string[]) {
 				frames: Record<string, { frame: Rect }>
 				meta: { image: string; scale: string }
 			} = await response.json()
-			const image = new Image()
-			image.crossOrigin = 'anonymous'
-			image.src = base + sheet.meta.image
-			await image.decode()
+			const file = await fetch(base + sheet.meta.image)
+			if (!file.ok) throw new Error(`${sheet.meta.image} returned ${file.status}`)
+			// A bitmap decodes off the main thread. A decoded <img> would decode the whole sheet again on the first cut.
+			const image = await createImageBitmap(await file.blob())
 			return { ...sheet, image }
 		})
 	)
 	const cuts: Promise<[string, Art]>[] = []
+	let rested = performance.now()
 	for (const { frames, meta, image } of sheets) {
 		const scale = Number(meta.scale)
 		for (const [key, { frame }] of Object.entries(frames)) {
+			// Give way to input and drawing between short runs, so a wheel during the load is not held up.
+			if (performance.now() - rested > 8) {
+				await new Promise(resolve => setTimeout(resolve))
+				rested = performance.now()
+			}
 			canvas.width = frame.w
 			canvas.height = frame.h
 			const orbit = key.match(/^line:Orbit(\d+)/)
@@ -86,6 +92,21 @@ export function Sprite({ art, x, y }: { art?: Art; x: number; y: number }) {
 			aria-hidden
 		/>
 	) : null
+}
+
+/**
+ * Count from 0 up to total, one step per frame, so thousands of new sprites mount and paint over several frames
+ * and no single frame holds up a wheel or drag. A total of 0 starts the count again.
+ */
+export function useStaged(total: number, step: number) {
+	const [shown, setShown] = useState(0)
+	useEffect(() => {
+		if (!total) setShown(0)
+		if (shown >= total) return
+		const frame = requestAnimationFrame(() => setShown(shown + step))
+		return () => cancelAnimationFrame(frame)
+	}, [shown, total, step])
+	return shown
 }
 
 function useSheet(tree: string, name: string, enabled: boolean) {
@@ -212,10 +233,13 @@ export const TreeLinks = memo(function TreeLinks({
 	path: Set<string>
 	colors: { path: string; allocated: string; edge: string; line: string }
 }) {
-	const sprites = useSheet(tree, 'line', Boolean(edges.length))
+	const sheet = useSheet(tree, 'line', Boolean(edges.length))
+	const shown = useStaged(sheet ? edges.length : 0, 400)
 	return (
 		<g pointerEvents="none" aria-hidden>
-			{edges.map(([a, b, d]) => {
+			{edges.map(([a, b, d], index) => {
+				// Links past the staged count keep their plain line for a few more frames.
+				const sprites = index < shown ? sheet : undefined
 				const onPath =
 					(path.has(a.id) || path.has(b.id)) && [a.id, b.id].every(id => path.has(id) || allocated.has(id))
 				const active = connected.has(a.id) && connected.has(b.id)

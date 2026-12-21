@@ -26,7 +26,8 @@ import {
 	Sprite,
 	TreeBackground,
 	TreeLinks,
-	useSocketArt
+	useSocketArt,
+	useStaged
 } from './TreeArt'
 
 export function meta() {
@@ -757,6 +758,7 @@ const PassiveMap = memo(function PassiveMap({
 		const rank = (node: GraphNode) => (locked.has(node.id) ? 0 : node.unlock ? 2 : 1)
 		return [...view.list].sort((a, b) => rank(a) - rank(b))
 	}, [view, locked])
+	const shown = useStaged(sprites ? ordered.length : 0, 500)
 
 	return (
 		<div ref={root} className={full ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0907] p-3' : 'grid gap-2'}>
@@ -831,11 +833,13 @@ const PassiveMap = memo(function PassiveMap({
 					/>
 					{rings}
 					<KeystoneRings tree={view.art ? tree : ''} nodes={view.list} allocated={allocated} />
-					{ordered.map(node => {
+					{ordered.map((node, index) => {
+						// Nodes past the staged count keep their plain circle for a few more frames.
+						const art = index < shown ? sprites : undefined
 						const major = node.kind !== 'node' || node.type === 'socket'
 						const color = fill(node.id)
 						// Hidden connectors have no icon. Class starts sit under the centre art.
-						if (sprites && !socketed.has(node.id) && (!node.icon || (node.start && !node.ascendancy)))
+						if (art && !socketed.has(node.id) && (!node.icon || (node.start && !node.ascendancy)))
 							return null
 						// Sinister sockets and anoint-only notables have no links, so the game never shows them on the tree.
 						if (
@@ -852,7 +856,7 @@ const PassiveMap = memo(function PassiveMap({
 								: color === colors.node
 									? 'Unallocated'
 									: 'CanAllocate'
-						const frame = sprites?.get(frameName(node, state))
+						const frame = art?.get(frameName(node, state))
 						const ring = color === colors.node || color === colors.allocated ? 'none' : color
 						const circle = (
 							<circle
@@ -886,13 +890,13 @@ const PassiveMap = memo(function PassiveMap({
 								}}
 							/>
 						)
-						if (!(sprites && frame)) return circle
+						if (!(art && frame)) return circle
 						const kind = node.kind === 'node' ? 'normal' : node.kind
 						return (
 							<g key={node.id} opacity={dim}>
 								{node.type !== 'socket' && node.type !== 'ascendancy-start' && (
 									<Sprite
-										art={sprites.get(
+										art={art.get(
 											`${kind}${state === 'Unallocated' ? 'Inactive' : 'Active'}:${node.icon}`
 										)}
 										x={node.x}

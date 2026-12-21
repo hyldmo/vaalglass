@@ -48,16 +48,18 @@ export type PassiveNode = {
 	alternates: { name: string; artSlot: number }[]
 	/** Shown at the spot of gated nodes until a choice reveals them, such as "Warband: Training". It does nothing. */
 	placeholder: boolean
+	/** Size in tree units of the jewel radius that the text names, such as the Medium Radius of Entwined Realities. */
+	radius: number | null
 }
 export type Override = { name: string; icon: string | null; text: string; stats: string[] }
 export type Graph = Map<string, PassiveNode>
 
 /**
- * Entwined Realities: notables and small passives this close to an allocated keystone need no path, and give no path on.
- * shortcut: PoB2's Medium radius (1150) times PassiveTreeJewelDistanceMultiplier (0.84) is fixed here. Read it from
- * the pob-radius source if a patch changes either number.
+ * Entwined Realities: notables and small passives within the node's radius of an allocated keystone need no path, and
+ * give no path on. Catalogs from before the radius field get PoB2's Medium radius (1150) times
+ * PassiveTreeJewelDistanceMultiplier (0.84).
  */
-export const keystoneRadius = 1150 * 0.84
+export const keystoneRadius = (leap: Pick<PassiveNode, 'radius'>) => leap.radius ?? 1150 * 0.84
 export const keystoneLeap =
 	/Medium Radius of allocated Keystone Passive Skills can be allocated without being connected/i
 
@@ -133,7 +135,8 @@ export function passiveGraph(entries: Entry[]): Graph {
 			),
 			artSlot: typeof artSlot === 'number' ? artSlot : null,
 			alternates: list(entry.fields.alternates),
-			placeholder: false
+			placeholder: false,
+			radius: typeof entry.fields.radius === 'number' ? entry.fields.radius : null
 		})
 	}
 	const gated = [...graph.values()].filter(node => node.unlock)
@@ -231,14 +234,13 @@ export function analyzeTree(graph: Graph, input: TreeInput) {
 	const owners = new Map<string, PassiveNode>()
 	for (const node of graph.values()) for (const variant of node.variants) owners.set(variant.id, node)
 	const taken = [...allocated].flatMap(id => graph.get(id) ?? [])
-	const keystones = taken.some(node => legal(node) && keystoneLeap.test(node.text))
-		? taken.filter(node => node.kind === 'keystone')
-		: []
+	const leap = taken.find(node => legal(node) && keystoneLeap.test(node.text))
+	const keystones = leap ? taken.filter(node => node.kind === 'keystone') : []
 	const leaps = (node: PassiveNode) =>
 		node.kind !== 'keystone' &&
 		!['mastery', 'socket'].includes(node.type) &&
 		!(node.start || node.ascendancy || node.blighted) &&
-		keystones.some(keystone => Math.hypot(keystone.x - node.x, keystone.y - node.y) <= keystoneRadius)
+		keystones.some(keystone => Math.hypot(keystone.x - node.x, keystone.y - node.y) <= keystoneRadius(leap!))
 
 	/** Unknown when the requirement is an effect of an allocated variant node with no choice given. */
 	function unlockState(node: PassiveNode): 'met' | 'locked' | 'unknown' {

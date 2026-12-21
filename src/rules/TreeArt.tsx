@@ -303,9 +303,12 @@ function jewelSprite({ name, text }: Jewels[number], node: GraphNode) {
 
 /** Entwined Realities rings around each allocated keystone, layered from GGG's three Oracle sprites. */
 export function KeystoneRings({ tree, nodes, allocated }: { tree: string; nodes: GraphNode[]; allocated?: string[] }) {
-	const keystones = useMemo(() => {
+	const { keystones, size } = useMemo(() => {
 		const taken = nodes.filter(node => allocated?.includes(node.id))
-		return taken.some(node => keystoneLeap.test(node.text)) ? taken.filter(node => node.kind === 'keystone') : []
+		const leap = taken.find(node => keystoneLeap.test(node.text))
+		return leap
+			? { keystones: taken.filter(node => node.kind === 'keystone'), size: 2 * keystoneRadius(leap) }
+			: { keystones: [], size: 0 }
 	}, [nodes, allocated])
 	const art = useSheet(tree, 'jewel-radius', keystones.length > 0)
 	if (!art) return null
@@ -313,7 +316,6 @@ export function KeystoneRings({ tree, nodes, allocated }: { tree: string; nodes:
 		<Fragment key={node.id}>
 			{[2, 1, 3].map(layer => {
 				const sprite = art.get(`jewelRadius:DruidOracleAscendancy${layer}`)
-				const size = 2 * keystoneRadius
 				return sprite && <Sprite key={layer} art={{ ...sprite, w: size, h: size }} x={node.x} y={node.y} />
 			})}
 		</Fragment>

@@ -29,5 +29,16 @@
 		"ids": ["keystone_ember_covenant_fire_hit_damage_+%_final"],
 		"English": [{ "string": "{0}% more Fire Damage with Hits" }]
 	},
-	{ "ids": ["cannot_evade_attacks"], "English": [{ "string": "Cannot Evade Enemy Attacks" }] }
+	{ "ids": ["cannot_evade_attacks"], "English": [{ "string": "Cannot Evade Enemy Attacks" }] },
+	{ "ids": ["additional_strength"], "English": [{ "string": "{0} to [Strength]" }] },
+	{ "ids": ["local_physical_damage_+%"], "English": [{ "string": "{0}% increased [Physical] Damage" }] },
+	{ "ids": ["physical_damage_+%"], "English": [{ "string": "{0}% increased [Physical] Damage" }] },
+	{ "ids": ["local_accuracy_rating"], "English": [{ "string": "{0} to [Accuracy] Rating" }] },
+	{ "ids": ["accuracy_rating"], "English": [{ "string": "{0} to [Accuracy] Rating" }] },
+	{ "ids": ["additional_all_attributes"], "English": [{ "string": "{0} to all [Attributes]" }] },
+	{ "ids": ["base_all_attributes"], "English": [{ "string": "{0} to all [Attributes]" }] },
+	{
+		"ids": ["recover_life_on_ignite_once_per_second"],
+		"English": [{ "string": "Recover {0} Life when you [Ignite] an Enemy, no more than once per second" }]
+	}
 ]

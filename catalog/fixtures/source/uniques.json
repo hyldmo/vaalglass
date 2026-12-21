@@ -4,6 +4,7 @@
 		"base": "Ashwood Wand",
 		"mods": [
 			"(25-30)% increased Fire Damage",
+			"(20-30)% increased Physical Damage",
 			"15% chance to Ignite",
 			"Your Ignites spread to nearby enemies when they die"
 		],
@@ -14,7 +15,14 @@
 	"unique/hollow-vigil": {
 		"name": "Hollow Vigil",
 		"base": "Linen Robe",
-		"mods": ["+(30-40) to maximum Energy Shield", "+20% to Cold Resistance", "10% increased Stun Threshold"],
+		"mods": [
+			"Requires Level 40",
+			"Has Alt Variant: true",
+			"+(30-40) to maximum Energy Shield",
+			"+20% to Cold Resistance",
+			"10% increased Stun Threshold",
+			"{variant:1}{desecrated}(5-10)% increased Cast Speed"
+		],
 		"grants": [],
 		"variants": [],
 		"flavour": "Worn by those who keep watch over empty rooms."
@@ -22,7 +30,13 @@
 	"unique/cinder-loop": {
 		"name": "Cinder Loop",
 		"base": "Copper Band",
-		"mods": ["Adds 3 to 7 Fire Damage to Attacks", "+15% to Fire Resistance"],
+		"mods": [
+			"Adds 3 to 7 Fire Damage to Attacks",
+			"+15% to Fire Resistance",
+			"+(50-80) to Accuracy Rating",
+			"Recover 10 Life when you Ignite an Enemy, no more",
+			"than once per second"
+		],
 		"grants": [],
 		"variants": [],
 		"flavour": "Still warm."
@@ -30,7 +44,12 @@
 	"unique/wayfarers-stride": {
 		"name": "Wayfarer's Stride",
 		"base": "Felt Boots",
-		"mods": ["20% increased Movement Speed", "+25 to maximum Life"],
+		"mods": [
+			"20% increased Movement Speed",
+			"+25 to maximum Life",
+			"+(10-15) to Strength",
+			"+(5-10) to all Attributes"
+		],
 		"grants": [],
 		"variants": [],
 		"flavour": "Every road ends somewhere."

@@ -90,6 +90,8 @@ const bases: Record<string, any> = Object.fromEntries(
 )
 const mods = await gameFile('mods')
 const translations = await gameFile('stat_translations/stat_descriptions')
+// The tree text comes from these. They fall back to the general descriptions.
+const passiveTranslations = await gameFile('stat_translations/passive_skill_stat_descriptions')
 for (const [id, base] of Object.entries<any>(bases)) {
 	if (!(base.name && ['released', 'unique_only'].includes(base.release_state))) {
 		delete bases[id]
@@ -196,8 +198,17 @@ const uniques: Record<string, unknown> = {}
 const pinned = JSON.parse(await readFile(new URL('../../engine/upstream.json', import.meta.url), 'utf8'))
 const radii = await download(`${radiusSource}Modules/Data.lua`)
 const constants = await download(`${radiusSource}Data/Misc.lua`)
-const outer = Number(radii.match(/inner = 0, outer = (\d+)[^\n]*label = "Very Large"/)?.[1])
 const multiplier = Number(constants.match(/"PassiveTreeJewelDistanceMultiplier"\] = ([\d.]+)/)?.[1])
+/** PoB2's jewel radius in tree units, such as "Medium" or "Very Large". NaN when PoB2 lacks it. */
+const jewelRadius = (label: string) =>
+	Number(radii.match(new RegExp(`inner = 0, outer = (\\d+)[^\\n]*label = "${label}"`))?.[1]) * multiplier
+// A passive that names a jewel radius, such as the Medium Radius of Entwined Realities, carries its size.
+for (const node of Object.values<any>(tree.nodes)) {
+	const label = node.stats.join('\n').match(/\b(Small|Medium|Large|Very Large) Radius\b/)?.[1]
+	if (!label) continue
+	if (pin.engine === pinned.commit && jewelRadius(label)) node.radius = jewelRadius(label)
+	else missing.push(`Review the ${label} radius of passive ${node.name} against this engine version.`)
+}
 
 const baseNames = new Set(Object.values<any>(bases).map(base => base.name))
 const files = exported
@@ -242,8 +253,8 @@ for (const file of files) {
 				jewel.seedMax = Number(bounds[2])
 			}
 			if (tributes.length) jewel.tributes = tributes
-			if (pin.engine === pinned.commit && mods.includes('Radius: Very Large') && outer && multiplier) {
-				jewel.radius = outer * multiplier
+			if (pin.engine === pinned.commit && mods.includes('Radius: Very Large') && jewelRadius('Very Large')) {
+				jewel.radius = jewelRadius('Very Large')
 				jewel.radiusSource = radiusSource
 			} else missing.push('Review the jewel radius against this engine version.')
 		}
@@ -311,7 +322,12 @@ function source(id: string, name: string, url: string, revision: string, files: 
 }
 const pobFiles = ['gems.json', 'effects.json', 'uniques.json']
 const sources = [
-	source('exiledata', 'ExileData', exile, pin.game, ['base_items.json', 'mods.json', 'stat_translations.json']),
+	source('exiledata', 'ExileData', exile, pin.game, [
+		'base_items.json',
+		'mods.json',
+		'stat_translations.json',
+		'passive_stat_translations.json'
+	]),
 	local
 		? source('pob', 'Path of Building 2', `${radiusSource}Data/`, pin.engine, pobFiles)
 		: source('pob', 'RePoE PoB2 export', repo, `${exporterVersion}@${pin.exporter}`, pobFiles),
@@ -330,6 +346,7 @@ for (const [file, record] of Object.entries({
 	effects,
 	art,
 	stat_translations: translations,
+	passive_stat_translations: passiveTranslations,
 	manifest: {
 		engine: pin.engine,
 		game: pin.game,

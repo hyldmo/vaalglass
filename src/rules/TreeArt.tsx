@@ -3,6 +3,7 @@ import type { inferRouterOutputs } from '@trpc/server'
 import { Fragment, memo, useId, useMemo } from 'react'
 import type { NormalizedBuild } from '../../workers/src/build'
 import type { AppRouter } from '../../workers/src/router'
+import { keystoneLeap, keystoneRadius } from '../../workers/src/rules/graph'
 import { trpc } from '../lib/trpc'
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -298,6 +299,25 @@ function jewelSprite({ name, text }: Jewels[number], node: GraphNode) {
 			}[color]
 		: color + (node.blighted ? 'Alt' : '')
 	return `jewel:JewelSocketActive${suffix}`
+}
+
+/** Entwined Realities rings around each allocated keystone, layered from GGG's three Oracle sprites. */
+export function KeystoneRings({ tree, nodes, allocated }: { tree: string; nodes: GraphNode[]; allocated?: string[] }) {
+	const keystones = useMemo(() => {
+		const taken = nodes.filter(node => allocated?.includes(node.id))
+		return taken.some(node => keystoneLeap.test(node.text)) ? taken.filter(node => node.kind === 'keystone') : []
+	}, [nodes, allocated])
+	const art = useSheet(tree, 'jewel-radius', keystones.length > 0)
+	if (!art) return null
+	return keystones.map(node => (
+		<Fragment key={node.id}>
+			{[2, 1, 3].map(layer => {
+				const sprite = art.get(`jewelRadius:DruidOracleAscendancy${layer}`)
+				const size = 2 * keystoneRadius
+				return sprite && <Sprite key={layer} art={{ ...sprite, w: size, h: size }} x={node.x} y={node.y} />
+			})}
+		</Fragment>
+	))
 }
 
 export function useSocketArt(tree: string, nodes: GraphNode[], jewels?: SocketedJewels) {

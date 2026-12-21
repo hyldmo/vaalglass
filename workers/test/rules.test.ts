@@ -104,6 +104,40 @@ test('refuses paths through a terminal socket and finds legal paths and nearby n
 	expect(unknown.skipped.join(' ')).toMatch(/n\.zz.*Witch class start/)
 })
 
+test('Entwined Realities takes passives near an allocated keystone with no path, and no path on', () => {
+	const leap =
+		'Non-Keystone Passive Skills in Medium Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree'
+	const graph = passiveGraph([
+		entry('k.start', 'node', 'Ranger start', { x: 0, y: 0, neighbors: ['k.a'], type: 'start', class: 'Ranger' }),
+		entry('k.a', 'node', 'A', { x: 100, y: 0, neighbors: ['k.key'] }),
+		entry('k.key', 'keystone', 'Key', { x: 200, y: 0 }),
+		entry('k.near', 'notable', 'Near', { x: 200, y: 900, neighbors: ['k.far'] }),
+		entry('k.far', 'notable', 'Far', { x: 200, y: 2000 }),
+		entry('k.asc', 'node', 'Seer start', {
+			x: 9000,
+			y: 0,
+			neighbors: ['k.leap'],
+			type: 'ascendancy-start',
+			class: 'Ranger',
+			ascendancy: 'Seer'
+		}),
+		{ ...entry('k.leap', 'notable', 'Leap', { x: 9100, y: 0, ascendancy: 'Seer' }), text: leap }
+	])
+	const build = { className: 'Ranger', ascendancy: 'Seer' }
+	assert.deepEqual(analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.near'] }).disconnected, ['k.near'])
+
+	const taken = analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.leap', 'k.near'], target: 'k.near' })
+	assert.deepEqual([taken.findings, taken.disconnected, taken.path], [[], [], []])
+	const open = analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.leap'], target: 'k.near' })
+	assert.deepEqual([open.path, open.cost], [['k.near'], 1])
+	assert.deepEqual(
+		open.nearby.map(({ id, cost }) => [id, cost]),
+		[['k.near', 1]]
+	)
+	const far = analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.leap', 'k.near', 'k.far'] })
+	assert.deepEqual(far.disconnected, ['k.far'])
+})
+
 test('reports missing saved stats as skipped checks rather than passes or failures', () => {
 	const result = checkBuild(
 		entries,

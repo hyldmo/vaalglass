@@ -67,3 +67,13 @@ jobs:
           node wasm/bundle.ts vaalglass-reference
           test -s .context/wasm/runtime.wasm && test -s .context/wasm/bundle.bin
           node --test wasm/test/runtime.test.ts
+      # The release agent downloads these files, so it needs no LuaJIT or Docker to regenerate ModCache.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-calculator
+          path: |
+            .context/wasm/runtime.wasm
+            .context/wasm/bundle.bin
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

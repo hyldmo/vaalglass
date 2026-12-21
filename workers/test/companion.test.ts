@@ -13,8 +13,11 @@ import { gameState, readClientLog, readGameConfig, readLogFile } from '../src/co
 import {
 	buildRolls,
 	type Check,
+	card,
+	carried,
 	defaults,
 	evaluate,
+	offer,
 	readItem,
 	statsFor,
 	tradeIds,
@@ -571,9 +574,10 @@ test('F7 filters saved listings locally and suggests a range only from four or m
 		})),
 		checkedAt: 0
 	}
+	// The Gold Ring's implicit rarity and the life regeneration stay off.
 	assert.deepEqual(defaults(check), {
-		'# to maximum life': { on: true, min: 79 },
-		'total-res': { on: true, min: 67 }
+		'# to maximum life': { on: true, min: 80 },
+		'total-res': { on: true, min: 68 }
 	})
 	const filters = { '# to maximum life': { on: true, min: 80 }, 'total-res': { on: true, min: 68 } }
 	const ranged = evaluate(check, filters)
@@ -655,6 +659,96 @@ test('F7 filters saved listings locally and suggests a range only from four or m
 	assert.equal(evaluate(weapons, defaults(weapons)).reason, 'Saved listings cannot verify Physical DPS')
 	assert.equal(readItem(ringText.replace('Rarity: Rare', 'Rarity: Unique')), null)
 
+	// Gloves that are worth their damage rolls: the search carries them. The filler roll and the low cold roll stay off.
+	const gloves = readItem(
+		[
+			'Item Class: Gloves',
+			'Rarity: Rare',
+			'Demon Vise',
+			'Goldcast Cuffs',
+			'--------',
+			'Armour: 49',
+			'Energy Shield: 15',
+			'--------',
+			'Requires: Level 33, 19 Str, 19 Int',
+			'--------',
+			'Item Level: 34',
+			'--------',
+			'Adds 8 to 13 Fire damage to Attacks',
+			'Adds 1 to 2 Cold damage to Attacks',
+			'Adds 1 to 26 Lightning damage to Attacks',
+			'20% reduced Attribute Requirements',
+			'+18% to Cold Resistance'
+		].join('\r\n')
+	)
+	assert.ok(gloves)
+	const worn: Check = { league, item: gloves, asOf: null, listings: [], checkedAt: 0 }
+	assert.deepEqual(card(worn).columns, ['Fire', 'Lightning'])
+	// The trade search that opens for a check.
+	const sent = (opened: Check) =>
+		JSON.parse(new URL(tradeLink(opened, defaults(opened)).url ?? '').searchParams.get('q') ?? '').query
+	assert.deepEqual(sent(worn).stats[0].filters, [
+		{ id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 18 } },
+		{ id: 'explicit.stat_1573130764', value: { min: 10 } },
+		{ id: 'explicit.stat_1754445556', value: { min: 13 } }
+	])
+	// Gloves on a better base are as good, so the search covers every pair of gloves with at least these defences.
+	assert.deepEqual(
+		[sent(worn).type, sent(worn).filters.type_filters.filters.category, sent(worn).filters.equipment_filters],
+		[undefined, { option: 'armour.gloves' }, { filters: { ar: { min: 47 }, es: { min: 15 } } }]
+	)
+	// The card lists the filters that the search can carry, one check box each. A filter that is off leaves the search.
+	const boxes = { ...defaults(worn), 'made up roll': { on: true, min: 1 } }
+	assert.deepEqual(
+		card(worn, carried(boxes, tradeIds([], 'Gloves'))).filters.map(box => [box.label, box.value, box.on]),
+		[
+			['Fire', '10', true],
+			['Lightning', '13', true],
+			['Ele res', '18%', true],
+			['Armour', '47', true],
+			['Energy Shield', '15', true]
+		]
+	)
+	const bare = { ...defaults(worn), ar: { on: false, min: 47 }, es: { on: false, min: 15 } }
+	const open = JSON.parse(new URL(tradeLink(worn, bare).url ?? '').searchParams.get('q') ?? '').query
+	assert.equal(open.filters.equipment_filters, undefined)
+	// The trade site's cheapest listings that are at least as good price the item. This is a real listing.
+	const offered = offer(
+		{
+			listing: { price: { amount: 1, currency: 'divine' } },
+			item: {
+				name: 'Torment Touch',
+				baseType: 'Goldcast Cuffs',
+				extended: { ar: 59, es: 18 },
+				explicitMods: [
+					{ description: 'Adds 24 to 33 [Fire] damage to [Attack|Attacks]' },
+					{ description: 'Adds 1 to 25 [Lightning] damage to [Attack|Attacks]' },
+					{ description: '+18% to [Resistances|Fire Resistance]' }
+				]
+			}
+		},
+		{ exalted: 1, divine: 323 },
+		'Gloves'
+	)
+	const live = card({ ...worn, total: 2, listings: [offered] })
+	assert.deepEqual(
+		[live.price, live.source, live.note, live.rows],
+		[
+			'~323 ex',
+			'2 as good or better',
+			'Live trade',
+			[{ name: 'Torment Touch Goldcast Cuffs', values: ['28.5', '13'], ask: '323 ex' }]
+		]
+	)
+	// An explicit trade stat cannot see the life that a base gives, so the bound leaves that part out.
+	const amulet = readItem(
+		ringText.replace('+84 to maximum Life', '+20 to maximum Life (implicit)\n+84 to maximum Life')
+	)
+	assert.ok(amulet)
+	const based = { ...worn, item: amulet }
+	assert.equal(defaults(based)['# to maximum life'].min, 99)
+	assert.deepEqual(sent(based).stats[0].filters[1], { id: 'explicit.stat_3299347043', value: { min: 79 } })
+
 	// A real advanced copy from the game: modifier headers and roll ranges.
 	const dagger = readItem(
 		[
@@ -689,6 +783,13 @@ test('F7 filters saved listings locally and suggests a range only from four or m
 			]
 		]
 	)
+	// The damage rolls of a weapon are in its damage per second, so the search bounds that and the other rolls.
+	assert.ok(dagger)
+	assert.deepEqual(defaults({ item: dagger, listings: [] }), {
+		pdps: { on: true, min: 14.8 },
+		edps: { on: true, min: 6.5 },
+		'# to dexterity': { on: true, min: 5 }
+	})
 })
 
 test('a unique with version history counts only the rolls of the version that PoB selects', () => {

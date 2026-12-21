@@ -3,11 +3,25 @@
 // opens the official trade site with a search for similar items.
 // Exchange prices come from poe.ninja through the server. poe.ninja has no gem prices, so the server shares the trade
 // prices that helpers found in the last hour. For the rest, this PC asks GGG's trade API, the way desktop trade tools do,
-// and shares what it finds.
+// and shares what it finds. A rare item gets its price the same way: one search for items that are at least as good,
+// and one fetch of the cheapest. Those listings go to the owner's own check, and no other player sees them.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { type Check, card, defaults, readItem, tradeIds, tradeLink } from '../workers/src/companion/price.ts'
+import {
+	type Check,
+	card,
+	carried,
+	defaults,
+	type Filters,
+	type Item,
+	type Live,
+	type Offer,
+	offer,
+	readItem,
+	tradeIds,
+	tradeLink
+} from '../workers/src/companion/price.ts'
 import { readRewards } from '../workers/src/companion/runeshape.ts'
 import { waystoneTag } from '../workers/src/companion/waystones.ts'
 import { BLACK, SEMIBOLD } from './cinzel.ts'
@@ -25,6 +39,18 @@ type Listing = { listing?: { price?: { amount: number; currency: string } } } | 
 const TRADE = 'https://www.pathofexile.com/api/trade2'
 // Every reward with a poe.ninja price is in one of these.
 const CATEGORIES = ['Currency', 'Runes', 'Verisium', 'Expedition', 'UncutGems', 'Ritual']
+// The trade site's codes for the currencies of an ask, with their poe.ninja names. An ask in exalted orbs needs no rate.
+const CURRENCY: Record<string, string> = {
+	divine: 'divine orb',
+	chaos: 'chaos orb',
+	regal: 'regal orb',
+	alch: 'orb of alchemy',
+	aug: 'orb of augmentation',
+	transmute: 'orb of transmutation',
+	vaal: 'vaal orb',
+	annul: 'orb of annulment',
+	mirror: 'mirror of kalandra'
+}
 
 // Windows caps a command line at 32,767 characters, so the command only reads the script below from its first input line.
 // Progress records would reach stderr as CLIXML, so they are off before the first cmdlet runs.
@@ -49,12 +75,10 @@ using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// The Search trade button is its own small window. It takes a click, and the rest of the overlay lets clicks through.
-public class Hit : Form {
+// A part of the card that takes a click is its own small window. The rest of the overlay lets clicks through.
+public class Click : Form {
 	public float Zoom;
-	public Action Pressed;
-	bool hot;
-	public Hit() {
+	public Click() {
 		FormBorderStyle = FormBorderStyle.None;
 		StartPosition = FormStartPosition.Manual;
 		ShowInTaskbar = false;
@@ -71,10 +95,43 @@ public class Hit : Form {
 		if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; }
 		base.WndProc(ref m);
 	}
+}
+
+// The Search trade button.
+public class Hit : Click {
+	public Action Pressed;
+	bool hot;
 	protected override void OnPaint(PaintEventArgs e) { Overlay.Ruby(e.Graphics, 0, 0, Width, Height, Zoom, hot); }
 	protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); }
 	protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); }
 	protected override void OnMouseDown(MouseEventArgs e) { if (Pressed != null) Pressed(); }
+}
+
+// The filters of the trade search, one check box each. A click turns a filter on or off.
+public class Picks : Click {
+	public List<string[]> Rows = new List<string[]>();
+	// The place of this window on the card and the size of the card, so its background continues the card's.
+	public Rectangle Place;
+	public Size Whole;
+	public Action<int> Pressed;
+	int hot = -1;
+	protected override void OnPaint(PaintEventArgs e) {
+		Overlay.Backdrop(e.Graphics, -Place.X, -Place.Y, Whole.Width, Whole.Height);
+		Overlay.Checks(e.Graphics, Rows, 0, 0, Width, Zoom, hot);
+	}
+	protected override void OnMouseMove(MouseEventArgs e) {
+		int at = Overlay.CheckAt(Rows.Count, e.X, e.Y, Width, Zoom);
+		if (at != hot) { hot = at; Invalidate(); }
+	}
+	protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); }
+	protected override void OnMouseDown(MouseEventArgs e) {
+		int at = Overlay.CheckAt(Rows.Count, e.X, e.Y, Width, Zoom);
+		if (at < 0) return;
+		// The box changes at once. The helper then draws the card again with the new search.
+		Rows[at][0] = Rows[at][0] == "1" ? "0" : "1";
+		Invalidate();
+		if (Pressed != null) Pressed(at);
+	}
 }
 
 public class Overlay : Form {
@@ -84,12 +141,16 @@ public class Overlay : Form {
 		public string Tone, Text, Lead, Age, Price, Source, Wait, Error;
 		public string[] Head, Own;
 		public List<string[]> Rows = new List<string[]>();
+		// The filters of the trade search: "1" or "0" for on, the name and the least value.
+		public List<string[]> Picks = new List<string[]>();
 		public int Right, Top, Size;
-		public Rectangle Box, Button;
+		public Rectangle Box, Button, Grid;
 	}
 	readonly List<Item> items = new List<Item>();
 	readonly Hit hit = new Hit();
+	readonly Picks picks = new Picks();
 	bool clicked;
+	int toggled = -1;
 	static readonly List<PrivateFontCollection> loaded = new List<PrivateFontCollection>();
 	static readonly Dictionary<string, Font> faces = new Dictionary<string, Font>();
 	static readonly StringFormat line = Typographic();
@@ -105,6 +166,8 @@ public class Overlay : Form {
 		DoubleBuffered = true;
 		hit.Owner = this;
 		hit.Pressed = delegate { clicked = true; };
+		picks.Owner = this;
+		picks.Pressed = delegate(int at) { toggled = at; };
 	}
 	// The game keeps focus and every click: topmost, tool window, no activation, click-through.
 	protected override bool ShowWithoutActivation { get { return true; } }
@@ -113,10 +176,12 @@ public class Overlay : Form {
 	}
 	protected override void OnVisibleChanged(EventArgs e) {
 		base.OnVisibleChanged(e);
-		if (!Visible) hit.Hide();
+		if (!Visible) { hit.Hide(); picks.Hide(); }
 	}
 	// True once after each click on Search trade.
 	public bool TakeClick() { bool was = clicked; clicked = false; return was; }
+	// The filter that a click turned on or off, once, or -1.
+	public int TakeToggle() { int was = toggled; toggled = -1; return was; }
 
 	// Windows has no Cinzel, the display face of the website, so the helper sends the font files.
 	public static void UseFonts(byte[] semibold, byte[] heavy) { cinzel = Read(semibold); black = Read(heavy); }
@@ -247,9 +312,30 @@ public class Overlay : Form {
 		Say(g, "SEARCH TRADE", Face('d', 13 * k), 0xfbeccc, x + 17 * k, y + 21.5f * k, 1.82f * k, false);
 	}
 	// The panel frame of the website, small: two lines, bright corners and a ruby stud in each.
+	// The fill of a panel. A click window on the card shades like the card under it.
+	public static void Backdrop(Graphics g, float x, float y, float w, float h) { Shade(g, x, y, w, h, 0x1c1612, 0x100e0c, 0x14110f); }
+	// The filters of the trade search in two columns: the check box of the website, the name and the least value.
+	public static void Checks(Graphics g, List<string[]> rows, float x, float y, float w, float k, int hot) {
+		g.TextRenderingHint = Smooth;
+		Font name = Face('s', 15 * k);
+		for (int i = 0; i < rows.Count; i++) {
+			bool on = rows[i][0] == "1";
+			float left = x + i % 2 * (w / 2 + 9 * k), right = left + w / 2 - 9 * k, mid = y + (i / 2 + 0.5f) * 24 * k;
+			Diamond(g, left + 7 * k, mid, 5.5f * k, on ? 0x92130c : 0x17100b, on ? 0xe7a155 : i == hot ? 0xdab277 : 0x956d3c);
+			int color = on ? (i == hot ? 0xfbeccc : 0xf7e8cd) : (i == hot ? 0xb4a79a : 0x7d7166);
+			Say(g, rows[i][2], name, color, right, mid + 5 * k, 0, true);
+			Say(g, Fit(g, rows[i][1], name, right - Wide(g, rows[i][2], name, 0) - left - 28 * k), name, color, left + 20 * k, mid + 5 * k, 0, false);
+		}
+	}
+	public static float ChecksHeight(int count, float k) { return (count + 1) / 2 * 24 * k; }
+	// The filter under a point of the grid, or -1.
+	public static int CheckAt(int count, int px, int py, float w, float k) {
+		int at = (int)(py / (24 * k)) * 2 + (px < w / 2 ? 0 : 1);
+		return px >= 0 && py >= 0 && at < count ? at : -1;
+	}
 	static void Frame(Graphics g, float x, float y, float w, float h, float k) {
 		float inset = (float)Math.Round(4 * k), arm = (float)Math.Round(12 * k), thick = (float)Math.Max(1, Math.Round(2 * k));
-		Shade(g, x, y, w, h, 0x1c1612, 0x100e0c, 0x14110f);
+		Backdrop(g, x, y, w, h);
 		Edge(g, 0x9f733a, x, y, w, h);
 		Edge(g, 0x503820, x + inset, y + inset, w - 2 * inset, h - 2 * inset);
 		for (int corner = 0; corner < 4; corner++) {
@@ -353,6 +439,17 @@ public class Overlay : Form {
 			}
 			top = (it.Rows.Count > 0 ? Table(g, it, left, right, y + 98.4f * k, k) - y : 93.4f * k) + 11 * k;
 		}
+		if (it.Picks.Count > 0) {
+			using (Pen pen = new Pen(Rgb(0x36291c), 1)) {
+				float rule = (float)Math.Round(y + top - 3 * k);
+				pen.DashPattern = new float[] { 3, 2 };
+				g.DrawLine(pen, left, rule, right, rule);
+			}
+			Say(g, "SEARCH FOR AT LEAST", Face('d', 10.5f * k), 0xae936f, left, y + top + 15 * k, 1.47f * k, false);
+			it.Grid = Rectangle.Round(new RectangleF(22 * k, top + 22 * k, right - left, ChecksHeight(it.Picks.Count, k)));
+			Checks(g, it.Picks, x + it.Grid.X, y + it.Grid.Y, it.Grid.Width, k, -1);
+			top = it.Grid.Bottom + 10 * k;
+		}
 		if (it.Trade) {
 			float key = Wide(g, "F7", Face('k', 13 * k), 0) + 14 * k;
 			it.Button = Rectangle.Round(new RectangleF(22 * k, top, Wide(g, "SEARCH TRADE", Face('d', 13 * k), 1.82f * k) + 34 * k, 36 * k));
@@ -371,7 +468,7 @@ public class Overlay : Form {
 	}
 	// Each line holds fields between tabs. "m tone right top size text lead" is a ledger mark at screen pixels.
 	// "c right top size age trade" opens a card, and the lines after it fill that card: "p price source", "h heads",
-	// "o own values", "r name values ask", "w waiting text" and "e error text".
+	// "o own values", "r name values ask", "f on name value" for a filter, "w waiting text" and "e error text".
 	public void Present(string text) {
 		items.Clear();
 		Item card = null;
@@ -386,6 +483,7 @@ public class Overlay : Form {
 			else if (f[0] == "r") card.Rows.Add(Rest(f));
 			else if (f[0] == "w") card.Wait = f[1];
 			else if (f[0] == "e") card.Error = f[1];
+			else if (f[0] == "f") card.Picks.Add(Rest(f));
 		}
 		Rectangle bounds = Rectangle.Empty;
 		using (Bitmap canvas = new Bitmap(1, 1))
@@ -408,6 +506,17 @@ public class Overlay : Form {
 		SetBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
 		Invalidate();
 		Show();
+		Item chosen = items.Find(delegate(Item it) { return it.Picks.Count > 0; });
+		if (chosen == null) picks.Hide();
+		else {
+			picks.Zoom = chosen.Size / 32f;
+			picks.Rows = chosen.Picks;
+			picks.Place = chosen.Grid;
+			picks.Whole = chosen.Box.Size;
+			picks.SetBounds(bounds.X + chosen.Box.X + chosen.Grid.X, bounds.Y + chosen.Box.Y + chosen.Grid.Y, chosen.Grid.Width, chosen.Grid.Height);
+			picks.Invalidate();
+			picks.Show();
+		}
 		Item button = items.Find(delegate(Item it) { return it.Trade; });
 		if (button == null) { hit.Hide(); return; }
 		hit.Zoom = button.Size / 32f;
@@ -572,6 +681,8 @@ $timer.Add_Tick({
 			$script:next = $reader.ReadLineAsync()
 		}
 		if ($overlay.TakeClick()) { [Console]::Out.WriteLine('trade') }
+		$toggled = $overlay.TakeToggle()
+		if ($toggled -ge 0) { [Console]::Out.WriteLine("toggle $toggled") }
 		# The high bit is set while F7 is down.
 		$pressed = [Native]::GetAsyncKeyState(0x76) -lt 0
 		$fresh = $pressed -and -not $script:down
@@ -729,8 +840,12 @@ export function watchRuneshapes(
 	let latest = 0
 	let hide: NodeJS.Timeout | undefined
 	let copy = false
-	// The rare item whose card is on screen, for its trade search.
-	let shown: { text: string; check: Check } | undefined
+	// The rare item whose card is on screen, with the filters of its trade search and the place of the card.
+	let shown: { text: string; check: Check; filters: Filters; at: readonly [number, number, number] } | undefined
+	// One trade search follows the last quick change of a filter.
+	let again: NodeJS.Timeout | undefined
+	// What the trade site listed for each rare item and set of filters this hour.
+	const looked = new Map<string, { at: number; live: Live }>()
 
 	/** Draws the popups of one F7 press unless a newer press replaced them, and hides them after a while. */
 	function present(id: number, lines: string[], ms: number) {
@@ -745,10 +860,10 @@ export function watchRuneshapes(
 		}, ms)
 	}
 
-	/** Hides the card and opens the official trade site with the item's base and its suggested stats. */
+	/** Hides the card and opens the official trade site with the filters that are on. */
 	async function search() {
 		if (!shown) return
-		const { check } = shown
+		const { check, filters } = shown
 		shown = undefined
 		latest++
 		clearTimeout(hide)
@@ -757,14 +872,106 @@ export function watchRuneshapes(
 			log(`Could not load the trade stats: ${error}`)
 			return []
 		})
-		const { url } = tradeLink(check, defaults(check), tradeIds(entries, check.item.itemClass))
+		const { url } = tradeLink(check, filters, tradeIds(entries, check.item.itemClass))
 		if (url) browse(url)
 	}
 
-	/** Prices a copied rare item from the server's StashSage listings. The Price page shows the full check. */
+	/**
+	 * How many items the trade site lists that are at least as good as this one under these filters, and the ten
+	 * cheapest of them. A search that ran in the last hour sends GGG nothing.
+	 */
+	async function listed(text: string, item: Item, filters: Filters): Promise<Live> {
+		const now = Date.now()
+		for (const [key, entry] of looked) if (now - entry.at > 3_600_000) looked.delete(key)
+		const key = `${text}\n${JSON.stringify(Object.entries(filters).filter(([, filter]) => filter.on))}`
+		const seen = looked.get(key)
+		if (seen) return seen.live
+		const { league, prices } = await ninja(query)
+		const ids = tradeIds(await tradeStats(agent), item.itemClass)
+		const found = await trade<{ id: string; total: number; result: string[] }>(
+			'search',
+			`search/poe2/${encodeURIComponent(league)}`,
+			agent,
+			tradeLink({ league, item, listings: [] }, filters, ids).query
+		)
+		const fetched = found.result.length
+			? await trade<{ result: (Offer | null)[] }>(
+					'fetch',
+					`fetch/${found.result.slice(0, 10).join(',')}?query=${found.id}`,
+					agent
+				)
+			: { result: [] }
+		const rates = {
+			exalted: 1,
+			...Object.fromEntries(Object.entries(CURRENCY).map(([code, name]) => [code, prices.get(name)]))
+		}
+		// The trade site sorts by its own rates, so the asks sort again at poe.ninja's. An ask without a rate goes last.
+		const listings = fetched.result
+			.flatMap(entry => (entry ? [offer(entry, rates, item.itemClass)] : []))
+			.sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY))
+		if (found.total && !listings.length) throw new Error('The trade site sent no listings')
+		const live = { league, total: found.total, listings }
+		looked.set(key, { at: now, live })
+		return live
+	}
+
+	/** Draws the card of the shown item. `source` replaces the text beside the price while a search runs. */
+	function draw(id: number, source?: string) {
+		if (!shown) return
+		const { check, filters, at } = shown
+		// The trade search needs the league, and a failed check can lack it.
+		const trade = check.league !== ''
+		const frame = (lines: string[], note = '') => [fields('c', ...at, note, trade ? 1 : 0), ...lines]
+		if (check.error) return present(id, frame([fields('e', check.error)]), 30_000)
+		const view = card(check, filters)
+		const table = view.rows.length
+			? [
+					fields('h', ...view.columns),
+					fields('o', ...view.own),
+					...view.rows.map(row => fields('r', row.name, ...row.values, row.ask))
+				]
+			: []
+		// One check box for each filter of the trade search.
+		const boxes = trade
+			? view.filters.map(filter => fields('f', filter.on ? 1 : 0, filter.label, filter.value))
+			: []
+		present(id, frame([fields('p', view.price, source ?? view.source), ...table, ...boxes], view.note), 30_000)
+	}
+
+	/**
+	 * Turns one filter of the shown card on or off. The box changes at once. One trade search follows the last change,
+	 * so quick clicks spend one search.
+	 */
+	function toggle(index: number) {
+		if (!shown) return
+		const key = card(shown.check, shown.filters).filters[index]?.key
+		if (!key) return
+		const filters = { ...shown.filters, [key]: { ...shown.filters[key], on: !shown.filters[key].on } }
+		shown = { ...shown, filters }
+		const id = latest
+		draw(id, 'Searching…')
+		clearTimeout(again)
+		again = setTimeout(async () => {
+			if (shown?.filters !== filters) return
+			const live = await listed(shown.text, shown.check.item, filters).catch(error => {
+				// The error never holds the item text.
+				log(`Could not look an item up on trade: ${error}`)
+				return undefined
+			})
+			// A later change or another item replaced this search.
+			if (shown?.filters !== filters) return
+			if (live) shown = { ...shown, check: { ...shown.check, total: live.total, listings: live.listings } }
+			draw(id, live ? undefined : 'Trade search failed')
+		}, 700)
+	}
+
+	/**
+	 * Prices a copied rare item from the trade site's listings that are at least as good. When none is listed, or the
+	 * lookup fails, the server asks StashSage. The Price page shows the full check.
+	 */
 	async function check(copied: Copied) {
 		// A second F7 on the item whose card still shows opens its trade search.
-		if (shown && copied.item === shown.text) return search()
+		if (shown?.check.league && copied.item === shown.text) return search()
 		const id = ++latest
 		shown = undefined
 		// Left of the cursor, so the popup stays clear of the game's tooltip.
@@ -776,34 +983,28 @@ export function watchRuneshapes(
 			return present(id, [text], 15_000)
 		}
 		// Only one complete rare item leaves this PC.
-		if (!(copied.item && readItem(copied.item)))
+		const item = copied.item ? readItem(copied.item) : null
+		if (!(copied.item && item))
 			return present(id, [mark('wait', copied.skip ?? 'F7 prices complete rare items only', ...at)], 3_000)
-		const frame = (lines: string[], age = '', trade = false) => [fields('c', ...at, age, trade ? 1 : 0), ...lines]
-		present(id, frame([fields('w', 'Checking price…')]), 30_000)
-		// The trade site's stat list loads beside the price, so the trade search opens without a wait.
-		tradeStats(agent).catch(() => undefined)
-		const result = await mutate<Check>('helper.checkItem', { text: copied.item }).catch(error => {
+		const frame = (line: string) => [fields('c', ...at, '', 0), line]
+		present(id, frame(fields('w', 'Checking price…')), 30_000)
+		const live = await listed(copied.item, item, defaults({ item, listings: [] })).catch(error => {
+			// The error never holds the item text.
+			log(`Could not look an item up on trade: ${error}`)
+			return undefined
+		})
+		const result = await mutate<Check>('helper.checkItem', { text: copied.item, live }).catch(error => {
 			// The error never holds the item text.
 			log(`Could not check an item price: ${error}`)
 			return undefined
 		})
-		if (!result) return present(id, frame([fields('e', 'Price unavailable')]), 30_000)
-		// The trade search needs the league, and a failed check can lack it.
-		const trade = result.league !== ''
-		if (result.error) present(id, frame([fields('e', result.error)], '', trade), 30_000)
-		else {
-			const view = card(result)
-			const table = view.rows.length
-				? [
-						fields('h', ...view.columns),
-						fields('o', ...view.own),
-						...view.rows.map(row => fields('r', row.name, ...row.values, row.ask))
-					]
-				: []
-			const age = view.age ? `Snapshot ${view.age} old` : ''
-			present(id, frame([fields('p', view.price, view.source), ...table], age, trade), 30_000)
-		}
-		if (id === latest && trade) shown = { text: copied.item, check: result }
+		if (!result) return present(id, frame(fields('e', 'Price unavailable')), 30_000)
+		// A roll that the trade site cannot filter gets no check box.
+		const entries = await tradeStats(agent).catch(() => [])
+		if (id !== latest) return
+		const filters = carried(defaults(result), tradeIds(entries, item.itemClass))
+		shown = { text: copied.item, check: result, filters, at }
+		draw(id)
 	}
 
 	async function price(scan: Scan) {
@@ -921,6 +1122,7 @@ export function watchRuneshapes(
 		send({ copy })
 		createInterface({ input: child.stdout }).on('line', line => {
 			if (line === 'trade') return search().catch(error => log(`Could not open the trade search: ${error}`))
+			if (line.startsWith('toggle ')) return toggle(Number(line.slice(7)))
 			if (line === 'hidden') {
 				// The player hid the popups, so later prices for this scan stay hidden.
 				latest++

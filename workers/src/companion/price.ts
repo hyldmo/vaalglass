@@ -1,35 +1,35 @@
-// F7 on a rare item prices it from StashSage's dated comparisons. The helper and the Price page filter the listings that
-// the server got from StashSage (stashsage.ts) locally, so editing filters sends no requests.
-/** A modifier: its text with # for each number, its value and the text as shown. */
-export type Mod = { pattern: string; value: number; display: string }
-export type Item = {
-	itemClass: string
-	name: string
-	base: string
-	/** Physical damage per second, for weapons that deal physical damage. */
-	pdps?: number
-	mods: Mod[]
-}
+// F7 on a rare item prices it from the trade site's cheapest listings that are at least as good, which the helper looks
+// up. When none is listed, or the lookup must wait, the price comes from StashSage's dated comparisons (stashsage.ts).
+// The helper and the Price page filter the saved listings locally, so editing filters sends no requests.
 /**
- * A saved listing, nearest first. The price is in exalted orbs, or null when it is missing or unusable. Mods and DPS
- * are undefined when StashSage did not send them, so they stay unknown instead of counting as zero.
+ * A modifier: its text with # for each number, its value and the text as shown. `fixed` is the part of the value that
+ * an implicit, a rune or an enchant gives. It comes with the base or a socket, and explicit trade stats leave it out.
  */
-export type Listing = {
-	name: string
-	base?: string
-	category?: string
-	price: number | null
-	pdps?: number
-	mods?: Mod[]
-}
+export type Mod = { pattern: string; value: number; display: string; fixed?: number }
+/**
+ * The figures of an item that the trade site filters as equipment: physical and elemental damage per second of a
+ * weapon, and the armour, evasion and energy shield of an armour piece.
+ */
+type Figures = { pdps?: number; edps?: number; ar?: number; ev?: number; es?: number }
+export type Item = Figures & { itemClass: string; name: string; base: string; mods: Mod[] }
+/**
+ * A saved listing, nearest or cheapest first. The price is in exalted orbs, or null when it is missing or unusable.
+ * Mods and figures are undefined when the source did not send them, so they stay unknown instead of counting as zero.
+ */
+export type Listing = Figures & { name: string; base?: string; category?: string; price: number | null; mods?: Mod[] }
 export type Check = {
 	/** The trade league name, or empty when no supported league was found. */
 	league: string
 	item: Item
-	/** When StashSage assembled the market data, or null when it did not say. */
+	/** When the market data was assembled, or null when StashSage did not say. */
 	asOf: string | null
 	/** StashSage's own model value in exalted orbs, the Discord bot's first prediction. */
 	estimate?: number
+	/**
+	 * How many items the trade site lists that are at least as good, when the helper looked. Above zero, the listings
+	 * are the cheapest of them. Otherwise they are StashSage's similar items.
+	 */
+	total?: number
 	listings: Listing[]
 	/** Why StashSage returned no listings. */
 	error?: string
@@ -40,7 +40,7 @@ export type Stat = {
 	label: string
 	unit: '' | '%'
 	/** Undefined when the value is unknown, such as a listing without DPS figures. */
-	read: (entry: { pdps?: number; mods?: Mod[] }) => number | undefined
+	read: (entry: Figures & { mods?: Mod[] }) => number | undefined
 }
 export type Filter = { on: boolean; min?: number; max?: number }
 export type Filters = Record<string, Filter>
@@ -49,12 +49,56 @@ export type Filters = Record<string, Filter>
 export const normal = (pattern: string) => pattern.toLowerCase().replace(/^\+/, '')
 const LIFE = '# to maximum life'
 const TOTAL_RES = 'total-res'
-const PDPS = 'pdps'
+const FIGURES = {
+	pdps: 'Physical DPS',
+	edps: 'Elemental DPS',
+	ar: 'Armour',
+	ev: 'Evasion',
+	es: 'Energy Shield'
+} as const
+const figures = Object.keys(FIGURES) as (keyof typeof FIGURES)[]
+// Rolls that a weapon's damage per second or an armour piece's defences already hold, so a search bounds those figures.
+const DAMAGE = /^(#% increased physical damage|adds # to # \w+ damage|#% increased attack speed)$/
+const DEFENCE =
+	/^(# to (armour|evasion rating|maximum energy shield)|#% increased (armour|evasion|energy shield)( rating)?(,? (and )?(armour|evasion|energy shield))*)$/
+// Trade categories of the item classes whose base only sets those figures. Other classes keep their exact base.
+const CATEGORY: Record<string, string> = {
+	'Body Armours': 'armour.chest',
+	Helmets: 'armour.helmet',
+	Gloves: 'armour.gloves',
+	Boots: 'armour.boots',
+	Shields: 'armour.shield',
+	Bucklers: 'armour.buckler',
+	Foci: 'armour.focus',
+	'One Hand Maces': 'weapon.onemace',
+	'Two Hand Maces': 'weapon.twomace',
+	'One Hand Swords': 'weapon.onesword',
+	'Two Hand Swords': 'weapon.twosword',
+	'One Hand Axes': 'weapon.oneaxe',
+	'Two Hand Axes': 'weapon.twoaxe',
+	Quarterstaves: 'weapon.warstaff',
+	Spears: 'weapon.spear',
+	Daggers: 'weapon.dagger',
+	Claws: 'weapon.claw',
+	Flails: 'weapon.flail',
+	Talismans: 'weapon.talisman',
+	Bows: 'weapon.bow',
+	Crossbows: 'weapon.crossbow'
+}
 // Fewer listings than this give individual asks and no range, so one odd listing cannot set a price.
 const MIN_RANGE = 4
+// Rolls that StashSage's published modifier weights rank far below an average roll in every item class.
+const FILLER = /attribute requirements|light radius|regeneration|reduced .+ on you|recouped|leech|per enemy/i
+// Added elemental damage. One far below another is a low tier, and its bound would empty a search.
+const ADDS = /^adds # to # (fire|cold|lightning) damage/i
 const TRADE_STATS: Record<string, string> = {
 	[TOTAL_RES]: 'pseudo.pseudo_total_elemental_resistance',
 	[LIFE]: 'explicit.stat_3299347043',
+	'adds # to # physical damage to attacks': 'explicit.stat_3032590688',
+	'adds # to # fire damage to attacks': 'explicit.stat_1573130764',
+	'adds # to # cold damage to attacks': 'explicit.stat_4067062424',
+	'adds # to # lightning damage to attacks': 'explicit.stat_1754445556',
+	'adds # to # chaos damage to attacks': 'explicit.stat_674553446',
 	'#% to fire resistance': 'explicit.stat_3372524247',
 	'#% to cold resistance': 'explicit.stat_4220027924',
 	'#% to lightning resistance': 'explicit.stat_1671376347',
@@ -75,7 +119,11 @@ export function combine(mods: Mod[]) {
 	const found = new Map<string, Mod>()
 	for (const mod of mods) {
 		const seen = found.get(normal(mod.pattern))
-		found.set(normal(mod.pattern), seen ? { ...seen, value: seen.value + mod.value } : mod)
+		const fixed = (seen?.fixed ?? 0) + (mod.fixed ?? 0)
+		found.set(
+			normal(mod.pattern),
+			seen ? { ...seen, value: seen.value + mod.value, ...(fixed > 0 && { fixed }) } : mod
+		)
 	}
 	return [...found.values()]
 }
@@ -91,10 +139,12 @@ function rolls(lines: string[]) {
 					.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, '')
 					.replace(/ \((implicit|rune|enchant|crafted|desecrated|fractured)\)$/, '')
 				const values = numbers(display)
+				const value = values.reduce((sum, value) => sum + value, 0) / values.length
 				return {
 					pattern: display.replace(/\d+(?:\.\d+)?/g, '#'),
-					value: values.reduce((sum, value) => sum + value, 0) / values.length,
-					display
+					value,
+					display,
+					...(/ \((implicit|rune|enchant)\)$/.test(line) && { fixed: value })
 				}
 			})
 	)
@@ -154,16 +204,25 @@ export function readItem(text: string): Item | null {
 	const level = sections.findIndex(section => section.some(line => line.startsWith('Item Level: ')))
 	const itemClass = field('Item Class')
 	if (field('Rarity') !== 'Rare' || !itemClass || /^Waystones?$/i.test(itemClass) || !base || level < 0) return null
-	const physical = /^Physical Damage: (\d+)-(\d+)/m.exec(text)
-	const speed = /^Attacks per Second: ([\d.]+)/m.exec(text)
+	const figure = (name: string) => Number(new RegExp(`^${name}: (\\d+)`, 'm').exec(text)?.[1]) || undefined
+	const speed = Number(/^Attacks per Second: ([\d.]+)/m.exec(text)?.[1])
+	/** The average hit of these damage types times the attack rate. */
+	const dps = (...types: string[]) => {
+		const hit = types.reduce((sum, type) => {
+			const range = new RegExp(`^${type} Damage: (\\d+)-(\\d+)`, 'm').exec(text)
+			return sum + (range ? (Number(range[1]) + Number(range[2])) / 2 : 0)
+		}, 0)
+		return hit && speed ? Math.round(hit * speed * 10) / 10 : undefined
+	}
 	return {
 		itemClass,
 		name,
 		base,
-		pdps:
-			physical && speed
-				? Math.round(((Number(physical[1]) + Number(physical[2])) / 2) * Number(speed[1]) * 10) / 10
-				: undefined,
+		pdps: dps('Physical'),
+		edps: dps('Fire', 'Cold', 'Lightning'),
+		ar: figure('Armour'),
+		ev: figure('Evasion Rating'),
+		es: figure('Energy Shield'),
 		mods: rolls(sections.slice(level + 1).flat())
 	}
 }
@@ -189,9 +248,10 @@ const label = (pattern: string) =>
 	pattern.replace(/^[+-]?#%? (to )?/, '').replace(/^./, letter => letter.toUpperCase()) || pattern
 
 /** Every stat on the item or its listings. A listing without rolls or DPS figures reads as unknown, not zero. */
-export function statsFor(check: { item: Pick<Item, 'pdps' | 'mods'>; listings: Pick<Listing, 'mods'>[] }): Stat[] {
+export function statsFor(check: { item: Figures & { mods: Mod[] }; listings: Pick<Listing, 'mods'>[] }): Stat[] {
 	const stats: Stat[] = []
-	if (check.item.pdps) stats.push({ key: PDPS, label: 'Physical DPS', unit: '', read: entry => entry.pdps })
+	for (const key of figures)
+		if (check.item[key]) stats.push({ key, label: FIGURES[key], unit: '', read: entry => entry[key] })
 	const patterns = new Map<string, string>()
 	for (const mod of [check.item.mods, ...check.listings.map(listing => listing.mods ?? [])].flat())
 		if (!patterns.has(normal(mod.pattern))) patterns.set(normal(mod.pattern), mod.pattern)
@@ -213,16 +273,45 @@ export function statsFor(check: { item: Pick<Item, 'pdps' | 'mods'>; listings: P
 }
 
 /**
- * The suggested filters: physical DPS for weapons with physical damage, otherwise life and total elemental resistance.
- * Each starts at 95% of the item's own value. Every other stat starts off.
+ * The stats that a search for an item with these rolls carries, in the item's order: every roll, with fire, cold and
+ * lightning resistance as one total. Filler rolls, low added elemental damage and rolls that only the base or a socket
+ * gives are left out.
+ */
+function wanted(mods: Mod[]) {
+	const adds = mods.filter(mod => ADDS.test(mod.pattern)).map(mod => mod.value)
+	// shortcut: finds a low tier only beside a stronger roll of its kind. Use the catalog's tiers to judge every roll.
+	const low = (mod: Mod) => ADDS.test(mod.pattern) && mod.value * 3 < Math.max(...adds)
+	return mods.flatMap(mod =>
+		resistance(mod.pattern, 1) > 0
+			? [TOTAL_RES]
+			: FILLER.test(mod.pattern) || (mod.fixed ?? 0) >= mod.value || low(mod)
+				? []
+				: [normal(mod.pattern)]
+	)
+}
+
+/** A share of a roll as a minimum, rounded up and never above the roll, so +2 to skill levels stays at 2. */
+const bound = (value: number, percent: number) => Math.min(value, Math.ceil((value * percent) / 100))
+
+/**
+ * The suggested filters: a weapon's damage per second, then the stats that a search for the item carries, then the
+ * defences of an armour piece, so a hybrid base finds hybrid bases. Rolls that the damage per second or the defences
+ * already hold stay off. Each filter starts at 95% of the item's own value. Every other stat starts off.
  */
 export function defaults(check: Pick<Check, 'item' | 'listings'>): Filters {
+	const { item } = check
 	const stats = statsFor(check)
-	const own = (key: string) => stats.find(stat => stat.key === key)?.read(check.item) ?? 0
-	// shortcut: elemental weapons also start on physical DPS. Add elemental DPS once StashSage's dps fields are verified.
-	let keys = check.item.pdps ? [PDPS] : [LIFE, TOTAL_RES].filter(key => own(key) > 0)
-	if (!keys.length) keys = check.item.mods.slice(0, 2).map(mod => normal(mod.pattern))
-	return Object.fromEntries(keys.map(key => [key, { on: true, min: Math.floor(own(key) * 0.95) }]))
+	const own = (key: string) => stats.find(stat => stat.key === key)?.read(item) ?? 0
+	const held = (key: string) =>
+		((item.pdps || item.edps) && DAMAGE.test(key)) || ((item.ar || item.ev || item.es) && DEFENCE.test(key))
+	const shown = figures.filter(key => item[key])
+	// The damage figures lead and the defences close, so the first two filters are the telling ones on the card.
+	const keys = [
+		...shown.filter(key => key.endsWith('dps')),
+		...wanted(item.mods).filter(key => !held(key)),
+		...shown.filter(key => !key.endsWith('dps'))
+	]
+	return Object.fromEntries(keys.map(key => [key, { on: true, min: bound(own(key), 95) }]))
 }
 
 const exalts = (price: number) => String(Number(price.toPrecision(3)))
@@ -285,48 +374,73 @@ export function age(iso: string) {
 	return `${whole} ${unit}${whole === 1 ? '' : 's'}`
 }
 
-// The in-game card has room for short column heads only.
-const head = (stat: Stat) =>
+// The in-game card has room for short names only, and for less in a column head.
+const brief = (stat: Stat) =>
 	stat.key === TOTAL_RES
 		? 'Ele res'
 		: stat.label
-				.replace(/^maximum /i, '')
+				.replace(/^adds # to # (\w+) damage.*/i, '$1')
+				.replace(/^(Phys|Ele)\w+ DPS$/, '$1 DPS')
+				.replace(/^(maximum|increased|level of all) /i, '')
 				.replace(/ rating$/i, '')
-				.slice(0, 14)
+				.replace(/ damage$/i, ' dmg')
+				.replace(/ resistance$/i, ' res')
+				.replace(/^./, letter => letter.toUpperCase())
+const head = (stat: Stat) => brief(stat).slice(0, 14)
 
 /**
- * The in-game card of a check without an error: StashSage's estimate, or else the asks of the similar items, then
- * your item and the five nearest listings under the two suggested stats. The hosted API sends three similar items,
- * too few for a filtered range.
+ * The in-game card of a check without an error. With live listings it leads with their lowest ask, because each of
+ * them is at least as good as the item, and says how many there are. Otherwise it leads with StashSage's estimate, or
+ * else with the asks of its similar items. Below stand your item and the first five listings under the first two
+ * suggested stats, so an odd lowest ask shows beside the next ones. Last come the filters of the trade search, which
+ * the player turns on and off on the card.
  */
-export function card(check: Check) {
+export function card(check: Check, filters = defaults(check)) {
 	const stats = statsFor(check)
-	const columns = Object.keys(defaults(check))
+	const suggested = Object.keys(defaults(check))
 		.slice(0, 2)
 		.flatMap(key => stats.filter(stat => stat.key === key))
+	// Heads of more than 16 letters leave too little room for the item names, so the second column goes.
+	const columns = suggested.map(head).join('').length > 16 ? suggested.slice(0, 1) : suggested
 	const cells = (entry: Parameters<Stat['read']>[0]) =>
 		columns.map(stat => {
 			const value = stat.read(entry)
 			return value === undefined ? '—' : `${Number(value.toFixed(1))}${stat.unit}`
 		})
-	const prices = check.listings.flatMap(listing => (listing.price === null ? [] : [listing.price]))
-	const [low, high] = [Math.min(...prices), Math.max(...prices)]
+	const prices = check.listings
+		.flatMap(listing => (listing.price === null ? [] : [listing.price]))
+		.sort((a, b) => a - b)
+	const [low, high] = [prices[0], prices[prices.length - 1]]
 	const asks = prices.length ? (low === high ? ask(low) : span([low, high])) : 'No prices'
+	const live = check.total ? low : undefined
+	const snapshot = check.asOf && age(check.asOf)
 	return {
-		price: check.estimate ? `~${ask(check.estimate)}` : asks,
-		source: check.estimate
-			? 'StashSage estimate'
-			: prices.length
-				? `Asks of ${prices.length} similar item${prices.length === 1 ? '' : 's'}`
-				: '',
-		age: check.asOf && age(check.asOf),
+		price: live !== undefined ? `~${ask(live)}` : check.estimate ? `~${ask(check.estimate)}` : asks,
+		source: check.total
+			? `${check.total} as good or better`
+			: check.estimate
+				? 'StashSage estimate'
+				: prices.length
+					? `Asks of ${prices.length} similar item${prices.length === 1 ? '' : 's'}`
+					: '',
+		note: check.total
+			? 'Live trade'
+			: check.total === 0
+				? 'None as good listed'
+				: snapshot
+					? `Snapshot ${snapshot} old`
+					: '',
 		columns: columns.map(head),
 		own: cells(check.item),
 		rows: check.listings.slice(0, 5).map(listing => ({
 			name: listing.name,
 			values: cells(listing),
 			ask: listing.price === null ? '—' : ask(listing.price)
-		}))
+		})),
+		filters: Object.entries(filters).flatMap(([key, { on, min }]) => {
+			const stat = stats.find(stat => stat.key === key)
+			return stat && min !== undefined ? [{ key, on, label: brief(stat), value: `${min}${stat.unit}` }] : []
+		})
 	}
 }
 
@@ -350,10 +464,77 @@ export function tradeIds(entries: { id: string; text: string }[], itemClass: str
 
 /**
  * The official trade search for the active bounds, or no URL without a known league. Bounds without a trade stat ID
- * need manual entry. The Price page knows a few IDs. The helper passes the IDs of the trade site's own list.
+ * need manual entry. The Price page knows a few IDs. The helper passes the IDs of the trade site's own list. Those IDs
+ * test explicit rolls, so a bound loses the part that the base or a socket gives, and a roll without an explicit part
+ * needs manual entry.
  */
-export function tradeLink(check: Check, filters: Filters, id?: (key: string) => string | undefined) {
-	return equipmentSearch(check.league, check.item.base, statsFor(check), filters, {}, id)
+export function tradeLink(
+	check: Pick<Check, 'league' | 'item' | 'listings'>,
+	filters: Filters,
+	id: (key: string) => string | undefined = key => TRADE_STATS[key]
+) {
+	const { item } = check
+	const own = new Map(item.mods.map(mod => [normal(mod.pattern), mod]))
+	const part = (key: string) => own.get(key)?.fixed ?? 0
+	const whole = (key: string) => part(key) > 0 && part(key) >= (own.get(key)?.value ?? 0)
+	const explicit = Object.fromEntries(
+		Object.entries(filters).map(([key, { on, min, max }]) => {
+			const off = whole(key) ? 0 : part(key)
+			return [key, { on, min: min === undefined ? min : min - off, max: max === undefined ? max : max - off }]
+		})
+	)
+	// A weapon or an armour piece on another base is as good when its figures are, so the search covers the category.
+	const category = item.pdps || item.edps || item.ar || item.ev || item.es ? CATEGORY[item.itemClass] : undefined
+	return equipmentSearch(
+		check.league,
+		category ? undefined : item.base,
+		statsFor(check),
+		explicit,
+		{ category },
+		key => (whole(key) ? undefined : id(key))
+	)
+}
+
+/** The filters that a trade search can carry: the equipment figures, and each stat with a trade stat ID. */
+export const carried = (filters: Filters, id: (key: string) => string | undefined): Filters =>
+	Object.fromEntries(Object.entries(filters).filter(([key]) => key in FIGURES || id(key)))
+
+/** What the helper found on the trade site: how many items are at least as good, and the cheapest of them. */
+export type Live = { league: string; total: number; listings: Listing[] }
+/** A listing as the trade site sends it. Only these fields are read, so the seller stays on the trade site. */
+export type Offer = {
+	listing: { price?: { amount: number; currency: string } }
+	item: { name?: string; baseType?: string; extended?: Figures } & Record<string, unknown>
+}
+
+/**
+ * A trade site listing as a saved listing of this item class. Its ask turns into exalted orbs at these rates, and
+ * stays unknown in a currency without a rate.
+ */
+export function offer({ listing, item }: Offer, rates: Record<string, number | undefined>, itemClass: string): Listing {
+	const rate = listing.price && rates[listing.price.currency]
+	// The site sends each modifier list, such as explicitMods, with game markup: [Attack|Attacks] reads Attacks.
+	const lines = Object.entries(item).flatMap(([key, mods]) =>
+		key.endsWith('Mods') && Array.isArray(mods)
+			? mods.flatMap(mod => {
+					const text = typeof mod === 'string' ? mod : mod?.description
+					return typeof text === 'string' ? text.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1').split('\n') : []
+				})
+			: []
+	)
+	const { pdps, edps, ar, ev, es } = item.extended ?? {}
+	return {
+		name: [item.name, item.baseType].filter(Boolean).join(' '),
+		base: item.baseType,
+		category: itemClass,
+		price: listing.price && rate ? listing.price.amount * rate : null,
+		pdps,
+		edps,
+		ar,
+		ev,
+		es,
+		mods: rolls(lines)
+	}
 }
 
 export const tradeUrl = (league: string, query: object) =>
@@ -365,7 +546,6 @@ export const tradeUrl = (league: string, query: object) =>
  * Listing status IDs of the trade site: instant buyout, instant buyout and in person, in person (online), any. From
  * LISTED_STATUS_OPTIONS in PoB2's CompareBuySimilar.lua.
  */
-/** Trade listing statuses, as PoB2's CompareBuySimilar names them. New searches default to available. */
 export const statuses = ['securable', 'available', 'online', 'any'] as const
 export type Where = { category?: string; level?: number; status?: (typeof statuses)[number]; name?: string }
 
@@ -374,20 +554,16 @@ export const uniqueSearch = (league: string, name: string, base: string) =>
 	tradeUrl(league, { query: { status: { option: 'online' }, name, type: base }, sort: { price: 'asc' } })
 
 /**
- * A trade search for buying an item with rolls like these, cheapest first. It bounds total elemental resistance and
- * every other stat the trade site can filter at 90% of the roll. Single resistances stay off: the total covers them.
- * A name searches for that unique. `stats` holds the bounds by trade stat ID.
+ * A trade search for buying an item with rolls like these, cheapest first. It bounds the stats that a search for the
+ * item carries at 90% of the roll, where this server knows the trade stat ID. A name searches for that unique. `stats`
+ * holds the bounds by trade stat ID.
  */
 export function shoppingSearch(league: string, base: string | undefined, mods: Mod[], where: Where) {
 	const item = { mods }
-	const fields = statsFor({ item, listings: [] }).filter(
-		stat =>
-			TRADE_STATS[stat.key] &&
-			(stat.key === TOTAL_RES || !stat.key.endsWith(' resistance')) &&
-			(stat.read(item) ?? 0) > 0
-	)
+	const keys = wanted(mods)
+	const fields = statsFor({ item, listings: [] }).filter(stat => TRADE_STATS[stat.key] && keys.includes(stat.key))
 	const filters = Object.fromEntries(
-		fields.map(stat => [stat.key, { on: true, min: Math.ceil((stat.read(item) ?? 0) * 0.9) }])
+		fields.map(stat => [stat.key, { on: true, min: bound(stat.read(item) ?? 0, 90) }])
 	)
 	return {
 		url: equipmentSearch(league, base, fields, filters, where).url,
@@ -408,13 +584,13 @@ export function equipmentSearch(
 ) {
 	const manual: string[] = []
 	const stats: { id: string; value: { min?: number; max?: number } }[] = []
-	let pdps: { min?: number; max?: number } | undefined
+	const equipment: Record<string, { min?: number; max?: number }> = {}
 	for (const stat of fields) {
 		const { on, min, max } = filters[stat.key] ?? { on: false }
 		if (!on || (min === undefined && max === undefined)) continue
 		const value = { min, max }
 		const found = id(stat.key)
-		if (stat.key === PDPS) pdps = value
+		if (stat.key in FIGURES) equipment[stat.key] = value
 		else if (found) stats.push({ id: found, value })
 		else
 			manual.push(
@@ -434,11 +610,11 @@ export function equipmentSearch(
 						...(where.category && { category: { option: where.category } })
 					}
 				},
-				...(pdps && { equipment_filters: { filters: { pdps } } }),
+				...(Object.keys(equipment).length > 0 && { equipment_filters: { filters: equipment } }),
 				...(where.level && { req_filters: { filters: { lvl: { max: where.level } } } })
 			}
 		},
 		sort: { price: 'asc' }
 	}
-	return { url: tradeUrl(league, query), manual }
+	return { url: tradeUrl(league, query), manual, query }
 }

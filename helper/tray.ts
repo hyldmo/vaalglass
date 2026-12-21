@@ -43,7 +43,7 @@ $prices.add_Click({
 		[Console]::Out.WriteLine('prices off')
 		return
 	}
-	$text = "F7 presses Ctrl+C in Path of Exile 2. The hovered item replaces your clipboard. Waystone warnings stay on this PC.\`n\`nFor rare gear, the helper sends the text through Vaalglass to StashSage, which finds similar listings. Vaalglass keeps only the parsed stats with your account. The Price check page shows the result.\`n\`nTurn on item checks?"
+	$text = "F7 presses Ctrl+C in Path of Exile 2. The hovered item replaces your clipboard. Waystone warnings stay on this PC.\`n\`nFor rare gear, the helper searches the official trade site for items that are at least as good. It sends the text and those listings to Vaalglass. When the trade site lists none, Vaalglass sends the text to StashSage for an estimate. Vaalglass keeps only the parsed stats and the listings with your account. The Price check page shows the result.\`n\`nTurn on item checks?"
 	if ([Windows.Forms.MessageBox]::Show($text, 'Vaalglass Helper', 'YesNo', 'Information') -eq 'Yes') {
 		$prices.Checked = $true
 		[Console]::Out.WriteLine('prices on')

@@ -1172,6 +1172,38 @@ test('F7 prices a copied rare from shared StashSage listings, and only its owner
 	assert.ok(!JSON.stringify(stored).includes('Item Level'))
 	assert.equal((await api('helper.itemCheck', 'GET', undefined, other)).json.result.data, null)
 
+	// The helper sends the trade site's cheapest listings that are at least as good. They price the item, and
+	// StashSage is not asked.
+	const live = {
+		league: 'Test League',
+		total: 227,
+		listings: [
+			{
+				name: 'Dusk Band Gold Ring',
+				base: 'Gold Ring',
+				price: 2,
+				mods: [{ pattern: '+# to maximum Life', value: 90, display: '+90 to maximum Life' }]
+			}
+		]
+	}
+	const looked = (text: string, report: unknown) => api('helper.checkItem', 'POST', { text, live: report }, owner)
+	const listed: Check = (await looked(ringText.replace('Gale Coil', 'Live Coil'), live)).json.result.data
+	const shown = card(listed)
+	assert.deepEqual(
+		[listed.estimate, shown.price, shown.source, shown.note, shown.rows],
+		[
+			undefined,
+			'~2 ex',
+			'227 as good or better',
+			'Live trade',
+			[{ name: 'Dusk Band Gold Ring', values: ['90', '0%'], ask: '2 ex' }]
+		]
+	)
+	// With no item as good on the trade site, StashSage's estimate leads.
+	const none = card((await looked(ringText, { ...live, total: 0, listings: [] })).json.result.data)
+	assert.deepEqual([none.price, none.source, none.note], ['~13 ex', 'StashSage estimate', 'None as good listed'])
+	assert.equal((await looked(ringText, { ...live, league: 'Made Up League' })).response.status, 400)
+
 	const named = async (name: string) =>
 		((await check(ringText.replace('Gale Coil', name), owner)).json.result.data as Check).error
 	assert.equal(await named('Wrong Coil'), 'StashSage answered for another league.')

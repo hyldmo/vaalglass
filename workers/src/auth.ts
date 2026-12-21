@@ -1,5 +1,6 @@
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { type BetterAuthPlugin, betterAuth } from 'better-auth'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { bearer } from 'better-auth/plugins/bearer'
 import { deviceAuthorization } from 'better-auth/plugins/device-authorization'
 import { jwt } from 'better-auth/plugins/jwt'
@@ -7,13 +8,16 @@ import { username } from 'better-auth/plugins/username'
 import { steamOpenID } from 'better-auth-steam'
 import { z } from 'zod'
 
-export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<Env, 'DB'> &
+export type Bindings = { CACHE_REVISION?: string; CATALOG?: R2Bucket } & Pick<Env, 'DB' | 'CALCULATORS'> &
 	Partial<
 		Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'STEAM_API_KEY' | 'GITHUB_TOKEN' | 'STASHSAGE_API_KEY'>
 	>
 
 export const HELPER_CLIENT_ID = 'vaalglass-helper'
 export const MCP_SCOPE = 'mcp:read'
+export const MCP_WRITE = 'mcp:write'
+export const MCP_STUDIO = 'mcp:studio'
+export const mcpScopes = [MCP_SCOPE, MCP_WRITE, MCP_STUDIO, 'offline_access']
 
 const credentials = z.object({
 	username: z.string(),
@@ -79,6 +83,15 @@ export function createAuth(env: Bindings, request: URL) {
 		disabledPaths: ['/sign-in/email', '/sign-up/email', '/token'],
 		rateLimit: { enabled: true, storage: 'database' },
 		advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+		hooks: {
+			before: createAuthMiddleware(async ctx => {
+				// Better Auth grants every requested scope when consent omits the subset.
+				if (ctx.path === '/oauth2/consent' && ctx.body?.accept === true && !ctx.body.scope)
+					throw new APIError('BAD_REQUEST', {
+						message: 'Choose the permissions to grant on the consent screen.'
+					})
+			})
+		},
 		plugins: [
 			username({ displayUsername: false }),
 			usernameSignUp,
@@ -89,7 +102,9 @@ export function createAuth(env: Bindings, request: URL) {
 			oauthProvider({
 				loginPage: '/connect/sign-in',
 				consentPage: '/connect/consent',
-				scopes: [MCP_SCOPE, 'offline_access'],
+				scopes: mcpScopes,
+				clientRegistrationDefaultScopes: [MCP_SCOPE, 'offline_access'],
+				clientRegistrationAllowedScopes: mcpScopes,
 				grantTypes: ['authorization_code', 'refresh_token'],
 				allowDynamicClientRegistration: true,
 				allowUnauthenticatedClientRegistration: true,

@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 import { deflateRawSync } from 'node:zlib'
 import { workerSource } from './worker-profile.ts'
@@ -26,7 +26,9 @@ const included = (path: string) => {
 
 function walk(dir: string, base = dir): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
-		entry.isDirectory() ? walk(join(dir, entry.name), base) : [relative(base, join(dir, entry.name))]
+		entry.isDirectory()
+			? walk(join(dir, entry.name), base)
+			: [relative(base, join(dir, entry.name)).split(sep).join('/')]
 	)
 }
 
@@ -44,6 +46,9 @@ function fromImage(image: string) {
 function bundle(engine: string, worker: boolean) {
 	const files = new Map<string, Buffer>([['bridge/calc.lua', readFileSync(join(root, 'engine/bridge/calc.lua'))]])
 	files.set('bridge/upgrades.lua', readFileSync(join(root, 'wasm/upgrades.lua')))
+	files.set('bridge/trade.lua', readFileSync(join(root, 'wasm/trade.lua')))
+	for (const name of ['calculate', 'trials', 'sources'])
+		files.set(`bridge/${name}.lua`, readFileSync(join(root, `wasm/${name}.lua`)))
 	const clean = walk(join(engine, 'clean')).filter(included).sort()
 	for (const path of clean) files.set(`clean/${path}`, readFileSync(join(engine, 'clean', path)))
 	// The patched tree only stores files that differ from clean.

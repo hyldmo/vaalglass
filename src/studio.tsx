@@ -534,7 +534,7 @@ export default function Studio() {
 												type="button"
 												aria-label={`Delete ${item.name}`}
 												disabled={remove.isPending}
-												onClick={() => remove.mutate({ id: item.id })}
+												onClick={() => remove.mutate({ id: item.id, version: item.version })}
 											>
 												<Trash2 size={17} aria-hidden="true" />
 											</Button>

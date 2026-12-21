@@ -18,16 +18,113 @@ export type UpgradePlan = {
 	stats: Record<string, number>
 }
 
+/** A weapon set and a skill group, numbered as saved, to calculate it with. */
+export type WeaponSetRun = { weaponSet: number; skill?: number }
+
+/** Copied items to try in one slot. The first set is the slot's own set and the only one with an empty-slot control. */
+export type TrialRequest = {
+	slot: string
+	/** Each item with the slots it empties, such as the off hand for a two-handed weapon. */
+	items: { text: string; clear: string[] }[]
+	sets: WeaponSetRun[]
+	/** PoB output names to return for each run. */
+	stats: string[]
+}
+export type SetResult = { weaponSet: number; skill?: string; stats?: Record<string, number>; error?: string }
+export type Trials = {
+	baseline: SetResult[]
+	/** verified is false when PoB gives the same result with the slot empty. */
+	items: { sets?: SetResult[]; verified: boolean; unsupported: string[]; error?: string }[]
+}
+export type Source = {
+	source: string
+	kind: 'base' | 'passive' | 'travel' | 'item' | 'other'
+	value: number
+	name?: string
+	node?: string
+	slot?: string
+	/** Set only for sources that apply on one weapon set. */
+	weaponSet?: number
+	/** The part of an item's value that comes from its runes. */
+	runes?: number
+	type?: 'INC' | 'MORE'
+}
+export type Requirement = {
+	kind: 'Item' | 'Gem' | 'Support Gems'
+	base: number
+	multiplier: number
+	value: number
+	/** True for the source that sets the requirement. */
+	binding: boolean
+	name?: string
+	slot?: string
+	weaponSet?: number
+}
+export type SetSources = {
+	weaponSet: number
+	skill?: string
+	error?: string
+	attributes?: {
+		attribute: 'Str' | 'Dex' | 'Int'
+		have: number
+		required: number
+		multiplier: number
+		sources: Source[]
+		requirements: Requirement[]
+	}[]
+	requirementMultipliers?: { item: number; weapon: number; gem: number; sources: Source[] }
+	resistances?: {
+		resistance: 'Fire' | 'Cold' | 'Lightning' | 'Chaos'
+		value?: number
+		total?: number
+		missing?: number
+		sources: Source[]
+	}[]
+}
+export type Sources = {
+	sets: SetSources[]
+	note?: string
+	/** Attribute travel-node changes that PoB recalculated on every set. */
+	suggestion?: {
+		changes: { node: string; from: string; to: string }[]
+		sets: { weaponSet: number; before: Record<string, number>; after: Record<string, number> }[]
+	}
+}
+
 export type Job = {
+	expectedTree?: {
+		id: string
+		nodes: string[]
+		weaponSets: Record<string, string[]>
+		overrides: { strength: string[]; dexterity: string[]; intelligence: string[]; variants: Record<string, string> }
+	}
+	trade?: {
+		slot: string
+		statWeights: { stat: string; weightMult: number }[]
+		/** False skips the modifiers that only corrupted items have. */
+		includeCorrupted?: boolean
+		/** Trade stats to resolve by id or text. Text defaults to the explicit type. */
+		stats?: { name: string; type?: string }[]
+	}
 	xml: string
 	skill?: number
 	weaponSet?: number
 	configuration?: Record<string, string | number | boolean>
 	clean?: boolean
 	upgrades?: UpgradeSearch
+	trials?: TrialRequest
+	sources?: { sets: WeaponSetRun[] }
 }
 export type Version = { upstream: string; game: string; revision: string; fixes: string[] }
 export type Result = {
+	trade?: {
+		category: string
+		minimum: number
+		weights: { id: string; weight: number; label?: string }[]
+		/** The requested stats in order. Bundles built before named stats and includeCorrupted omit it. */
+		stats?: { id: string; label: string; type: string }[]
+	}
+	gems?: { group: number; index: number; name: string; recognized: boolean; effects: string[] }[]
 	stats: Record<string, number>
 	skill: string
 	weaponSet: number
@@ -37,6 +134,8 @@ export type Result = {
 	/** Configuration options that PoB shows because of the build, with the value it calculates with. */
 	options?: Record<string, boolean | number | string>
 	upgrades?: { tested: number; skipped: number; singles: UpgradePlan[]; plans: UpgradePlan[] }
+	trials?: Trials
+	sources?: Sources
 	/** Wasm memory after the job. Memory never shrinks, so this is the job's peak. */
 	memoryBytes: number
 }
@@ -131,10 +230,14 @@ export async function run(
 	const input = encoder.encode(
 		JSON.stringify({
 			xml: job.xml,
+			expectedTree: job.expectedTree,
+			trade: job.trade,
 			skill: job.skill,
 			weaponSet: job.weaponSet,
 			configuration: job.configuration,
-			upgrades: job.upgrades
+			upgrades: job.upgrades,
+			trials: job.trials,
+			sources: job.sources
 		})
 	)
 	let inputOffset = 0
@@ -269,6 +372,8 @@ export async function run(
 	const result = body as Omit<Result, 'version' | 'memoryBytes'>
 	return {
 		stats: result.stats,
+		gems: result.gems,
+		trade: result.trade,
 		skill: result.skill,
 		weaponSet: result.weaponSet,
 		version: job.clean ? version.clean : version.patched,
@@ -280,6 +385,8 @@ export async function run(
 		unsupported: result.unsupported,
 		options: result.options,
 		...(job.upgrades ? { upgrades: result.upgrades } : {}),
+		...(job.trials ? { trials: result.trials } : {}),
+		...(job.sources ? { sources: result.sources } : {}),
 		memoryBytes: exports.memory.buffer.byteLength
 	}
 }

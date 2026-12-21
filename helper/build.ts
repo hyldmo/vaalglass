@@ -4,7 +4,7 @@
 //   node --experimental-transform-types helper/build.ts identity   (prints the helper's content identity)
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const [step, version = ''] = process.argv.slice(2)
@@ -15,20 +15,22 @@ if (
 	throw new Error('Usage: build.ts exe|installer <MAJOR.MINOR.PATCH> | identity')
 const here = import.meta.dirname
 const dist = join(here, 'dist')
+// main.ts starts the calculator thread from its own file, so Bun must compile that file too.
+const entries = [join(here, 'main.ts'), join(here, 'pob.worker.ts')]
 mkdirSync(dist, { recursive: true })
 
 // Like Farero's component identities: a release rebuilds the helper only when the bytes that make it change.
 // The bundle holds exactly the code the exe runs, including files it imports from outside helper/.
 if (step === 'identity') {
-	const bundle = join(dist, 'identity.js')
+	const bundle = join(dist, 'identity')
 	const define = '--define=HELPER_VERSION="0.0.0"'
-	execFileSync('bun', ['build', join(here, 'main.ts'), '--target=bun', define, `--outfile=${bundle}`], {
-		stdio: 'ignore'
-	})
+	rmSync(bundle, { recursive: true, force: true })
+	execFileSync('bun', ['build', ...entries, '--target=bun', define, `--outdir=${bundle}`], { stdio: 'ignore' })
 	const hash = createHash('sha256').update(execFileSync('bun', ['--version']))
 	// helper.yml pins Bun and Inno Setup and holds the signing steps.
 	const inputs = [
-		bundle,
+		join(bundle, 'main.js'),
+		join(bundle, 'pob.worker.js'),
 		import.meta.filename,
 		join(here, 'installer.iss'),
 		join(here, 'OFL.txt'),
@@ -73,7 +75,7 @@ if (step === 'exe') {
 		'bun',
 		[
 			'build',
-			join(here, 'main.ts'),
+			...entries,
 			'--compile',
 			'--target=bun-windows-x64',
 			'--windows-hide-console',

@@ -1,7 +1,16 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-const ACTIONS = ['open', 'quit', 'panels on', 'panels off', 'prices on', 'prices off'] as const
+const ACTIONS = [
+	'open',
+	'quit',
+	'panels on',
+	'panels off',
+	'prices on',
+	'prices off',
+	'calculator on',
+	'calculator off'
+] as const
 type Action = (typeof ACTIONS)[number]
 
 // Console.In reads synchronously in Windows PowerShell 5.1, so read standard input with a StreamReader instead.
@@ -41,6 +50,12 @@ $prices.add_Click({
 	}
 })
 $null = $menu.Items.Add($prices)
+# Off by default. On, the helper runs PoB2 calculations for this account's MCP clients.
+$calculator = New-Object Windows.Forms.ToolStripMenuItem 'MCP calculator'
+$calculator.CheckOnClick = $true
+$calculator.Checked = $env:VAALGLASS_CALCULATOR -eq 'on'
+$calculator.add_Click({ [Console]::Out.WriteLine($(if ($calculator.Checked) { 'calculator on' } else { 'calculator off' })) })
+$null = $menu.Items.Add($calculator)
 $menu.Items.Add('Quit').add_Click({ [Console]::Out.WriteLine('quit') })
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ [Console]::Out.WriteLine('open') })
@@ -70,12 +85,14 @@ $timer.Start()
 /**
  * Shows the helper in the Windows notification area. A hidden PowerShell child owns the icon, so the helper needs
  * no native module. Returns a function that sets the status line in the menu and the tooltip.
- * The In-game panels and Price rare items entries start checked when `panels` and `prices` are true and report each change.
+ * The In-game panels, Price rare items and MCP calculator entries start checked when `panels`, `prices` and
+ * `calculator` are true and report each change.
  */
 export function startTray(
 	version: string,
 	panels: boolean,
 	prices: boolean,
+	calculator: boolean,
 	onAction: (action: Action) => void,
 	log: (line: string) => void
 ) {
@@ -97,7 +114,8 @@ export function startTray(
 				VAALGLASS_EXE: process.execPath,
 				VAALGLASS_VERSION: version,
 				VAALGLASS_PANELS: panels ? 'on' : 'off',
-				VAALGLASS_PRICES: prices ? 'on' : 'off'
+				VAALGLASS_PRICES: prices ? 'on' : 'off',
+				VAALGLASS_CALCULATOR: calculator ? 'on' : 'off'
 			}
 		}
 	)

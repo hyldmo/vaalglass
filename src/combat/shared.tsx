@@ -318,6 +318,8 @@ export function DiffTable({
 		candidate: number | null
 		difference: number | null
 		percent: number | null
+		/** Which way is a gain. Rows without it count a rise as a gain. */
+		better?: 'higher' | 'lower'
 	}[]
 }) {
 	const changed = rows.filter(row => row.difference !== null && row.difference !== 0)
@@ -325,7 +327,7 @@ export function DiffTable({
 	const visible = onlyChanged && changed.length > 0 ? changed : rows
 
 	return (
-		<div className="grid gap-3">
+		<div className="grid min-w-0 gap-3">
 			{(caption || (changed.length > 0 && changed.length < rows.length)) && (
 				<div className="table-head flex flex-wrap items-center justify-between gap-x-4 gap-y-[10px]">
 					{caption && <h3>{caption}</h3>}
@@ -359,7 +361,7 @@ export function DiffTable({
 					)}
 				</div>
 			)}
-			<div className="overflow-x-auto">
+			<div className="min-w-0 overflow-x-auto">
 				<table className="data-table [&_td.num]:whitespace-nowrap [&_td.num]:text-right [&_th.num]:whitespace-nowrap [&_th.num]:text-right [&_th[scope=row]]:whitespace-nowrap [&_th[scope=row]]:[overflow-wrap:normal]">
 					<thead>
 						<tr>
@@ -375,12 +377,13 @@ export function DiffTable({
 							const tone =
 								row.difference === null || row.difference === 0
 									? 'muted text-muted'
-									: row.difference > 0
+									: (row.better === 'lower' ? -row.difference : row.difference) > 0
 										? 'delta-pos text-[#a9d494]'
 										: 'delta-neg text-[#ff9f96]'
 							return (
 								<tr key={row.stat}>
-									<td>{statLabel(row.stat)}</td>
+									{/* On a phone the number columns take the width. Keep the name readable and let the table scroll. */}
+									<td className="min-w-[8rem] [overflow-wrap:normal]">{statLabel(row.stat)}</td>
 									<td className="num muted text-muted tabular-nums">{format(row.baseline)}</td>
 									<td className="num tabular-nums">{format(row.candidate)}</td>
 									<td className={`num tabular-nums ${tone}`}>

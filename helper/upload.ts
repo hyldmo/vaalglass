@@ -7,7 +7,12 @@ import { type Saved, same, sha256 } from './files.ts'
 export class Rejected extends Error {}
 
 type Listed = { key: string; name: string; version: string }
-type Upload = (input: { id?: string; name: string; content: string }) => Promise<{ id: string; version: string }>
+type Upload = (input: {
+	id?: string
+	version?: string
+	name: string
+	content: string
+}) => Promise<{ id: string; version: string }>
 /**
  * Files with `ext` go up under their filename, and `deep` also reads subfolders.
  * Otherwise `name` reads the library name from the text, or skips the file.
@@ -82,7 +87,14 @@ export async function uploadFiles(
 			sent++
 			try {
 				const { id, version } = await upload(
-					current ? { id: current.key.slice(prefix.length), name: current.name, content } : { name, content }
+					current
+						? {
+								id: current.key.slice(prefix.length),
+								version: current.version,
+								name: current.name,
+								content
+							}
+						: { name, content }
 				)
 				if (key !== undefined) delete records[key]
 				records[`${prefix}${id}`] =

@@ -37,25 +37,48 @@ vi.mock('../../src/lib/trpc', () => ({
 	}
 }))
 
+function stats(xml: string, weaponSet = 1) {
+	const build = normalize(load(xml), xml)
+	const life = build.items.some(item => item.name === 'New Spear') ? 1040 : 1000
+	const chest = build.items.some(item => item.slot === 'Body Armour')
+	const fire = (weaponSet === 2 ? 30 : 60) + (chest ? 10 : 0)
+	return { Life: life, FireResist: fire, ChaosResist: 0 }
+}
 // Leave the new passive calculation in flight so it can be interrupted by applying the path.
 class Calculator {
 	onmessage!: (message: object) => void
 	terminate = () => undefined
 	postMessage({ jobs }: Request) {
 		const results = []
-		for (const { xml, weaponSet } of jobs) {
+		for (const { xml, weaponSet, trials } of jobs) {
 			const build = normalize(load(xml), xml)
 			if (build.nodes.includes('999')) return
-			const life = build.items.some(item => item.name === 'New Spear') ? 1040 : 1000
-			const chest = build.items.some(item => item.slot === 'Body Armour')
-			const fire = (weaponSet === 2 ? 30 : 60) + (chest ? 10 : 0)
+			const run = (source: string) =>
+				trials?.sets.map(set => ({
+					weaponSet: set.weaponSet,
+					skill: 'Strike',
+					stats: stats(source, set.weaponSet)
+				}))
+			const place = (text: string | null, clear: string[]) =>
+				editBuild(xml, [
+					{ op: 'item', set: build.active.items, slot: trials?.slot ?? '', text },
+					...clear.map(slot => ({ op: 'item' as const, set: build.active.items, slot, text: null }))
+				]).xml
 			results.push({
 				weaponSet,
 				skill: 'Strike',
-				stats: { Life: life, FireResist: fire, ChaosResist: 0 },
+				stats: stats(xml, weaponSet),
 				version: {},
 				assumptions: [],
-				unsupported: []
+				unsupported: [],
+				trials: trials && {
+					baseline: run(xml),
+					items: trials.items.map(({ text, clear }) => {
+						const sets = run(place(text, clear)) ?? []
+						const empty = stats(place(null, clear), trials.sets[0].weaponSet)
+						return { sets, verified: sets[0].stats.Life !== empty.Life, unsupported: [] }
+					})
+				}
 			})
 		}
 		this.onmessage({ data: { results } })
@@ -84,11 +107,11 @@ function Character() {
 }
 
 let root: Root
-async function openTab(tab: string) {
+async function openTab(tab: string, text = spear) {
 	vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 	vi.stubGlobal('Worker', Calculator)
 	root = createRoot(document.body.appendChild(document.createElement('div')))
-	const state = tab === 'loot' ? { text: spear, slot: 'Weapon 1 Swap' } : undefined
+	const state = tab === 'loot' ? { text, slot: 'Weapon 1 Swap' } : undefined
 	await act(async () =>
 		root.render(
 			<MemoryRouter initialEntries={[{ pathname: '/mapping', search: `?tab=${tab}`, state }]}>
@@ -147,6 +170,21 @@ test('Check defences and replacement rolls follow the trial set, then Undo keeps
 	expect(document.body.textContent).toContain('Lv 86')
 	expect(document.body.textContent).toContain('Strike · Set 3')
 	expect(document.querySelector('output')?.textContent).toContain('Active 3 · Hardwood Spear · Baseline 85')
+})
+
+test('several pasted items are ranked for one slot, and a row opens to Equip', async () => {
+	const odd = spear.replace('New Spear', 'Odd Spear').replace('+40 to maximum Life', 'Strange power')
+	const ring = 'Item Class: Rings\nRarity: Rare\nNew Loop\nIron Ring\n--------\n+10 to maximum Life'
+	await openTab('loot', [odd, ring, spear].join('\n'))
+	const rows = [...document.querySelectorAll('ol > li')].map(row => row.textContent)
+	expect(rows).toEqual([
+		expect.stringMatching(/^1\.New Spear.*Upgrade.*Life \+40/),
+		expect.stringMatching(/^2\.Odd Spear.*No verdict/),
+		expect.stringMatching(/^3\.New Loop.*does not fit/)
+	])
+	await click('New Spear')
+	await click('Equip in draft')
+	expect(document.querySelector('output')?.textContent).toContain('New Spear')
 })
 
 test('a path applied during ranking can be ranked again immediately after Undo', async () => {

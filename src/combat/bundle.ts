@@ -1,10 +1,10 @@
-import pin from '../../engine/upstream.json'
 import {
 	activeRelease,
 	type Calculation,
 	type Calculator,
 	calculation,
 	type Job,
+	matchesEngine,
 	treeId
 } from '../../workers/src/engine'
 
@@ -47,21 +47,20 @@ async function prune(keep: string[]) {
 		if (!keep.some(hash => request.url.endsWith(hash))) await cache.delete(request)
 }
 
-export async function runBundle(jobs: Job[], revision: string | undefined, run: Run): ReturnType<Calculator> {
+export async function browserRelease(revision?: string) {
 	const response = await fetch('/api/pob/active.json', { cache: 'no-store' })
 	if (!response.ok)
 		throw new Error(
 			'No reviewed browser calculator is available here. You can still edit and export, compare saved stats or use formulas.'
 		)
 	const release = activeRelease.parse(await response.json())
-	if (
-		!release.wasm ||
-		(revision && revision !== release.revision) ||
-		release.engine !== pin.commit ||
-		(release.engineGame ?? release.game) !== pin.game ||
-		treeId(release.tree) !== treeId(pin.tree)
-	)
+	if (!release.wasm || (revision && revision !== release.revision) || !matchesEngine(release))
 		throw new Error('The calculator and selected release do not match. Your build is unchanged.')
+	return { ...release, wasm: release.wasm }
+}
+
+export async function runBundle(jobs: Job[], revision: string | undefined, run: Run): ReturnType<Calculator> {
+	const release = await browserRelease(revision)
 	if (jobs.some(j => !j.treeVersion || treeId(j.treeVersion) !== treeId(release.tree)))
 		throw new Error('The imported tree is missing or differs from the calculator. Your build is unchanged.')
 	const [module, bytes] = await Promise.all([

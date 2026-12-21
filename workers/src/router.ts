@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { and, type createDb, desc, eq, like, ne, sql } from '@vaalglass/db'
 import {
 	buildDrafts,
+	buildPlans,
 	gameStates,
 	itemChecks,
 	savedBuildParts,
@@ -24,13 +25,28 @@ import { type Check, normal, readItem } from './companion/price'
 import { rewards } from './companion/runeshape'
 import { comparables, resolveLeague } from './companion/stashsage'
 import { validateFilter } from './filter'
+import { type PlanDocument, planDocument } from './plan'
 import * as rules from './rules'
 import * as status from './status'
 import { applyTheme, themeArguments } from './themes'
 import { protectedProcedure, publicProcedure, t } from './trpc'
 
 const savedId = z.object({ id: z.uuid() })
-const savedBuild = { id: z.uuid().optional(), name: z.string().trim().min(1) }
+export const savedVersion = z
+	.string()
+	.regex(/^[1-9]\d*$/)
+	.refine(value => Number.isSafeInteger(Number(value)))
+const savedBuild = { id: z.uuid().optional(), version: savedVersion.optional(), name: z.string().trim().min(1) }
+const removeSaved = savedId.extend({ version: savedVersion.optional() })
+const conflict = () =>
+	new TRPCError({
+		code: 'CONFLICT',
+		message: 'This file changed or its version is missing. Reopen it before saving or deleting.'
+	})
+const nextVersion = ({ id, version }: { id?: string; version?: string }) => {
+	if (!id && version) throw new TRPCError({ code: 'BAD_REQUEST', message: 'A version requires a file ID.' })
+	return Math.max(Date.now(), Number(version ?? 0) + 1)
+}
 const draftXml = z.string().max(MAX_CONTENT_CHARS).optional()
 // One D1 value holds at most 2,000,000 bytes.
 const MAX_VALUE_CHARS = 1_900_000
@@ -39,12 +55,13 @@ const PART_CHARS = 1_500_000
 // Every account shares one database, so one account must not fill it.
 const MAX_SAVED = 100
 const MAX_ACCOUNT_CHARS = 50_000_000
+const MAX_PLAN_CHARS = 200_000
 
 type Db = ReturnType<typeof createDb>
 
 /** Refuses a save that would take the account past its limits. `id` is the row it replaces, if any. */
-async function checkSpace(db: Db, userId: string, kind: 'filters' | 'builds', id: string, chars: number) {
-	const [[filters], [builds]] = await Promise.all([
+async function checkSpace(db: Db, userId: string, kind: 'filters' | 'builds' | 'plans', id: string, chars: number) {
+	const [[filters], [builds], [plans]] = await Promise.all([
 		db
 			.select({ rows: sql<number>`count(*)`, chars: sql<number>`coalesce(sum(length(${savedFilters.text})), 0)` })
 			.from(savedFilters)
@@ -56,37 +73,56 @@ async function checkSpace(db: Db, userId: string, kind: 'filters' | 'builds', id
 			})
 			.from(savedBuildParts)
 			.innerJoin(savedBuilds, eq(savedBuilds.id, savedBuildParts.buildId))
-			.where(and(eq(savedBuilds.userId, userId), ne(savedBuilds.id, id)))
+			.where(and(eq(savedBuilds.userId, userId), ne(savedBuilds.id, id))),
+		db
+			.select({ rows: sql<number>`count(*)`, chars: sql<number>`coalesce(sum(length(${buildPlans.plan})), 0)` })
+			.from(buildPlans)
+			.where(and(eq(buildPlans.userId, userId), ne(buildPlans.id, id)))
 	])
 	if (
-		(kind === 'filters' ? filters : builds).rows >= MAX_SAVED ||
-		filters.chars + builds.chars + chars > MAX_ACCOUNT_CHARS
+		{ filters, builds, plans }[kind].rows >= MAX_SAVED ||
+		filters.chars + builds.chars + plans.chars + chars > MAX_ACCOUNT_CHARS
 	)
 		throw new TRPCError({
 			code: 'BAD_REQUEST',
-			message: 'Your account is full. It holds 100 filters and 100 builds, 50 MB in total.'
+			message: 'Your account is full. It holds 100 filters, 100 builds and 100 plans, 50 MB in total.'
 		})
 }
 
 async function getFilter(db: Db, userId: string, id: string) {
 	const [saved] = await db
-		.select({ name: savedFilters.name, text: savedFilters.text })
+		.select({ name: savedFilters.name, text: savedFilters.text, version: savedFilters.createdAt })
 		.from(savedFilters)
 		.where(and(eq(savedFilters.id, id), eq(savedFilters.userId, userId)))
 	if (!saved) throw new TRPCError({ code: 'NOT_FOUND' })
-	return saved
+	return { ...saved, version: String(saved.version) }
 }
 
 async function getBuild(db: Db, userId: string, id: string) {
 	const parts = await db
-		.select({ name: savedBuilds.name, code: savedBuildParts.code })
+		.select({ name: savedBuilds.name, code: savedBuildParts.code, version: savedBuilds.updatedAt })
 		.from(savedBuilds)
 		.innerJoin(savedBuildParts, eq(savedBuildParts.buildId, savedBuilds.id))
 		.where(and(eq(savedBuilds.id, id), eq(savedBuilds.userId, userId)))
 		.orderBy(savedBuildParts.part)
 	if (!parts.length) throw new TRPCError({ code: 'NOT_FOUND' })
 	const code = parts.map(({ code }) => code).join('')
-	return { name: parts[0].name, xml: await decodeContent(code, { preserveBOM: true }) }
+	return {
+		name: parts[0].name,
+		version: String(parts[0].version),
+		xml: await decodeContent(code, { preserveBOM: true })
+	}
+}
+
+async function currentFile(db: Db, userId: string, kind: 'filters' | 'builds' | 'plans', id: string, version?: string) {
+	const table = kind === 'filters' ? savedFilters : kind === 'builds' ? savedBuilds : buildPlans
+	const stamp =
+		kind === 'filters' ? savedFilters.createdAt : kind === 'builds' ? savedBuilds.updatedAt : buildPlans.updatedAt
+	const owned = and(eq(table.id, id), eq(table.userId, userId))
+	const [row] = await db.select({ version: stamp }).from(table).where(owned)
+	if (!row) throw new TRPCError({ code: 'NOT_FOUND' })
+	if (String(row.version) !== version) throw conflict()
+	return and(owned, eq(stamp, row.version))
 }
 
 // The Vaalglass Helper sends this User-Agent when it signs in, so its sessions can be listed and revoked.
@@ -185,7 +221,11 @@ export const appRouter = t.router({
 	saved: t.router({
 		list: protectedProcedure.query(({ ctx }) =>
 			ctx.db
-				.select({ id: savedFilters.id, name: savedFilters.name })
+				.select({
+					id: savedFilters.id,
+					name: savedFilters.name,
+					version: sql<string>`cast(${savedFilters.createdAt} as text)`
+				})
 				.from(savedFilters)
 				.where(eq(savedFilters.userId, ctx.user.id))
 				.orderBy(desc(savedFilters.createdAt))
@@ -193,8 +233,7 @@ export const appRouter = t.router({
 		save: protectedProcedure
 			.input(
 				z.object({
-					id: z.uuid().optional(),
-					name: z.string().trim().min(1),
+					...savedBuild,
 					text: z.string().min(1).max(MAX_VALUE_CHARS)
 				})
 			)
@@ -202,31 +241,34 @@ export const appRouter = t.router({
 				const id = input.id ?? crypto.randomUUID()
 				await checkSpace(ctx.db, ctx.user.id, 'filters', id, input.text.length)
 				// createdAt is the version helper.files lists, so replacing the text renews it.
-				const row = { name: input.name, text: input.text, createdAt: Date.now() }
+				const row = { name: input.name, text: input.text, createdAt: nextVersion(input) }
 				if (input.id) {
+					const current = await currentFile(ctx.db, ctx.user.id, 'filters', id, input.version)
 					const [updated] = await ctx.db
 						.update(savedFilters)
 						.set(row)
-						.where(and(eq(savedFilters.id, id), eq(savedFilters.userId, ctx.user.id)))
+						.where(current)
 						.returning({ id: savedFilters.id })
-					if (!updated) throw new TRPCError({ code: 'NOT_FOUND' })
+					if (!updated) throw conflict()
 				} else await ctx.db.insert(savedFilters).values({ ...row, id, userId: ctx.user.id })
 				return { id, version: String(row.createdAt) }
 			}),
 		get: protectedProcedure.input(savedId).query(({ ctx, input }) => getFilter(ctx.db, ctx.user.id, input.id)),
-		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
-			const [deleted] = await ctx.db
-				.delete(savedFilters)
-				.where(and(eq(savedFilters.id, input.id), eq(savedFilters.userId, ctx.user.id)))
-				.returning({ id: savedFilters.id })
-			if (!deleted) throw new TRPCError({ code: 'NOT_FOUND' })
+		remove: protectedProcedure.input(removeSaved).mutation(async ({ ctx, input }) => {
+			const current = await currentFile(ctx.db, ctx.user.id, 'filters', input.id, input.version)
+			const [deleted] = await ctx.db.delete(savedFilters).where(current).returning({ id: savedFilters.id })
+			if (!deleted) throw conflict()
 			return deleted
 		})
 	}),
 	savedBuilds: t.router({
 		list: protectedProcedure.query(({ ctx }) =>
 			ctx.db
-				.select({ id: savedBuilds.id, name: savedBuilds.name })
+				.select({
+					id: savedBuilds.id,
+					name: savedBuilds.name,
+					version: sql<string>`cast(${savedBuilds.updatedAt} as text)`
+				})
 				.from(savedBuilds)
 				.where(eq(savedBuilds.userId, ctx.user.id))
 				.orderBy(desc(savedBuilds.updatedAt))
@@ -258,31 +300,49 @@ export const appRouter = t.router({
 					throw new TRPCError({ code: 'BAD_REQUEST', message: cause.message, cause })
 				}
 				const id = input.id ?? crypto.randomUUID()
-				if (input.id) {
-					const [owned] = await ctx.db
-						.select({ id: savedBuilds.id })
-						.from(savedBuilds)
-						.where(and(eq(savedBuilds.id, id), eq(savedBuilds.userId, ctx.user.id)))
-					if (!owned) throw new TRPCError({ code: 'NOT_FOUND' })
-				}
 				const code = await encodeCode(xml)
 				await checkSpace(ctx.db, ctx.user.id, 'builds', id, code.length)
-				const meta = { name: input.name, updatedAt: Date.now() }
-				// One batch runs as one transaction, so a failed update keeps the previous build.
-				await ctx.db.batch([
-					input.id
-						? ctx.db
-								.update(savedBuilds)
-								.set(meta)
-								.where(and(eq(savedBuilds.id, id), eq(savedBuilds.userId, ctx.user.id)))
-						: ctx.db.insert(savedBuilds).values({ ...meta, id, userId: ctx.user.id }),
-					ctx.db.delete(savedBuildParts).where(eq(savedBuildParts.buildId, id)),
-					...Array.from({ length: Math.ceil(code.length / PART_CHARS) }, (_, part) =>
-						ctx.db
-							.insert(savedBuildParts)
-							.values({ buildId: id, part, code: code.slice(part * PART_CHARS, (part + 1) * PART_CHARS) })
-					)
-				])
+				const meta = { name: input.name, updatedAt: nextVersion(input) }
+				const parts = Array.from({ length: Math.ceil(code.length / PART_CHARS) }, (_, part) => ({
+					buildId: id,
+					part,
+					code: code.slice(part * PART_CHARS, (part + 1) * PART_CHARS)
+				}))
+				const db = ctx.db
+				if (input.id) {
+					const current = await currentFile(db, ctx.user.id, 'builds', id, input.version)
+					// Guard every part against the old version in the same transaction. Advance the version last.
+					const result = await db.batch([
+						db
+							.delete(savedBuildParts)
+							.where(
+								eq(
+									savedBuildParts.buildId,
+									db.select({ id: savedBuilds.id }).from(savedBuilds).where(current)
+								)
+							),
+						...parts.map(({ part, code }) =>
+							db.insert(savedBuildParts).select(
+								db
+									.select({
+										buildId: savedBuilds.id,
+										part: sql<number>`${part}`.as('part'),
+										code: sql<string>`${code}`.as('code')
+									})
+									.from(savedBuilds)
+									.where(current)
+							)
+						),
+						db.update(savedBuilds).set(meta).where(current).returning({ id: savedBuilds.id })
+					])
+					const updated = result.at(-1)
+					if (!(Array.isArray(updated) && updated.length)) throw conflict()
+				} else {
+					await db.batch([
+						db.insert(savedBuilds).values({ ...meta, id, userId: ctx.user.id }),
+						...parts.map(part => db.insert(savedBuildParts).values(part))
+					])
+				}
 				// The same version helper.files lists, so the helper skips downloading what it just uploaded.
 				return { id, version: String(meta.updatedAt) }
 			}),
@@ -321,7 +381,7 @@ export const appRouter = t.router({
 						code: 'BAD_REQUEST',
 						message: 'This build is too large to keep on your account.'
 					})
-				const row = { draft, updatedAt: Date.now() }
+				const row = { draft, updatedAt: Math.max(Date.now(), (base ?? 0) + 1) }
 				// Only edits that start from the stored copy replace it, so a tab left open cannot undo newer work.
 				const [saved] = await ctx.db
 					.insert(buildDrafts)
@@ -336,12 +396,69 @@ export const appRouter = t.router({
 					throw new TRPCError({ code: 'CONFLICT', message: 'Changed on another computer. Reload to get it.' })
 				return { version: saved.version }
 			}),
-		remove: protectedProcedure.input(savedId).mutation(async ({ ctx, input }) => {
-			const [deleted] = await ctx.db
-				.delete(savedBuilds)
-				.where(and(eq(savedBuilds.id, input.id), eq(savedBuilds.userId, ctx.user.id)))
-				.returning({ id: savedBuilds.id })
-			if (!deleted) throw new TRPCError({ code: 'NOT_FOUND' })
+		remove: protectedProcedure.input(removeSaved).mutation(async ({ ctx, input }) => {
+			const current = await currentFile(ctx.db, ctx.user.id, 'builds', input.id, input.version)
+			const [deleted] = await ctx.db.delete(savedBuilds).where(current).returning({ id: savedBuilds.id })
+			if (!deleted) throw conflict()
+			return deleted
+		})
+	}),
+	plans: t.router({
+		list: protectedProcedure.query(({ ctx }) =>
+			ctx.db
+				.select({
+					id: buildPlans.id,
+					name: buildPlans.name,
+					version: sql<string>`cast(${buildPlans.updatedAt} as text)`,
+					build_id: buildPlans.buildId
+				})
+				.from(buildPlans)
+				.where(eq(buildPlans.userId, ctx.user.id))
+				.orderBy(desc(buildPlans.updatedAt))
+		),
+		get: protectedProcedure.input(savedId).query(async ({ ctx, input }) => {
+			const [row] = await ctx.db
+				.select()
+				.from(buildPlans)
+				.where(and(eq(buildPlans.id, input.id), eq(buildPlans.userId, ctx.user.id)))
+			if (!row) throw new TRPCError({ code: 'NOT_FOUND' })
+			// The column holds the link, so deleting the build clears it.
+			const plan: PlanDocument = { ...JSON.parse(row.plan), ...(row.buildId && { build_id: row.buildId }) }
+			return { id: row.id, version: String(row.updatedAt), plan }
+		}),
+		save: protectedProcedure
+			.input(z.object({ id: savedBuild.id, version: savedBuild.version, plan: planDocument }))
+			.mutation(async ({ ctx, input }) => {
+				const { build_id: buildId = null, ...plan } = input.plan
+				const json = JSON.stringify(plan)
+				if (json.length > MAX_PLAN_CHARS)
+					throw new TRPCError({ code: 'BAD_REQUEST', message: 'This plan is too large. Shorten its texts.' })
+				if (buildId) {
+					const [owned] = await ctx.db
+						.select({ id: savedBuilds.id })
+						.from(savedBuilds)
+						.where(and(eq(savedBuilds.id, buildId), eq(savedBuilds.userId, ctx.user.id)))
+					if (!owned)
+						throw new TRPCError({ code: 'NOT_FOUND', message: 'The linked build is not in your library.' })
+				}
+				const id = input.id ?? crypto.randomUUID()
+				await checkSpace(ctx.db, ctx.user.id, 'plans', id, json.length)
+				const row = { name: plan.name, plan: json, buildId, updatedAt: nextVersion(input) }
+				if (input.id) {
+					const current = await currentFile(ctx.db, ctx.user.id, 'plans', id, input.version)
+					const [updated] = await ctx.db
+						.update(buildPlans)
+						.set(row)
+						.where(current)
+						.returning({ id: buildPlans.id })
+					if (!updated) throw conflict()
+				} else await ctx.db.insert(buildPlans).values({ ...row, id, userId: ctx.user.id })
+				return { id, version: String(row.updatedAt) }
+			}),
+		remove: protectedProcedure.input(removeSaved).mutation(async ({ ctx, input }) => {
+			const current = await currentFile(ctx.db, ctx.user.id, 'plans', input.id, input.version)
+			const [deleted] = await ctx.db.delete(buildPlans).where(current).returning({ id: buildPlans.id })
+			if (!deleted) throw conflict()
 			return deleted
 		})
 	}),

@@ -1,6 +1,9 @@
 import { Check, Copy, Download, Unlink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import type { Calculation, Job } from '../workers/src/engine'
+import { browserRelease } from './combat/bundle'
+import { browserCalculator } from './combat/local'
 import { useAccount } from './lib/account'
 import { authClient } from './lib/auth'
 import { trpc } from './lib/trpc'
@@ -40,7 +43,7 @@ export default function Integrations() {
 			)}
 			{form}
 			{userCode && <Approve key={user?.id} userCode={userCode} signedIn={Boolean(user)} />}
-			<McpConnection />
+			<McpConnection key={user?.id} signedIn={!!user} />
 			<Panel>
 				<h2>Desktop helper</h2>
 				<p>
@@ -66,10 +69,82 @@ export default function Integrations() {
 	)
 }
 
-function McpConnection() {
+function McpConnection({ signedIn }: { signedIn: boolean }) {
 	const [url, setUrl] = useState('')
 	const [notice, setNotice] = useState('')
+	const [enabled, enable] = useState(false)
+	const [checking, setChecking] = useState(false)
+	const [status, setStatus] = useState('')
 	useEffect(() => setUrl(new URL('/mcp', window.location.origin).href), [])
+
+	useEffect(() => {
+		if (!(enabled && signedIn)) return
+		const socket = new WebSocket('/api/mcp/calculator')
+		const controller = new AbortController()
+		const answers = new Map<string, Promise<{ results: Calculation[] } | { error: string }>>()
+		let busy = false
+		setStatus('Connecting…')
+		socket.onopen = () => setStatus('Ready for calculations')
+		socket.onmessage = async event => {
+			const { id, jobs }: { id: string; jobs: Job[] } = JSON.parse(event.data)
+			const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(jobs)))
+			if (controller.signal.aborted || socket.readyState !== WebSocket.OPEN) return
+			const key = Array.from(new Uint8Array(hash)).join('.')
+			let answer = answers.get(key)
+			if (!answer) {
+				if (busy) {
+					socket.send(JSON.stringify({ id, pending: true }))
+					return
+				}
+				busy = true
+				setStatus('Calculating…')
+				answer = browserCalculator(controller.signal)(jobs).then(
+					results => ({ results }),
+					error => ({ error: error instanceof Error ? error.message : 'Calculation failed.' })
+				)
+				answers.set(key, answer)
+				answer.then(result => {
+					busy = false
+					if (!controller.signal.aborted)
+						setStatus('error' in result ? result.error : 'Ready for calculations')
+					setTimeout(() => answers.delete(key), 10 * 60_000)
+				})
+			}
+			// Slow PoB runs outlive a single MCP request. Identical polls share the tab's result.
+			const response = await Promise.race([
+				answer,
+				new Promise<{ pending: true }>(resolve => setTimeout(() => resolve({ pending: true }), 8000))
+			])
+			if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id, ...response }))
+		}
+		socket.onclose = event => {
+			setStatus(event.reason || 'Disconnected. Check your sign-in and reconnect.')
+			enable(false)
+		}
+		return () => {
+			socket.onclose = null
+			answers.clear()
+			controller.abort()
+			socket.close()
+		}
+	}, [enabled, signedIn])
+
+	async function toggle() {
+		setStatus('')
+		if (enabled) {
+			enable(false)
+			return
+		}
+		setChecking(true)
+		try {
+			await browserRelease()
+			enable(true)
+		} catch (error) {
+			setStatus(error instanceof Error ? error.message : 'The calculator is unavailable.')
+		} finally {
+			setChecking(false)
+		}
+	}
 
 	async function copy() {
 		try {
@@ -94,6 +169,24 @@ function McpConnection() {
 				</Button>
 				{notice && <span role="status">{notice}</span>}
 			</div>
+			{signedIn && (
+				<>
+					<p>
+						Let your authorized MCP clients run PoB2 in this tab. They can send builds and receive
+						calculated values. Keep this page open while using the calculator.
+					</p>
+					<p>
+						With no tab open, turn on MCP calculator in the Vaalglass Helper tray menu. The helper then runs
+						these calculations on your PC while it runs, and an open tab here still answers first.
+					</p>
+					<div className="actions">
+						<Button type="button" variant="outline" disabled={checking} onClick={toggle}>
+							{enabled ? 'Disconnect calculator' : 'Connect MCP calculator'}
+						</Button>
+						<span role="status">{status}</span>
+					</div>
+				</>
+			)}
 		</Panel>
 	)
 }

@@ -39,6 +39,7 @@ export interface TreeSet {
 	nodes: string[]
 	weaponSets: Record<string, string[]>
 	masteries: Record<string, string>
+	notes: Record<string, string>
 	overrides: { strength: string[]; dexterity: string[]; intelligence: string[]; variants: Record<string, string> }
 	jewels: { nodeId: string; itemId: string; name: string; text: string }[]
 }
@@ -63,6 +64,7 @@ export interface ConfigSet {
 /** A Path of Building 2 build. `xml` always contains every edit and every section Vaalglass does not model. */
 export interface NormalizedBuild {
 	xml: string
+	notes: string
 	className: string
 	ascendancy: string
 	level: number
@@ -84,7 +86,7 @@ export interface NormalizedBuild {
 	warnings: string[]
 }
 
-type Kind = 'tree' | 'skills' | 'items' | 'config'
+export type Kind = 'tree' | 'skills' | 'items' | 'config'
 const KINDS: Record<Kind, { section: string; set: string; active: string; legacy: string[]; label: string }> = {
 	tree: { section: 'Tree', set: 'Spec', active: 'activeSpec', legacy: [], label: 'tree' },
 	skills: { section: 'Skills', set: 'SkillSet', active: 'activeSkillSet', legacy: ['Skill'], label: 'skill' },
@@ -104,6 +106,131 @@ const KINDS: Record<Kind, { section: string; set: string; active: string; legacy
 	}
 }
 
+/**
+ * Classes by Path of Building integer ID, with ascendancy names and internal IDs in tree order.
+ * From PoB2 v0.27.0 TreeData/1_0/tree.lua. A tree set stores them as classInternalId and ascendancyInternalId.
+ */
+export const CLASSES = [
+	{
+		name: 'Witch',
+		id: 1,
+		ascendancies: [
+			['Infernalist', 'Witch1'],
+			['Blood Mage', 'Witch2'],
+			['Lich', 'Witch3'],
+			['Abyssal Lich', 'Witch3b']
+		]
+	},
+	{
+		name: 'Ranger',
+		id: 2,
+		ascendancies: [
+			['Deadeye', 'Ranger1'],
+			['Pathfinder', 'Ranger3']
+		]
+	},
+	{
+		name: 'Duelist',
+		id: 3,
+		ascendancies: [
+			['Master at Arms', 'Duelist1'],
+			['Knight', 'Duelist2']
+		]
+	},
+	{
+		name: 'Shadow',
+		id: 4,
+		ascendancies: [
+			['Assassin', 'Shadow1'],
+			['Infiltrator', 'Shadow2']
+		]
+	},
+	{
+		name: 'Warrior',
+		id: 6,
+		ascendancies: [
+			['Titan', 'Warrior1'],
+			['Warbringer', 'Warrior2'],
+			['Smith of Kitava', 'Warrior3']
+		]
+	},
+	{
+		name: 'Sorceress',
+		id: 7,
+		ascendancies: [
+			['Stormweaver', 'Sorceress1'],
+			['Chronomancer', 'Sorceress2'],
+			['Disciple of Varashta', 'Sorceress3']
+		]
+	},
+	{
+		name: 'Huntress',
+		id: 8,
+		ascendancies: [
+			['Amazon', 'Huntress1'],
+			['Spirit Walker', 'Huntress2'],
+			['Ritualist', 'Huntress3']
+		]
+	},
+	{
+		name: 'Mercenary',
+		id: 9,
+		ascendancies: [
+			['Tactician', 'Mercenary1'],
+			['Witchhunter', 'Mercenary2'],
+			['Gemling Legionnaire', 'Mercenary3']
+		]
+	},
+	{
+		name: 'Monk',
+		id: 10,
+		ascendancies: [
+			['Martial Artist', 'Monk1'],
+			['Invoker', 'Monk2'],
+			['Acolyte of Chayula', 'Monk3']
+		]
+	},
+	{
+		name: 'Druid',
+		id: 11,
+		ascendancies: [
+			['Oracle', 'Druid1'],
+			['Shaman', 'Druid2']
+		]
+	}
+] as const
+
+function findClass(className: string, ascendancy?: string | null) {
+	const same = (a: string, b: string) => a.toLowerCase() === b.trim().toLowerCase()
+	const entry = CLASSES.find(item => same(item.name, className))
+	if (!entry) throw new BuildError(`Unknown class ${className}. Choose ${CLASSES.map(item => item.name).join(', ')}.`)
+	if (!ascendancy) return { entry, index: 0, name: 'None', internalId: '' }
+	const index = entry.ascendancies.findIndex(([name]) => same(name, ascendancy))
+	if (index < 0)
+		throw new BuildError(
+			`${entry.name} has no ascendancy ${ascendancy}. Choose ${entry.ascendancies.map(([name]) => name).join(', ')}.`
+		)
+	const [name, internalId] = entry.ascendancies[index]
+	return { entry, index: index + 1, name, internalId }
+}
+
+/** Class and ascendancy names of a tree set, from its class ID and ascendancy internal ID. Empty when unknown. */
+export function treeClass(tree: Partial<Pick<TreeSet, 'classId' | 'ascendancyId'>>) {
+	const entry =
+		CLASSES.find(item => item.ascendancies.some(([, value]) => value === tree.ascendancyId)) ??
+		CLASSES.find(item => String(item.id) === tree.classId)
+	const ascendancy = entry?.ascendancies.find(([, value]) => value === tree.ascendancyId)?.[0]
+	return { className: entry?.name ?? '', ascendancy: ascendancy ?? '' }
+}
+
+function classOf(spec: XmlElement) {
+	const classId = spec.attrs.classInternalId ?? spec.attrs.classId
+	const names = treeClass({ classId, ascendancyId: spec.attrs.ascendancyInternalId })
+	return [names.className || `class ${classId ?? 'unknown'}`, names.ascendancy || spec.attrs.ascendancyInternalId]
+		.filter(Boolean)
+		.join(' ')
+}
+
 // XML 1.0 cannot store these characters, even escaped.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: The pattern exists to reject control characters.
 const unstorable = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/
@@ -114,7 +241,8 @@ const text = (max: number) =>
 		.refine(value => !unstorable.test(value), 'Text contains characters a build file cannot store.')
 const setId = z.string().regex(/^\d{1,4}$/)
 const kind = z.enum(['tree', 'skills', 'items', 'config'])
-const nodeList = z.array(z.string().regex(/^\d{1,7}$/)).max(2000)
+const nodeId = z.string().regex(/^\d{1,7}$/)
+const nodeList = z.array(nodeId).max(2000)
 
 export const skillGroupInput = z.object({
 	label: text(100).default(''),
@@ -135,6 +263,24 @@ export const skillGroupInput = z.object({
 })
 
 export const buildEdit = z.discriminatedUnion('op', [
+	z.object({ op: z.literal('notes'), text: text(MAX_XML_BYTES) }),
+	z.object({ op: z.literal('nodeNote'), id: setId, node: nodeId, text: text(MAX_XML_BYTES).nullable() }),
+	z.object({
+		op: z.literal('attribute'),
+		id: setId,
+		node: nodeId,
+		attribute: z.enum(['strength', 'dexterity', 'intelligence']).nullable()
+	}),
+	z.object({ op: z.literal('variant'), id: setId, node: nodeId, effect: nodeId.nullable() }),
+	z.object({
+		op: z.literal('gem'),
+		set: setId,
+		group: z.number().int().positive(),
+		index: z.number().int().positive(),
+		name: text(100).trim().min(1),
+		level: z.number().int().min(1).max(40).optional(),
+		quality: z.number().int().min(0).max(40).optional()
+	}),
 	z.object({ op: z.literal('level'), level: z.number().int().min(1).max(100) }),
 	z.object({ op: z.literal('activate'), kind, id: setId }),
 	z.object({ op: z.literal('copySet'), kind, id: setId, title: text(100).optional() }),
@@ -161,11 +307,22 @@ export const buildEdit = z.discriminatedUnion('op', [
 		// PoB quest options carry spaces and apostrophes, such as "questAct 3Jiquani's MachinariumBlackjaw".
 		name: z.string().regex(/^[A-Za-z][\w ',-]{0,99}$/),
 		value: z.union([z.boolean(), z.number().finite(), text(500)]).nullable()
-	})
+	}),
+	z
+		.object({ op: z.literal('jewel'), id: setId, node: nodeId, text: text(20_000).nullable() })
+		.describe('Set the item text of the jewel in an allocated jewel socket of a tree set, or null to empty it.'),
+	z
+		.object({
+			op: z.literal('class'),
+			id: setId,
+			className: text(40).trim().min(1),
+			ascendancy: text(40).trim().min(1).nullable()
+		})
+		.describe('Change the class and ascendancy of a tree set. Allocations stay. set_tree_class lists invalid ones.')
 ])
 export type BuildEdit = z.infer<typeof buildEdit>
 
-const ids = (value?: string) => value?.match(/\d+/g) ?? []
+const ids = (value?: string): string[] => value?.match(/\d+/g) ?? []
 const int = (value: string | undefined, fallback: number) => {
 	const parsed = Number.parseInt(value ?? '', 10)
 	return Number.isFinite(parsed) ? parsed : fallback
@@ -247,7 +404,8 @@ export function normalize(root: XmlElement, xml: string): NormalizedBuild {
 	const items = new Map(elements(first(root, 'Items'), 'Item').map(item => [item.attrs.id, item]))
 
 	const treeSets = listSets(root, 'tree').map(({ id, element }): TreeSet => {
-		if (!element.attrs.nodes) warnings.push(`Tree set ${id} has no node list.`)
+		// An empty list is a fresh tree. Path of Building allocates the class start itself.
+		if (element.attrs.nodes === undefined) warnings.push(`Tree set ${id} has no node list.`)
 		const attributes = first(first(element, 'Overrides'), 'AttributeOverride')?.attrs
 		return {
 			id,
@@ -258,6 +416,12 @@ export function normalize(root: XmlElement, xml: string): NormalizedBuild {
 			secondaryAscendClassId: element.attrs.secondaryAscendClassId ?? '',
 			ascendancyId: element.attrs.ascendancyInternalId ?? '',
 			nodes: ids(element.attrs.nodes),
+			notes: Object.fromEntries(
+				elements(first(element, 'Notes'), 'Note').map(note => [
+					note.attrs.nodeId,
+					textOf(note) || note.attrs.text || ''
+				])
+			),
 			weaponSets: Object.fromEntries(
 				elements(element)
 					.filter(isWeaponSet)
@@ -338,6 +502,7 @@ export function normalize(root: XmlElement, xml: string): NormalizedBuild {
 
 	return {
 		xml,
+		notes: elements(root, 'Notes').map(textOf).join('\n'),
 		className: build?.attrs.className ?? '',
 		ascendancy: ascendancy === 'None' ? '' : ascendancy,
 		level: int(build?.attrs.level, 1),
@@ -385,7 +550,10 @@ function editSet(root: XmlElement, kind: Kind, id: string) {
 		const members = elements(section).filter(child => definition.legacy.includes(child.name))
 		if (members.length || id === '1') {
 			section.children = section.children.filter(child => typeof child === 'string' || !members.includes(child))
-			section.children.push({ name: definition.set, attrs: { id: '1', title: 'Default' }, children: members })
+			const attrs: Record<string, string> = { id: '1', title: 'Default' }
+			if (kind === 'items')
+				attrs.weaponSet = section.attrs.weaponSet ?? (section.attrs.useSecondWeaponSet === 'true' ? '2' : '1')
+			section.children.push({ name: definition.set, attrs, children: members })
 			section.attrs[definition.active] ??= '1'
 		}
 	}
@@ -452,40 +620,134 @@ function setGroup(root: XmlElement, edit: Extract<BuildEdit, { op: 'group' }>) {
 	group.children = [...elements(group).filter(child => child.name !== 'Gem'), ...gems]
 }
 
+/** Adds an item element after the last item with the next free ID, and returns that ID. */
+function addItem(root: XmlElement, item: XmlElement) {
+	const section = ensure(root, 'Items')
+	const items = elements(section, 'Item')
+	item.attrs.id = String(Math.max(0, ...items.map(entry => int(entry.attrs.id, 0))) + 1)
+	const last = items.at(-1)
+	section.children.splice(last ? section.children.indexOf(last) + 1 : 0, 0, item)
+	return item.attrs.id
+}
+
+/** Stores item text for a slot or socket and returns its item ID. Reuses the current item when nothing else uses it. */
+function putItem(root: XmlElement, currentId: string | undefined, raw: string) {
+	const text = raw.trim()
+	if (!text) throw new BuildError('Paste the item text, or clear the slot.')
+	const current = elements(first(root, 'Items'), 'Item').find(item => item.attrs.id === currentId)
+	if (current && describe(current).text === text) return current.attrs.id
+	const item =
+		current && countReferences(root, current.attrs.id) === 1 ? current : { name: 'Item', attrs: {}, children: [] }
+	if (item === current) {
+		for (const key of Object.keys(item.attrs)) if (key.startsWith('variant')) delete item.attrs[key]
+	} else addItem(root, item)
+	item.children = [`\n${text}\n`]
+	return item.attrs.id
+}
+
 function setItem(root: XmlElement, edit: Extract<BuildEdit, { op: 'item' }>) {
-	const { section, set } = editSet(root, 'items', edit.set)
+	const { set } = editSet(root, 'items', edit.set)
 	let slot = elements(set, 'Slot').find(entry => entry.attrs.name === edit.slot)
 	if (edit.text === null) {
 		if (slot) remove(set, slot)
 		return
 	}
-	const text = edit.text.trim()
-	if (!text) throw new BuildError('Paste the item text, or clear the slot.')
-	const items = elements(section, 'Item')
-	const current = items.find(item => item.attrs.id === slot?.attrs.itemId)
-	if (current && describe(current).text === text) return
-	let item = current && countReferences(root, current.attrs.id) === 1 ? current : undefined
-	if (item) {
-		for (const key of Object.keys(item.attrs)) if (key.startsWith('variant')) delete item.attrs[key]
-	} else {
-		item = {
-			name: 'Item',
-			attrs: { id: String(Math.max(0, ...items.map(entry => int(entry.attrs.id, 0))) + 1) },
-			children: []
-		}
-		const last = items.at(-1)
-		section.children.splice(last ? section.children.indexOf(last) + 1 : 0, 0, item)
-	}
-	item.children = [`\n${text}\n`]
+	const itemId = putItem(root, slot?.attrs.itemId, edit.text)
 	if (!slot) {
 		slot = { name: 'Slot', attrs: { name: edit.slot, itemPbURL: '' }, children: [] }
 		set.children.push(slot)
 	}
-	slot.attrs.itemId = item.attrs.id
+	slot.attrs.itemId = itemId
+}
+
+function setJewel(root: XmlElement, edit: Extract<BuildEdit, { op: 'jewel' }>) {
+	const { set } = editSet(root, 'tree', edit.id)
+	const socket = elements(first(set, 'Sockets'), 'Socket').find(entry => entry.attrs.nodeId === edit.node)
+	if (edit.text === null) {
+		if (socket) remove(first(set, 'Sockets'), socket)
+		return
+	}
+	if (!ids(set.attrs.nodes).includes(edit.node))
+		throw new BuildError(`Node ${edit.node} is not allocated in tree ${edit.id}.`)
+	const itemId = putItem(root, socket?.attrs.itemId, edit.text)
+	if (socket) socket.attrs.itemId = itemId
+	else ensure(set, 'Sockets').children.push({ name: 'Socket', attrs: { nodeId: edit.node, itemId }, children: [] })
+}
+
+function setClass(root: XmlElement, edit: Extract<BuildEdit, { op: 'class' }>) {
+	const { set, isActive } = editSet(root, 'tree', edit.id)
+	const { entry, index, name, internalId } = findClass(edit.className, edit.ascendancy)
+	Object.assign(set.attrs, {
+		classId: String(entry.id),
+		ascendClassId: String(index),
+		classInternalId: String(entry.id),
+		ascendancyInternalId: internalId
+	})
+	// The legacy URL encodes the old class, and Path of Building rewrites it on save.
+	set.children = set.children.filter(child => typeof child === 'string' || child.name !== 'URL')
+	if (isActive) Object.assign(ensure(root, 'Build').attrs, { className: entry.name, ascendClassName: name })
 }
 
 function applyEdit(root: XmlElement, edit: BuildEdit) {
 	switch (edit.op) {
+		case 'notes': {
+			if (elements(root, 'Notes').length > 1)
+				throw new BuildError('This file has multiple Notes sections. Edit its XML to choose one.')
+			const notes = ensure(root, 'Notes')
+			if (elements(notes).length)
+				throw new BuildError('This file has structured notes. Edit its XML to preserve them.')
+			notes.children = [edit.text]
+			return
+		}
+		case 'nodeNote': {
+			const { set } = editSet(root, 'tree', edit.id)
+			const notes = ensure(set, 'Notes')
+			const old = elements(notes, 'Note').find(note => note.attrs.nodeId === edit.node)
+			if (old) remove(notes, old)
+			if (edit.text !== null)
+				notes.children.push({ name: 'Note', attrs: { nodeId: edit.node }, children: [edit.text] })
+			return
+		}
+		case 'attribute':
+		case 'variant': {
+			const { set } = editSet(root, 'tree', edit.id)
+			if (!ids(set.attrs.nodes).includes(edit.node))
+				throw new BuildError(`Node ${edit.node} is not allocated in tree ${edit.id}.`)
+			const overrides = ensure(set, 'Overrides')
+			if (edit.op === 'attribute') {
+				const attrs = ensure(overrides, 'AttributeOverride')
+				for (const key of ['strNodes', 'dexNodes', 'intNodes']) {
+					const list = ids(attrs.attrs[key]).filter(node => node !== edit.node)
+					if (edit.attribute?.startsWith(key.slice(0, 3))) list.push(edit.node)
+					attrs.attrs[key] = list.join(',')
+				}
+				for (const other of elements(attrs, 'other')) if (other.attrs.id === edit.node) remove(attrs, other)
+			} else {
+				const current = elements(overrides, 'VariantOverride').find(e => e.attrs.nodeId === edit.node)
+				if (current) remove(overrides, current)
+				if (edit.effect) {
+					overrides.children.push({
+						name: 'VariantOverride',
+						attrs: { nodeId: edit.node, effectId: edit.effect },
+						children: []
+					})
+				}
+			}
+			return
+		}
+		case 'gem': {
+			const { set } = editSet(root, 'skills', edit.set)
+			const group = elements(set, 'Skill').filter(g => g.attrs.removed !== 'true')[edit.group - 1]
+			const gem = elements(group, 'Gem')[edit.index - 1]
+			if (!gem) throw new BuildError('Choose an existing group and gem index, both starting at 1.')
+			if (gem.attrs.nameSpec !== edit.name) {
+				for (const key of ['gemId', 'skillId', 'variantId']) delete gem.attrs[key]
+				gem.attrs.nameSpec = edit.name
+			}
+			if (edit.level !== undefined) gem.attrs.level = String(edit.level)
+			if (edit.quality !== undefined) gem.attrs.quality = String(edit.quality)
+			return
+		}
 		case 'level': {
 			const build = ensure(root, 'Build')
 			build.attrs.level = String(edit.level)
@@ -530,30 +792,27 @@ function applyEdit(root: XmlElement, edit: BuildEdit) {
 		}
 		case 'nodes': {
 			const { set } = editSet(root, 'tree', edit.id)
-			const weaponSets =
-				edit.weaponSets ??
-				Object.fromEntries(
+			const weaponSets = {
+				...Object.fromEntries(
 					elements(set)
 						.filter(isWeaponSet)
 						.map(entry => [entry.name.slice(9), ids(entry.attrs.nodes)])
-				)
+				),
+				...edit.weaponSets
+			}
 			// Weapon-set allocations are a subset of the allocated nodes.
 			const nodes = [
 				...new Set([...edit.nodes, ...(edit.weaponSets ? Object.values(edit.weaponSets).flat() : [])])
 			]
 			set.attrs.nodes = nodes.join(',')
 			// The legacy URL would describe the old allocation, and Path of Building rewrites it on save.
-			set.children = set.children.filter(
-				child => typeof child === 'string' || (child.name !== 'URL' && !isWeaponSet(child))
-			)
+			set.children = set.children.filter(child => typeof child === 'string' || child.name !== 'URL')
 			for (const [weaponSet, list] of Object.entries(weaponSets).sort()) {
 				const allocated = (list ?? []).filter(node => nodes.includes(node))
-				if (allocated.length)
-					set.children.push({
-						name: `WeaponSet${weaponSet}`,
-						attrs: { nodes: allocated.join(',') },
-						children: []
-					})
+				const name = `WeaponSet${weaponSet}`
+				const existing = first(set, name)
+				if (allocated.length) ensure(set, name).attrs.nodes = allocated.join(',')
+				else if (existing) remove(set, existing)
 			}
 			return
 		}
@@ -591,16 +850,125 @@ function applyEdit(root: XmlElement, edit: BuildEdit) {
 			element.attrs[typeof edit.value] = String(edit.value)
 			return
 		}
+		case 'jewel':
+			return setJewel(root, edit)
+		case 'class':
+			return setClass(root, edit)
 	}
+}
+
+function finish(root: XmlElement) {
+	const output = serializeXml(root)
+	if (new TextEncoder().encode(output).length > MAX_XML_BYTES)
+		throw new BuildError('This edit would make the build too large to reimport.')
+	return normalize(root, output)
 }
 
 export function editBuild(xml: string, edits: BuildEdit[]) {
 	const root = load(xml)
 	for (const edit of edits) applyEdit(root, edit)
-	const output = serializeXml(root)
-	if (new TextEncoder().encode(output).length > MAX_XML_BYTES)
-		throw new BuildError('This edit would make the build too large to reimport.')
-	return normalize(root, output)
+	return finish(root)
+}
+
+const sameTree = (a?: string, b?: string) => (a ?? '').replaceAll('.', '_') === (b ?? '').replaceAll('.', '_')
+
+/**
+ * Copies a set from build `from` into build `xml` as a new set, and leaves the active sets as they are.
+ * An item set brings its items and a tree set its socketed jewels, each under a new item ID.
+ */
+export function copySetFrom(xml: string, from: string, kind: Kind, id: string, title?: string) {
+	const root = load(xml)
+	const source = load(from)
+	const definition = KINDS[kind]
+	if (!listSets(source, kind).some(set => set.id === id))
+		throw new BuildError(`The other build has no ${definition.label} set ${id}.`)
+	// editSet moves a legacy set's members into a set element on this private copy.
+	const { set: original } = editSet(source, kind, id)
+	const copy = structuredClone(original)
+	const warnings: string[] = []
+	const activeTree = activeSet(root, 'tree')?.element
+	if (kind === 'tree' && activeTree) {
+		if (!sameTree(activeTree.attrs.treeVersion, copy.attrs.treeVersion))
+			warnings.push(
+				`The copied tree uses tree version ${copy.attrs.treeVersion || 'unknown'}, but the active tree uses ${activeTree.attrs.treeVersion || 'unknown'}.`
+			)
+		if (classOf(copy) !== classOf(activeTree))
+			warnings.push(`The copied tree is for ${classOf(copy)}, but the active tree is for ${classOf(activeTree)}.`)
+	}
+
+	const section = ensure(root, definition.section)
+	if (listSets(root, kind)[0]?.element === section) editSet(root, kind, '1')
+	const sets = listSets(root, kind)
+	const newId =
+		kind === 'tree' ? String(sets.length + 1) : String(Math.max(0, ...sets.map(entry => int(entry.id, 0))) + 1)
+	if (kind !== 'tree') copy.attrs.id = newId
+	copy.attrs.title = title?.trim() || original.attrs.title || `Set ${id}`
+	const last = sets.at(-1)?.element
+	section.children.splice(last ? section.children.indexOf(last) + 1 : section.children.length, 0, copy)
+	// A file without the attribute uses its first set. Name that set, so the copy does not become active.
+	section.attrs[definition.active] ??= sets[0]?.id ?? newId
+
+	const items = new Map(elements(first(source, 'Items'), 'Item').map(item => [item.attrs.id, item]))
+	const copied = new Map<string, string>()
+	const references =
+		kind === 'items' ? elements(copy, 'Slot') : kind === 'tree' ? elements(first(copy, 'Sockets'), 'Socket') : []
+	for (const reference of references) {
+		const old = reference.attrs.itemId
+		if (!old || old === '0') continue
+		const item = items.get(old)
+		if (!item)
+			warnings.push(`${reference.attrs.name ?? `Socket ${reference.attrs.nodeId}`} pointed to a missing item.`)
+		const next = item && (copied.get(old) ?? addItem(root, structuredClone(item)))
+		if (next) copied.set(old, next)
+		reference.attrs.itemId = next ?? '0'
+	}
+
+	const build = finish(root)
+	const all = { tree: build.treeSets, skills: build.skillSets, items: build.itemSets, config: build.configSets }
+	return { build, copied: all[kind].find(set => set.id === newId)!, warnings }
+}
+
+/** A minimal Path of Building 2 build with one empty set of each kind. */
+export function newBuild(input: { className: string; ascendancy?: string | null; level: number; treeVersion: string }) {
+	const { entry, index, name, internalId } = findClass(input.className, input.ascendancy)
+	if (!(Number.isInteger(input.level) && input.level >= 1 && input.level <= 100))
+		throw new BuildError('Choose a level from 1 to 100.')
+	if (!/^\d+[._]\d+$/.test(input.treeVersion)) throw new BuildError('Use a tree version such as 1_0.')
+	const set = (section: string, active: string, element: string, attrs: Record<string, string>): XmlElement => ({
+		name: section,
+		attrs: { [active]: '1' },
+		children: [{ name: element, attrs: { ...attrs, title: 'Default' }, children: [] }]
+	})
+	return finish({
+		name: 'PathOfBuilding2',
+		attrs: {},
+		children: [
+			{
+				name: 'Build',
+				attrs: {
+					level: String(input.level),
+					targetVersion: '0_1',
+					className: entry.name,
+					ascendClassName: name,
+					mainSocketGroup: '1',
+					characterLevelAutoMode: 'false'
+				},
+				children: []
+			},
+			set('Tree', 'activeSpec', 'Spec', {
+				treeVersion: input.treeVersion.replace('.', '_'),
+				classId: String(entry.id),
+				ascendClassId: String(index),
+				classInternalId: String(entry.id),
+				ascendancyInternalId: internalId,
+				nodes: '',
+				masteryEffects: ''
+			}),
+			set('Skills', 'activeSkillSet', 'SkillSet', { id: '1' }),
+			set('Items', 'activeItemSet', 'ItemSet', { id: '1' }),
+			set('Config', 'activeConfigSet', 'ConfigSet', { id: '1' })
+		]
+	})
 }
 
 export async function parseBuild(content: string): Promise<NormalizedBuild> {

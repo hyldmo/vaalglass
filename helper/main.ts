@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
+import { pobCalculator, serveCalculator } from './calculator.ts'
 import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
 import { syncGame } from './game.ts'
 import { watchRuneshapes } from './runeshape.ts'
@@ -22,14 +23,19 @@ const UPDATE_EVERY = 60 * 60_000
 const PIPE = process.platform === 'win32' ? '\\\\.\\pipe\\vaalglass-helper' : join(tmpdir(), 'vaalglass-helper.sock')
 const STATE_FILE = join(process.env.APPDATA ?? join(homedir(), '.config'), 'Vaalglass Helper', 'state.json')
 const LOG_FILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'Vaalglass Helper', 'helper.log')
+const CALCULATOR_DIR = join(dirname(LOG_FILE), 'calculator')
 
-/** `panels: false` turns the in-game panels off. `prices: true` lets F7 copy rare items after the player agreed. */
+/**
+ * `panels: false` turns the in-game panels off. `prices: true` lets F7 copy rare items after the player agreed.
+ * `calculator: true` runs PoB2 for the account's MCP clients.
+ */
 type State = {
 	server: string
 	token?: string
 	prompted?: boolean
 	panels?: boolean
 	prices?: boolean
+	calculator?: boolean
 	files: Record<string, Saved>
 }
 type Listing = { key: string; folder: Folder; name: string; version: string }
@@ -46,6 +52,7 @@ let pairingUrl: string | undefined
 let shown = 'Starting'
 let tray: ((status: string) => void) | undefined
 let panels: ((on: boolean, prices: boolean) => void) | undefined
+let stopCalculator: (() => void) | undefined
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -427,6 +434,21 @@ const listen = () =>
 		pipe.listen(PIPE, () => resolve(true))
 	})
 
+function calculator(on: boolean) {
+	if (on && !stopCalculator)
+		stopCalculator = serveCalculator(
+			server,
+			() => state.token,
+			USER_AGENT,
+			pobCalculator(server, CALCULATOR_DIR, USER_AGENT),
+			log
+		)
+	else if (!on && stopCalculator) {
+		stopCalculator()
+		stopCalculator = undefined
+	}
+}
+
 let updating: Promise<void> | undefined
 
 async function main() {
@@ -444,6 +466,7 @@ async function main() {
 			VERSION,
 			state.panels !== false,
 			state.prices === true,
+			state.calculator === true,
 			action => {
 				if (action === 'open') return show()
 				if (action === 'quit') {
@@ -452,12 +475,14 @@ async function main() {
 				}
 				const [name, value] = action.split(' ')
 				if (name === 'prices') state.prices = value === 'on'
+				else if (name === 'calculator') state.calculator = value === 'on'
 				else state.panels = value === 'on'
 				save()
 				log(
-					`In-game panels ${state.panels !== false ? 'on' : 'off'}, price checks ${state.prices ? 'on' : 'off'}`
+					`In-game panels ${state.panels !== false ? 'on' : 'off'}, price checks ${state.prices ? 'on' : 'off'}, MCP calculator ${state.calculator ? 'on' : 'off'}`
 				)
 				panels?.(state.panels !== false, state.prices === true)
+				calculator(state.calculator === true)
 			},
 			log
 		)
@@ -467,6 +492,7 @@ async function main() {
 	}
 	checkUpdate()
 	setInterval(checkUpdate, UPDATE_EVERY)
+	calculator(state.calculator === true)
 	documents = await documentsDir()
 	if (process.platform === 'win32') {
 		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT, open)

@@ -202,6 +202,10 @@
 }
 
 /* Tabs */
+/* The panel is a grid, so its tabs must be allowed to shrink or the tab row widens the whole panel. */
+.build-tabs > * {
+	min-width: 0;
+}
 .build-tablist {
 	display: flex;
 	gap: 2px;
@@ -212,7 +216,8 @@
 }
 .build-page .build-tab {
 	margin-bottom: -1px;
-	padding: 10px 16px;
+	/* Four tabs fit the 446px column with this padding. */
+	padding: 10px 9px;
 	font: 600 0.78rem var(--display);
 	letter-spacing: 0.12em;
 	text-transform: uppercase;

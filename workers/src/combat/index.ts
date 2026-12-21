@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { calculation } from '../engine'
+import { type Calculator, calculation, remoteCalculator } from '../engine'
 import { addTool } from '../tools'
 import { publicProcedure, t } from '../trpc'
 import { evaluateFormula, formulas } from './formulas'
@@ -21,7 +21,12 @@ export const router = t.router({
 
 const describeFormula = ({ evaluate, ...formula }: (typeof formulas)[number]) => formula
 
-export function register(mcp: McpServer) {
+export function register(
+	mcp: McpServer,
+	source: z.ZodType<string> = calculationShape.build,
+	calculate: Calculator = remoteCalculator
+) {
+	const shape = { ...calculationShape, build: source }
 	addTool(
 		mcp,
 		'get_formula',
@@ -45,10 +50,10 @@ export function register(mcp: McpServer) {
 	addTool(
 		mcp,
 		'calculate_character_dps',
-		'Recalculate a submitted Path of Building build if remote PoB2 is available. Check pob_status first. Returns selected-skill hit, damage over time, ailment and combined DPS, full DPS across included skills, and the saved values from the build for comparison.',
-		calculationShape,
+		'Recalculate a submitted Path of Building build with the connected PoB2 calculator. Check pob_status first. Returns selected-skill hit, damage over time, ailment and combined DPS, full DPS across included skills, and the saved values from the build for comparison.',
+		shape,
 		async input => {
-			const { stats, defence, saved, ...result } = await calculateBuild(input)
+			const { stats, defence, saved, ...result } = await calculateBuild(input, calculate)
 			return { ...result, saved_dps: saved.dps }
 		}
 	)
@@ -57,27 +62,27 @@ export function register(mcp: McpServer) {
 		mcp,
 		'compare_builds',
 		'Compare two submitted builds or configurations with a single engine release. Returns changes and separately labeled saved values when recalculation is unavailable.',
-		compareShape,
-		input => compareBuilds(input)
+		{ ...compareShape, build: source, candidate: source.optional() },
+		input => compareBuilds(input, calculate)
 	)
 
 	addTool(
 		mcp,
 		'reconcile_defensive_stats',
 		'Compare defensive values seen in game with a PoB2 recalculation of the build, using a tolerance per stat. When the engine is unavailable, compares with the build’s saved values and says so.',
-		reconcileShape,
-		input => reconcileDefences(input)
+		{ ...reconcileShape, build: source },
+		input => reconcileDefences(input, calculate)
 	)
 
 	addTool(
 		mcp,
 		'pob_get_calcs',
-		'Inspect an exported browser calculation as an unverified snapshot, or request fresh results for a submitted build if remote calculation is available.',
-		{ ...calculationShape, build: calculationShape.build.optional(), snapshot: calculation.optional() },
+		'Inspect an exported browser calculation as an unverified snapshot, or request fresh results for a submitted build with the connected PoB2 calculator.',
+		{ ...shape, build: source.optional(), snapshot: calculation.optional() },
 		input => {
 			if (input.snapshot && !input.build) return { source: 'user-provided snapshot', ...input.snapshot }
 			if (!input.build || input.snapshot) throw new Error('Supply either a build or an exported snapshot.')
-			return calculateBuild({ ...input, build: input.build })
+			return calculateBuild({ ...input, build: input.build }, calculate)
 		}
 	)
 }

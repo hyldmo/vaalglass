@@ -3,6 +3,7 @@ export default [
 	index('./studio.tsx'),
 	route('build', './build/Build.tsx'),
 	route('mapping', './mapping/Mapping.tsx'),
+	route('plan', './plan/Plan.tsx'),
 	route('compare', './combat/Compare.tsx'),
 	route('catalog', './catalog/Catalog.tsx'),
 	route('mechanics', './catalog/Mechanics.tsx'),

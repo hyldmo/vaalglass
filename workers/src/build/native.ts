@@ -180,6 +180,15 @@ export function toNative(build: NormalizedBuild, options: NativeOptions = {}) {
 	const omissions: string[] = []
 	const saved = readPlanner(build, omissions)
 	const tree = build.treeSets.find(set => set.id === build.active.tree)
+	if (build.notes || Object.keys(tree?.notes ?? {}).length) omissions.push('PoB build and passive notes are omitted.')
+	if (
+		tree &&
+		(Object.keys(tree.overrides.variants).length ||
+			tree.overrides.strength.length ||
+			tree.overrides.dexterity.length ||
+			tree.overrides.intelligence.length)
+	)
+		omissions.push('PoB attribute and variant choices are omitted.')
 	const groups = build.skillSets.find(set => set.id === build.active.skills)?.groups ?? []
 
 	const ascendancy = options.ascendancyId || tree?.ascendancyId || undefined

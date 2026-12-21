@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { MAX_CONTENT_CHARS } from '../build/codec'
 import { type NormalizedBuild, parseBuild } from '../build/model'
-import { type Calculator, remoteCalculator } from '../engine'
+import { type Calculation, CalculationPending, type Calculator, remoteCalculator } from '../engine'
 
 // PoB output names from the pinned release (Modules/CalcOffence.lua, CalcDefence.lua and Calcs.lua).
 export const dpsStats = {
@@ -42,7 +42,58 @@ export const defenceStats = [
 	'FrenzyChargesMax',
 	'EnduranceChargesMax'
 ]
-const keyStats = [...Object.values(dpsStats), ...defenceStats]
+const attributeKeys = ['Str', 'Dex', 'Int']
+const keyStats = [
+	...new Set([
+		...Object.values(dpsStats),
+		...defenceStats,
+		...attributeKeys.flatMap(key => [key, `Req${key}`]),
+		...['Life', 'Mana', 'EnergyShield'].flatMap(key =>
+			['RegenRecovery', 'LeechGainRate', 'OnHit'].map(field => key + field)
+		),
+		...['Life', 'Mana', 'ES'].flatMap(key => ['Cost', 'PerSecondCost'].map(field => key + field)),
+		'Speed'
+	])
+]
+
+export function resources({ stats }: Pick<Calculation, 'stats'>) {
+	const attributes = attributeKeys.map(key => {
+		const have = stats[key] ?? null
+		const required = stats[`Req${key}`] ?? null
+		return { key, have, required, margin: have === null || required === null ? null : have - required }
+	})
+	const recovery = ['Life', 'Mana', 'EnergyShield'].map(pool => {
+		// PoB names energy shield costs ES.
+		const paid = pool === 'EnergyShield' ? 'ES' : pool
+		const cost = stats[`${paid}Cost`] ?? null
+		const per_second = stats[`${paid}PerSecondCost`] ?? null
+		const regen = stats[`Net${pool}Regen`] ?? stats[`${pool}RegenRecovery`] ?? null
+		const leech = stats[`${pool}LeechGainRate`] ?? null
+		return {
+			pool,
+			cost,
+			per_second,
+			percent_cost: stats[`${paid}PercentCost`] ?? null,
+			percent_per_second: stats[`${paid}PercentPerSecondCost`] ?? null,
+			regen,
+			leech,
+			on_hit: stats[`${pool}OnHit`] ?? null,
+			on_hit_rate: stats[`${pool}OnHitRate`] ?? null,
+			on_kill: stats[`${pool}OnKill`] ?? null,
+			regen_minus_cost: regen === null || per_second === null ? null : regen - per_second
+		}
+	})
+	const equipment_requirements = Object.fromEntries(
+		Object.entries(stats).filter(([key]) => key.includes('RequirementsOn') || key.endsWith('AttributeRequirements'))
+	)
+	return {
+		attributes,
+		equipment_requirements,
+		recovery,
+		uses_per_second: stats.Speed ?? null,
+		limits: 'Null means unknown. Leech and on-hit recovery depend on contact. Single-skill rates do not prove rotation sustain.'
+	}
+}
 
 const content = z.string().min(1).max(MAX_CONTENT_CHARS).describe('Path of Building XML or share code.')
 const configuration = z
@@ -77,6 +128,8 @@ export const compareShape = {
 	...calculationShape,
 	build: content.describe('Baseline Path of Building XML or share code.'),
 	candidate: content.optional().describe('Changed build. Defaults to the baseline, to compare configuration only.'),
+	candidate_skill: calculationShape.skill,
+	candidate_weapon_set: calculationShape.weapon_set,
 	candidate_configuration: configuration
 		.optional()
 		.describe('Configuration for the candidate. Defaults to configuration.')
@@ -99,18 +152,30 @@ async function load(content: string) {
 	}
 }
 
-export const engineOptions = (build: NormalizedBuild, input: Options) => ({
-	xml: build.xml,
-	treeVersion: build.treeVersion,
-	skill: input.skill ?? build.mainSkill?.index ?? 1,
-	weaponSet: input.weapon_set ?? build.itemSets.find(set => set.id === build.active.items)?.weaponSet ?? 1,
-	configuration: { ...build.config, ...input.configuration },
-	clean: input.clean
-})
+export const engineOptions = (build: NormalizedBuild, input: Options) => {
+	const tree = build.treeSets.find(t => t.id === build.active.tree)
+	return {
+		expectedTree: tree && {
+			id: tree.id,
+			nodes: tree.nodes,
+			weaponSets: tree.weaponSets,
+			overrides: tree.overrides
+		},
+		xml: build.xml,
+		treeVersion: build.treeVersion,
+		skill: input.skill ?? build.mainSkill?.index,
+		weaponSet: input.weapon_set ?? build.itemSets.find(set => set.id === build.active.items)?.weaponSet ?? 1,
+		configuration: { ...build.config, ...input.configuration },
+		clean: input.clean
+	}
+}
 const pick = (stats: Stats, keys: readonly string[]) => Object.fromEntries(keys.map(key => [key, stats[key] ?? null]))
 const dps = (stats: Stats) =>
 	Object.fromEntries(Object.entries(dpsStats).map(([group, key]) => [group, stats[key] ?? null]))
-const failure = (error: unknown) => (error instanceof Error ? error.message : 'The calculation engine failed.')
+function failure(error: unknown) {
+	if (error instanceof CalculationPending) throw error
+	return error instanceof Error ? error.message : 'The calculation engine failed.'
+}
 
 export async function calculateBuild(input: Options, calculate: Calculator = remoteCalculator) {
 	const build = await load(input.build)
@@ -119,6 +184,10 @@ export async function calculateBuild(input: Options, calculate: Calculator = rem
 		source: 'calculated' as const,
 		skill: result.skill,
 		weapon_set: result.weaponSet,
+		active: build.active,
+		...resources(result),
+		options: result.options,
+		gems: result.gems,
 		dps: dps(result.stats),
 		defence: pick(result.stats, defenceStats),
 		saved: { dps: dps(build.stats), defence: pick(build.stats, defenceStats) },
@@ -202,8 +271,30 @@ function changes(
 	const nextNodes = new Set(candidate.nodes)
 	const items = (build: NormalizedBuild) => new Map(build.items.map(item => [item.slot, item]))
 	const [before, after] = [items(baseline), items(candidate)]
-	const skill = (entry?: NormalizedBuild['skills'][number]) =>
-		entry ? `${[entry.name, ...entry.supports].join(' + ')}${entry.enabled === false ? ' (disabled)' : ''}` : null
+	const tree = (build: NormalizedBuild) => build.treeSets.find(set => set.id === build.active.tree)
+	const describe = (build: NormalizedBuild) => {
+		const spec = tree(build)
+		return {
+			active: build.active,
+			title: spec?.title,
+			nodes: build.nodes.length,
+			weapon_sets: spec?.weaponSets,
+			overrides: spec?.overrides,
+			masteries: spec?.masteries,
+			jewels: spec?.jewels.map(({ nodeId, name }) => ({ nodeId, name })),
+			warnings: build.warnings
+		}
+	}
+	const groups = (build: NormalizedBuild) =>
+		build.skillSets
+			.find(set => set.id === build.active.skills)
+			?.groups.map(group => {
+				const gems = group.gems.map(
+					gem => `${gem.name} ${gem.level}/${gem.quality}%${gem.enabled ? '' : ' (disabled)'}`
+				)
+				return `${gems.join(' + ')} · sets ${group.weaponSets.join(', ')}${group.enabled ? '' : ' (disabled)'}${group.includeInFullDPS ? ' (Full DPS)' : ''}`
+			}) ?? []
+	const [left, right] = [groups(baseline), groups(candidate)]
 	return {
 		configuration: [...new Set([...Object.keys(beforeConfig), ...Object.keys(afterConfig)])]
 			.filter(key => beforeConfig[key] !== afterConfig[key])
@@ -213,6 +304,12 @@ function changes(
 			.map(field => ({ field, baseline: baseline[field], candidate: candidate[field] })),
 		nodes_added: candidate.nodes.filter(node => !nodes.has(node)),
 		nodes_removed: baseline.nodes.filter(node => !nextNodes.has(node)),
+		trees: {
+			baseline: describe(baseline),
+			candidate: describe(candidate),
+			shared: baseline.nodes.filter(node => nextNodes.has(node))
+		},
+		notes_changed: baseline.notes !== candidate.notes,
 		items: [...new Set([...before.keys(), ...after.keys()])]
 			.filter(slot => before.get(slot)?.text !== after.get(slot)?.text)
 			.map(slot => ({
@@ -220,10 +317,10 @@ function changes(
 				baseline: before.get(slot)?.name ?? null,
 				candidate: after.get(slot)?.name ?? null
 			})),
-		skills: Array.from({ length: Math.max(baseline.skills.length, candidate.skills.length) }, (_, index) => ({
+		skills: Array.from({ length: Math.max(left.length, right.length) }, (_, index) => ({
 			group: index + 1,
-			baseline: skill(baseline.skills[index]),
-			candidate: skill(candidate.skills[index])
+			baseline: left[index] ?? null,
+			candidate: right[index] ?? null
 		})).filter(entry => entry.baseline !== entry.candidate)
 	}
 }
@@ -236,7 +333,12 @@ export async function compareBuilds(
 	// One release for both sides, so a promotion mid-comparison cannot mix engines.
 	const calculated = await calculate([
 		engineOptions(baseline, input),
-		engineOptions(candidate, { ...input, configuration: input.candidate_configuration ?? input.configuration })
+		engineOptions(candidate, {
+			...input,
+			skill: input.candidate_skill ?? input.skill,
+			weapon_set: input.candidate_weapon_set ?? input.weapon_set,
+			configuration: input.candidate_configuration ?? input.configuration
+		})
 	]).catch((error: unknown) => failure(error))
 	return {
 		changes: changes(baseline, candidate, input),
@@ -248,6 +350,7 @@ export async function compareBuilds(
 						skill: { baseline: calculated[0].skill, candidate: calculated[1].skill },
 						weapon_set: { baseline: calculated[0].weaponSet, candidate: calculated[1].weaponSet },
 						rows: diff(calculated[0].stats, calculated[1].stats),
+						resources: { baseline: resources(calculated[0]), candidate: resources(calculated[1]) },
 						version: calculated[0].version,
 						assumptions: [...new Set([...calculated[0].assumptions, ...calculated[1].assumptions])],
 						unsupported: [...new Set([...calculated[0].unsupported, ...calculated[1].unsupported])]

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { NormalizedBuild } from '../build'
 import type { categories, currencies } from './market'
-import { buildRolls, shoppingSearch, uniqueSearch } from './price'
+import { buildRolls, shoppingSearch, type Where } from './price'
 
 const api = 'https://poe.ninja/poe2/api'
 const userAgent = 'Vaalglass/1.0 (contact: https://github.com/hyldmo/vaalglass/issues)'
@@ -344,7 +344,8 @@ type Quotes = (
 ) => Promise<Pick<Awaited<ReturnType<typeof marketPrices>>, 'prices' | 'observed_at' | 'stale'>>
 /** Trade prices that Vaalglass Helper players share, in exalted orbs. Null means no priced listings. */
 type GemQuotes = (league: string, names: string[]) => Promise<Record<string, number | null>>
-type Sources = { quotes?: Quotes; gems?: GemQuotes }
+/** `classes` gives the item class of a base name, such as One Hand Sword for Hungering Longsword. */
+type Sources = { quotes?: Quotes; gems?: GemQuotes; classes?: Map<string, string> }
 
 async function gemTable(league: string, currency: Currency, builds: BuildParts[], quotes: Quotes, gems?: GemQuotes) {
 	const table = new Map<string, { category: 'SharedTrade'; value: number }>()
@@ -495,11 +496,37 @@ const GEAR: Record<string, string> = {
 	Ring: 'accessory.ring',
 	Belt: 'accessory.belt'
 }
+// The trade categories of weapon slot items by item class, from PoB2's TradeHelpers.getTradeCategory.
+const WEAPONS: Record<string, string> = {
+	Bow: 'weapon.bow',
+	Crossbow: 'weapon.crossbow',
+	Quarterstaff: 'weapon.warstaff',
+	Warstaff: 'weapon.warstaff',
+	Staff: 'weapon.staff',
+	'Two Hand Sword': 'weapon.twosword',
+	'Two Hand Axe': 'weapon.twoaxe',
+	'Two Hand Mace': 'weapon.twomace',
+	'One Hand Sword': 'weapon.onesword',
+	'One Hand Axe': 'weapon.oneaxe',
+	'One Hand Mace': 'weapon.onemace',
+	Spear: 'weapon.spear',
+	Flail: 'weapon.flail',
+	Sceptre: 'weapon.sceptre',
+	Wand: 'weapon.wand',
+	Dagger: 'weapon.dagger',
+	Claw: 'weapon.claw',
+	Talisman: 'weapon.talisman',
+	Shield: 'armour.shield',
+	Buckler: 'armour.buckler',
+	Focus: 'armour.focus',
+	Quiver: 'armour.quiver'
+}
 
 /**
  * The unique and rare items of a target build that the current build lacks, in buying order: weapons, then other
  * uniques, then rares, cheapest first. Uniques, socketed goods and gems get market prices. No source prices a rare, so
- * each one gets a trade search for its own rolls and the total is a lower bound.
+ * the total is a lower bound. Each item gets a trade search for its rolls: a unique for its variable rolls, a rare
+ * armour piece, accessory or weapon by its trade category up to the current level.
  */
 export async function planGear(
 	target: BuildParts,
@@ -507,7 +534,8 @@ export async function planGear(
 	leagueName: string | undefined,
 	currency: Currency,
 	budget?: number,
-	sources: Sources = {}
+	sources: Sources = {},
+	status: Where['status'] = 'available'
 ) {
 	const league = sources.quotes && leagueName ? leagueName : await resolveLeague(leagueName)
 	const prices = await priceTable(league, currency, [target], sources)
@@ -534,16 +562,36 @@ export async function planGear(
 				.map(({ name, quantity, value }) => ({ name, quantity, value })),
 			requires_level: Number(/^LevelReq: (\d+)/m.exec(item.text)?.[1]) || null
 		}
-		if (item.rarity === 'UNIQUE') return [{ ...step, search: uniqueSearch(league, item.name, item.base) }]
-		const mods = buildRolls(item.text)
-		// shortcut: a weapon search keeps the exact base, so it shows no lower base for a character below its level.
-		// Map weapon classes to trade categories from the catalog when that is needed.
-		const category = GEAR[item.slot.replace(/ \d$/, '')]
-		const { url, look_for } = shoppingSearch(league, category ? undefined : item.base, mods, {
-			category,
-			level: category ? current?.level : undefined
+		const unique = item.rarity === 'UNIQUE'
+		const mods = buildRolls(item.text, unique)
+		// A rare weapon of an unknown class keeps its exact base.
+		const category = unique
+			? undefined
+			: (GEAR[item.slot.replace(/ \d$/, '')] ??
+				(item.slot.startsWith('Weapon') ? WEAPONS[sources.classes?.get(item.base) ?? ''] : undefined))
+		const level = category ? current?.level : undefined
+		const base = category ? undefined : item.base
+		const { url, look_for, stats } = shoppingSearch(league, base, mods, {
+			status,
+			...(unique ? { name: item.name } : { category, level })
 		})
-		return [{ ...step, search: url, look_for, mods: mods.map(mod => mod.display) }]
+		const label = unique ? item.name : `Rare like ${item.name}`
+		const plan = {
+			slot: item.slot,
+			goal: look_for.length ? `${label}: ${look_for.join(', ')}` : label,
+			target: unique ? item.name : item.text,
+			search: {
+				status,
+				...(base && { base }),
+				...(category && { category }),
+				...(level && { max_level: level }),
+				stats
+			},
+			...(url && { trade_url: url }),
+			...(step.price !== null && { expected_price: step.price }),
+			bought: false
+		}
+		return [{ ...step, search: url, look_for, mods: mods.map(mod => mod.display), plan }]
 	})
 	const rank = (step: (typeof steps)[number]) =>
 		step.slot.startsWith('Weapon') ? 0 : step.rarity === 'UNIQUE' ? 1 : 2
@@ -565,12 +613,14 @@ export async function planGear(
 		observed_at: prices.observed_at,
 		stale: prices.stale,
 		level: current?.level ?? null,
-		steps,
+		steps: steps.map(({ plan, ...step }) => step),
 		gems,
 		total,
 		unpriced: steps.filter(step => step.price === null).length,
 		budget: budget ?? null,
-		remaining: budget === undefined ? null : round(budget - total)
+		remaining: budget === undefined ? null : round(budget - total),
+		// The steps as plan slots, in the same order. Add a name to save it with save_build_plan.
+		plan: { league, currency, ...(budget !== undefined && { budget }), slots: steps.map(step => step.plan) }
 	}
 }
 

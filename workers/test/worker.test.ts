@@ -6,13 +6,16 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { deflateSync } from 'node:zlib'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { afterAll, beforeAll, test } from 'vitest'
 import { unstable_getMiniflareWorkerOptions } from 'wrangler'
+import { serveCalculator } from '../../helper/calculator'
 import { type Check, card } from '../src/companion/price'
+import { upstream } from '../src/engine'
 import { ringPrediction, ringText } from './stashsage'
 
 const openIdNamespace = 'http://specs.openid.net/auth/2.0'
@@ -47,7 +50,7 @@ beforeAll(async () => {
 			modulesRules: undefined,
 			modules: true,
 			modulesRoot: bundle,
-			scriptPath: join(bundle, 'index.js'),
+			scriptPath: join(bundle, 'worker.js'),
 			resourcePersistencePath: join(persist, 'v3'),
 			bindings: {
 				STEAM_API_KEY: 'steam-test-key',
@@ -60,7 +63,7 @@ beforeAll(async () => {
 	url = await worker.ready
 	mcpAccount = await connectMcp({ username: 'McpOwner' }, '198.51.100.4')
 	await client.connect(mcpTransport(mcpAccount.token))
-}, 30_000)
+}, 60_000)
 
 afterAll(async () => {
 	try {
@@ -84,6 +87,24 @@ test('exposes the tools, resources and prompts only after MCP sign-in', async ()
 	assert.deepEqual(
 		names,
 		[
+			'get_mcp_access',
+			'get_catalog_entry',
+			'get_catalog_status',
+			'search_catalog',
+			'inspect_jewel',
+			'read_runeshape_rewards',
+			'import_build_planner',
+			'copy_build_set',
+			'fit_passive_tree',
+			'new_build',
+			'set_tree_class',
+			'list_market_leagues',
+			'get_shared_quotes',
+			'generate_weighted_trade_search',
+			'try_item',
+			'get_build_stat_sources',
+			'find_upgrades',
+			'rank_passive_paths',
 			'validate_poe2_filter',
 			'get_exchange_hour',
 			'get_market_prices',
@@ -92,6 +113,8 @@ test('exposes the tools, resources and prompts only after MCP sign-in', async ()
 			'get_saved_filter',
 			'list_saved_builds',
 			'list_saved_filters',
+			'list_build_plans',
+			'get_build_plan',
 			'estimate_build_value',
 			'compare_upgrade_value',
 			'analyze_passive_tree',
@@ -232,12 +255,17 @@ test('MCP reads saved builds and filters only from the consenting account', asyn
 			const name = `Private ${library.kind}`
 			const saved = await api(library.procedure, 'POST', { name, ...library.content }, mcpAccount.cookie)
 			assert.equal(saved.response.status, 200, JSON.stringify(saved.json))
-			const { id } = saved.json.result.data
+			const { id, version } = saved.json.result.data
 			const list = `list_saved_${library.kind}s`
 			const get = `get_saved_${library.kind}`
-			assert.deepEqual((await client.callTool({ name: list })).structuredContent, { items: [{ id, name }] })
+			assert.deepEqual((await client.callTool({ name: list })).structuredContent, {
+				items: [{ id, name, version }]
+			})
 			assert.deepEqual((await client.callTool({ name: get, arguments: { id } })).structuredContent, {
 				name,
+				id,
+				version,
+				...(library.kind === 'build' && { preview: false }),
 				...library.content
 			})
 			assert.deepEqual((await other.callTool({ name: list })).structuredContent, { items: [] })
@@ -247,6 +275,306 @@ test('MCP reads saved builds and filters only from the consenting account', asyn
 		await other.close()
 	}
 })
+
+test('explicit MCP consent gates versioned library writes, draft access and cross-account updates', async () => {
+	const scopes = 'mcp:read mcp:write mcp:studio offline_access'
+	const writer = await connectMcp({ username: 'LibraryWriter' }, '198.51.100.11', scopes)
+	const restricted = await connectMcp(
+		{ username: 'LibraryReader' },
+		'198.51.100.12',
+		scopes,
+		'mcp:read offline_access'
+	)
+	const edit = new Client({ name: 'editor', version: '1' })
+	const reader = new Client({ name: 'reader', version: '1' })
+	await edit.connect(mcpTransport(writer.token))
+	await reader.connect(mcpTransport(restricted.token))
+	try {
+		const call = async (name: string, args: Record<string, unknown> = {}) => {
+			const r = await edit.callTool({ name, arguments: args })
+			assert.ok(!r.isError, JSON.stringify(r.content))
+			return r.structuredContent as Record<string, unknown>
+		}
+		assert.equal((await call('get_mcp_access')).write, true)
+		assert.equal((await reader.callTool({ name: 'get_mcp_access' })).structuredContent?.write, false)
+		for (const name of [
+			'save_build',
+			'save_build_plan',
+			'delete_build_plan',
+			'get_studio_draft',
+			'save_filter',
+			'delete_saved_build'
+		]) {
+			assert.ok(!(await reader.listTools()).tools.some(tool => tool.name === name))
+		}
+		const xml =
+			'<PathOfBuilding2><Build level="68"/><Tree activeSpec="1"><Spec nodes="1,2,3" treeVersion="1_0"><WeaponSet1 nodes="1"/><WeaponSet2 nodes="2"/><Overrides><AttributeOverride dexNodes="" intNodes="3" strNodes=""/></Overrides></Spec></Tree><Items><ItemSet id="1" weaponSet="3"/><ItemSet id="2"/></Items><Notes>old</Notes><Custom keep="yes"/></PathOfBuilding2>'
+		const { id, version } = await call('save_build', { name: 'First', build: xml })
+		const edits = [
+			{ op: 'copySet', kind: 'tree', id: '1' },
+			{ op: 'attribute', id: '2', node: '3', attribute: 'dexterity' },
+			{ op: 'variant', id: '2', node: '1', effect: '42' },
+			{ op: 'notes', text: 'a & b' }
+		]
+		const args = { id, version, edits }
+		assert.equal((await reader.callTool({ name: 'save_build', arguments: args })).isError, true)
+		assert.equal((await call('get_saved_build', args)).preview, true)
+		assert.equal((await call('get_saved_build', { id })).xml, xml)
+		const next = await call('save_build', args)
+		assert.notEqual(version, next.version)
+		assert.equal((await edit.callTool({ name: 'save_build', arguments: args })).isError, true)
+		assert.equal((await edit.callTool({ name: 'delete_saved_build', arguments: { id, version } })).isError, true)
+		const opened = await call('import_pob', { content: { id, version: next.version } })
+		assert.equal(opened.notes, 'a & b')
+		assert.match(String(opened.xml), /Custom keep="yes"/)
+		assert.match(String(opened.xml), /weaponSet="3"/)
+		assert.equal((opened.itemSets as unknown[]).length, 2)
+		assert.deepEqual(
+			(opened.treeSets as { overrides: unknown }[]).map(t => t.overrides),
+			[
+				{ strength: [], intelligence: ['3'], dexterity: [], variants: {} },
+				{ strength: [], intelligence: [], dexterity: ['3'], variants: { 1: '42' } }
+			]
+		)
+		assert.equal((await call('get_studio_draft')).draft, null)
+		const draft = await call('save_studio_draft', {
+			base: null,
+			build: { id, version: next.version },
+			baseline: xml
+		})
+		assert.equal(
+			(await edit.callTool({ name: 'save_studio_draft', arguments: { base: null, build: null } })).isError,
+			true
+		)
+		await call('save_studio_draft', { base: draft.version, revision: 'r1' })
+		const source = { draft: 'build', version: draft.version }
+		assert.equal((await edit.callTool({ name: 'import_pob', arguments: { content: source } })).isError, true)
+		const metadata = await call('get_studio_draft', { view: 'metadata' })
+		const updated = { ...source, version: (metadata.draft as { version: number }).version }
+		assert.equal((await call('import_pob', { content: updated })).notes, 'a & b')
+		assert.equal((await reader.callTool({ name: 'import_pob', arguments: { content: updated } })).isError, true)
+		assert.equal(((await call('get_studio_draft')).draft as { baseline: string }).baseline, xml)
+		const other = await api('savedBuilds.save', 'POST', { name: 'Other', xml }, restricted.cookie)
+		assert.equal(
+			(await edit.callTool({ name: 'save_build', arguments: { ...other.json.result.data, edits } })).isError,
+			true
+		)
+		const pressed = await Promise.all(
+			['first', 'second'].map(text =>
+				edit.callTool({
+					name: 'save_build',
+					arguments: { id, version: next.version, edits: [{ op: 'notes', text }] }
+				})
+			)
+		)
+		assert.equal(pressed.filter(response => !response.isError).length, 1)
+		const winner = pressed.findIndex(response => !response.isError)
+		const reopened = await call('get_saved_build', { id })
+		assert.match(String(reopened.xml), winner === 0 ? /<Notes>first<\/Notes>/ : /<Notes>second<\/Notes>/)
+		await call('delete_saved_build', { id, version: reopened.version })
+		const filter = await call('save_filter', { name: 'New', text: 'Show\n' })
+		const reference = { id: filter.id, version: filter.version }
+		const copy = await call('save_filter', {
+			name: 'Themed copy',
+			filter_source: reference,
+			theme: 'obsidian_neon'
+		})
+		assert.equal((await call('get_saved_filter', { id: copy.id })).name, 'Themed copy')
+		assert.equal((await call('validate_poe2_filter', { filter_path_or_text: reference })).valid, true)
+		assert.equal(
+			(await edit.callTool({ name: 'save_filter', arguments: { ...reference, text: 'ThisIsInvalid\n' } }))
+				.isError,
+			true
+		)
+		const change = await call('save_filter', { id: filter.id, version: filter.version, text: 'Hide\n' })
+		assert.equal(
+			(
+				await edit.callTool({
+					name: 'delete_saved_filter',
+					arguments: { id: filter.id, version: filter.version }
+				})
+			).isError,
+			true
+		)
+		assert.equal((await call('get_saved_filter', { id: filter.id })).text, 'Hide\n')
+		await call('delete_saved_filter', { id: change.id, version: change.version })
+	} finally {
+		await edit.close()
+		await reader.close()
+	}
+}, 30000)
+
+test('a signed-in Studio calculator serves its owner through MCP and enforces weighted trade bounds', async () => {
+	const endpoint = new URL('/api/mcp/calculator', url)
+	const headers = { Origin: url.origin, Upgrade: 'websocket' }
+	assert.equal((await worker.dispatchFetch(endpoint, { headers })).status, 401)
+	assert.equal(
+		(
+			await worker.dispatchFetch(endpoint, {
+				headers: { ...headers, Cookie: mcpAccount.cookie, Origin: 'https://other.invalid' }
+			})
+		).status,
+		403
+	)
+	const connection = await worker.dispatchFetch(endpoint, { headers: { ...headers, Cookie: mcpAccount.cookie } })
+	assert.equal(connection.status, 101)
+	const socket = connection.webSocket!
+	socket.accept()
+	socket.addEventListener('message', event => {
+		const { id, jobs } = JSON.parse(String(event.data))
+		if (jobs.some((job: { weaponSet: number }) => job.weaponSet === 3)) {
+			socket.send(JSON.stringify({ id, pending: true }))
+			return
+		}
+		socket.send(
+			JSON.stringify({
+				id,
+				results: jobs.map((job: { weaponSet: number }) => ({
+					weaponSet: job.weaponSet,
+					skill: 'Test',
+					version: { upstream, game: '1.0', revision: 'clean', fixes: [] },
+					stats: { Str: 120, ReqStr: 132, LifeCost: 22 },
+					unsupported: ['Unsupported effect'],
+					assumptions: [],
+					trade: {
+						category: 'armour.gloves',
+						minimum: 10,
+						weights: [{ id: 'explicit.stat_9187492', weight: 3 }]
+					}
+				}))
+			})
+		)
+	})
+	try {
+		const build = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+		const status = await client.callTool({ name: 'pob_status' })
+		assert.equal(status.structuredContent?.engine, 'studio', JSON.stringify(status.content))
+		const pending = await client.callTool({ name: 'calculate_character_dps', arguments: { build, weapon_set: 3 } })
+		assert.equal(pending.structuredContent?.status, 'pending')
+		const validation = await client.callTool({
+			name: 'validate_build_constraints',
+			arguments: { build, sets: [{ weapon_set: 1 }, { weapon_set: 2 }] }
+		})
+		assert.match(JSON.stringify(validation.structuredContent), /"margin":-12/)
+		assert.match(JSON.stringify(validation.structuredContent), /Unsupported effect/)
+		const result = await client.callTool({
+			name: 'generate_weighted_trade_search',
+			arguments: {
+				build,
+				league: 'Standard',
+				slot: 'Weapon 1',
+				budget: 13,
+				minimum_bonuses: { dexterity: 14 },
+				maximum_requirements: { str: 79 }
+			}
+		})
+		assert.ok(!result.isError, JSON.stringify(result.content))
+		const { query } = JSON.parse(new URL(String(result.structuredContent?.url)).searchParams.get('q')!)
+		assert.equal(query.status.option, 'available')
+		assert.equal(query.stats[0].filters[0].value.weight, 3)
+		assert.deepEqual(query.stats[1].filters, [{ id: 'pseudo.pseudo_total_dexterity', value: { min: 14 } }])
+		// The build already misses 12 Strength with its current weapon, so protect reports it and does not demand it.
+		assert.match(JSON.stringify(result.structuredContent?.protect), /already lacks 12 Strength/)
+		assert.equal(query.filters.req_filters.filters.str.max, 79)
+		assert.deepEqual(query.filters.trade_filters.filters.price, { max: 13, option: 'exalted' })
+	} finally {
+		socket.close()
+	}
+})
+
+test('the desktop helper calculates for its own MCP clients after a Studio tab, until its PC is disconnected', async () => {
+	const userAgent = 'VaalglassHelper/1.0.0'
+	const owner = mcpAccount.cookie
+	const device = (path: string, body: object, headers: Record<string, string> = {}) =>
+		fetch(new URL(`/api/auth/device${path}`, url), {
+			method: 'POST',
+			headers: { 'User-Agent': userAgent, 'Content-Type': 'application/json', ...headers },
+			body: JSON.stringify(body)
+		})
+	const { device_code, user_code } = await (await device('/code', { client_id: 'vaalglass-helper' })).json()
+	await fetch(new URL(`/api/auth/device?user_code=${user_code}`, url), { headers: { Cookie: owner } })
+	assert.equal((await device('/approve', { userCode: user_code }, { Cookie: owner, Origin: url.origin })).status, 200)
+	const grant = {
+		grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+		device_code,
+		client_id: 'vaalglass-helper'
+	}
+	const { access_token: token } = await (await device('/token', grant)).json()
+	assert.ok(token)
+
+	const endpoint = new URL('/api/mcp/calculator', url)
+	const open = (headers: Record<string, string>) =>
+		worker.dispatchFetch(endpoint, { headers: { Upgrade: 'websocket', ...headers } })
+	// A web page always sends its Origin, so it never reaches the helper path, and another origin is refused.
+	assert.equal((await open({ Origin: 'https://other.invalid', Authorization: `Bearer ${token}` })).status, 403)
+	assert.equal((await open({ Origin: url.origin, Authorization: `Bearer ${token}` })).status, 401)
+	// Without an Origin only a helper session counts: not a browser cookie, and not a browser session token.
+	assert.equal((await open({ Cookie: owner })).status, 401)
+	const browserToken = /session_token=([^;]+)/.exec(owner)?.[1]
+	assert.equal((await open({ Authorization: `Bearer ${browserToken}` })).status, 401)
+
+	const build = await readFile(new URL('../../engine/fixtures/three-sets.xml', import.meta.url), 'utf8')
+	const answer = (jobs: { weaponSet?: number }[]) =>
+		jobs.map(job => ({
+			weaponSet: job.weaponSet ?? 1,
+			skill: 'Test',
+			version: { upstream, game: '1.0', revision: 'clean', fixes: [] },
+			stats: { Life: 100 },
+			assumptions: [],
+			unsupported: [],
+			memoryBytes: 0
+		}))
+	let helped = 0
+	const calculate = async (jobs: { weaponSet?: number }[]) => {
+		helped++
+		return answer(jobs)
+	}
+	const stop = serveCalculator(
+		url.origin,
+		() => token,
+		userAgent,
+		calculate,
+		() => undefined
+	)
+	const engine = async () => (await client.callTool({ name: 'pob_status' })).structuredContent?.engine
+	const until = async (expected: string) => {
+		for (let tries = 0; tries < 50 && (await engine()) !== expected; tries++) await sleep(100)
+		assert.equal(await engine(), expected)
+	}
+	const dps = async (weapon_set: number) => {
+		const result = await client.callTool({ name: 'calculate_character_dps', arguments: { build, weapon_set } })
+		return JSON.stringify(result.structuredContent ?? result.content)
+	}
+	try {
+		await until('helper')
+		assert.match(await dps(1), /Calculated by the Vaalglass Helper on your PC/)
+
+		// An open Studio tab answers first.
+		const studio = (await open({ Origin: url.origin, Cookie: owner })).webSocket!
+		studio.accept()
+		studio.addEventListener('message', event => {
+			const { id, jobs } = JSON.parse(String(event.data))
+			studio.send(JSON.stringify({ id, results: answer(jobs) }))
+		})
+		try {
+			assert.equal(await engine(), 'studio')
+			assert.match(await dps(2), /Calculated in your connected Studio tab/)
+			assert.equal(helped, 1)
+		} finally {
+			studio.close()
+		}
+		await until('helper')
+
+		// Disconnecting the PC on the Integrations page stops its calculator.
+		const [{ id }] = (await api('helper.sessions', 'GET', undefined, owner)).json.result.data
+		assert.equal((await api('helper.disconnect', 'POST', { id }, owner)).response.status, 200)
+		assert.match(await dps(3), /No calculator connected/)
+		assert.equal(await engine(), 'unavailable')
+		assert.equal(helped, 1)
+	} finally {
+		stop()
+	}
+}, 30000)
 
 test('themes and downloads a complete console filter, then validates and compares it', async () => {
 	const input = {
@@ -342,7 +670,12 @@ function mcpTransport(token: string) {
 	})
 }
 
-async function connectMcp(account: { username: string } | { steamId: string }, address: string) {
+async function connectMcp(
+	account: { username: string } | { steamId: string },
+	address: string,
+	scope = 'mcp:read offline_access',
+	grant = scope
+) {
 	const resource = new URL('/mcp', url).href
 	const metadata = await fetch(new URL('/.well-known/oauth-protected-resource/mcp', url)).then(response =>
 		response.json()
@@ -366,6 +699,7 @@ async function connectMcp(account: { username: string } | { steamId: string }, a
 	}
 	const registration = await jsonPost(discovery.registration_endpoint, {
 		client_name: 'Contract test',
+		scope,
 		redirect_uris: [redirect_uri],
 		token_endpoint_auth_method: 'none',
 		grant_types: ['authorization_code', 'refresh_token']
@@ -379,7 +713,7 @@ async function connectMcp(account: { username: string } | { steamId: string }, a
 		redirect_uri,
 		resource,
 		response_type: 'code',
-		scope: 'mcp:read offline_access',
+		scope,
 		state: randomUUID(),
 		code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
 		code_challenge_method: 'S256'
@@ -412,9 +746,17 @@ async function connectMcp(account: { username: string } | { steamId: string }, a
 	const details = await fetch(new URL(`/api/mcp/connection${consent.search}`, url), { headers: { Cookie: cookie } })
 	assert.equal(details.status, 200, await details.clone().text())
 	assert.equal((await details.json()).destination, 'chatgpt.com')
+	if (scope.includes('mcp:write')) {
+		const implicit = await jsonPost(
+			'/api/auth/oauth2/consent',
+			{ accept: true, oauth_query: consent.search.slice(1) },
+			cookie
+		)
+		assert.equal(implicit.status, 400)
+	}
 	const approved = await jsonPost(
 		'/api/auth/oauth2/consent',
-		{ accept: true, oauth_query: consent.search.slice(1) },
+		{ accept: true, scope: grant, oauth_query: consent.search.slice(1) },
 		cookie
 	)
 	assert.equal(approved.status, 200, await approved.clone().text())
@@ -460,15 +802,15 @@ test('serves the web app and keeps saved filters private to the signed-in Steam 
 
 	const created = await api('saved.save', 'POST', { name: 'My filter', text }, owner)
 	assert.equal(created.response.status, 200, JSON.stringify(created.json))
-	const { id } = created.json.result.data
+	const { id, version: fileVersion } = created.json.result.data
 	const forOwner = await api('saved.list', 'GET', undefined, owner)
-	assert.deepEqual(forOwner.json.result.data, [{ id, name: 'My filter' }])
+	assert.deepEqual(forOwner.json.result.data, [{ id, name: 'My filter', version: fileVersion }])
 	const forOther = await api('saved.list', 'GET', undefined, other)
 	assert.deepEqual(forOther.json.result.data, [])
 	assert.equal((await api('saved.get', 'GET', { id }, other)).response.status, 404)
 	assert.equal((await api('saved.remove', 'POST', { id }, other)).response.status, 404)
 	assert.equal((await api('saved.get', 'GET', { id }, owner)).json.result.data.text, text)
-	assert.equal((await api('saved.remove', 'POST', { id }, owner)).response.status, 200)
+	assert.equal((await api('saved.remove', 'POST', { id, version: fileVersion }, owner)).response.status, 200)
 	assert.deepEqual((await api('saved.list', 'GET', undefined, owner)).json.result.data, [])
 })
 
@@ -531,17 +873,17 @@ test('registers with a username and password, keeps its filters private from Ste
 	const large = 'x'.repeat(1_900_000)
 	const save = (input: object) => api('saved.save', 'POST', input, owner)
 	assert.equal((await save({ name: 'Huge', text: `${large}x` })).response.status, 400)
-	let last = ''
+	let last = { id: '', version: '' }
 	for (let index = 0; index < 26; index++) {
 		const filled = await save({ name: `Full ${index}`, text: large })
 		assert.equal(filled.response.status, 200)
-		last = filled.json.result.data.id
+		last = filled.json.result.data
 	}
 	const full = await save({ name: 'One more', text: large })
 	assert.equal(full.response.status, 400)
 	assert.match(full.json.error.message, /account is full/)
 	// A replaced filter frees its old space.
-	assert.equal((await save({ id: last, name: 'Replaced', text: large })).response.status, 200)
+	assert.equal((await save({ ...last, name: 'Replaced', text: large })).response.status, 200)
 	// The account holds 27 filters. Small ones fill it to 100, the most one account may keep.
 	for (let index = 27; index < 100; index++)
 		assert.equal((await save({ name: `Small ${index}`, text: 'Show\n' })).response.status, 200)
@@ -559,28 +901,43 @@ test('saves complete builds and planner builds to the signed-in account, updates
 
 	const created = await api('savedBuilds.save', 'POST', { name: 'Duelist', xml }, owner)
 	assert.equal(created.response.status, 200, JSON.stringify(created.json))
-	const { id } = created.json.result.data
-	assert.deepEqual((await builds(owner)).json.result.data, [{ id, name: 'Duelist' }])
+	const { id, version: fileVersion } = created.json.result.data
+	assert.deepEqual((await builds(owner)).json.result.data, [{ id, name: 'Duelist', version: fileVersion }])
 	assert.deepEqual((await builds(other)).json.result.data, [])
 	assert.equal((await api('savedBuilds.get', 'GET', { id }, other)).response.status, 404)
 	assert.equal((await api('savedBuilds.save', 'POST', { id, name: 'Taken', xml }, other)).response.status, 404)
 	assert.equal((await api('savedBuilds.remove', 'POST', { id }, other)).response.status, 404)
-	assert.deepEqual((await api('savedBuilds.get', 'GET', { id }, owner)).json.result.data, { name: 'Duelist', xml })
+	assert.deepEqual((await api('savedBuilds.get', 'GET', { id }, owner)).json.result.data, {
+		name: 'Duelist',
+		xml,
+		version: fileVersion
+	})
 
 	// Random notes keep the compressed build above D1's 2 MB value limit.
 	const large = `﻿${xml.replace('<Notes>', `<Notes>${randomBytes(2_400_000).toString('base64')}`)}`
-	const updated = await api('savedBuilds.save', 'POST', { id, name: 'Duelist v2', xml: large }, owner)
+	const updated = await api(
+		'savedBuilds.save',
+		'POST',
+		{ id, version: fileVersion, name: 'Duelist v2', xml: large },
+		owner
+	)
 	assert.equal(updated.json.result.data.id, id, JSON.stringify(updated.json))
 	for (const invalid of ['not a build', xml.replaceAll('PathOfBuilding2', 'PathOfBuilding')]) {
 		const rejected = await api('savedBuilds.save', 'POST', { id, name: 'Broken', xml: invalid }, owner)
 		assert.equal(rejected.response.status, 400)
 	}
-	assert.deepEqual((await builds(owner)).json.result.data, [{ id, name: 'Duelist v2' }])
+	assert.deepEqual((await builds(owner)).json.result.data, [
+		{ id, name: 'Duelist v2', version: updated.json.result.data.version }
+	])
 	const reloaded = await api('savedBuilds.get', 'GET', { id }, owner)
 	assert.ok(reloaded.json.result.data.xml === large, 'The saved build changed')
 	assert.equal(reloaded.json.result.data.name, 'Duelist v2')
 
-	assert.equal((await api('savedBuilds.remove', 'POST', { id }, owner)).response.status, 200)
+	assert.equal(
+		(await api('savedBuilds.remove', 'POST', { id, version: updated.json.result.data.version }, owner)).response
+			.status,
+		200
+	)
 	assert.deepEqual((await builds(owner)).json.result.data, [])
 	assert.equal((await api('savedBuilds.get', 'GET', { id }, owner)).response.status, 404)
 
@@ -588,7 +945,7 @@ test('saves complete builds and planner builds to the signed-in account, updates
 	const planner = (await api('build.export', 'POST', { xml, format: 'native' })).json.result.data.content
 	const converted = await api('savedBuilds.save', 'POST', { name: 'Monk (Build Planner)', planner }, owner)
 	assert.equal(converted.response.status, 200, JSON.stringify(converted.json))
-	const fromPlanner = { id: converted.json.result.data.id }
+	const fromPlanner = converted.json.result.data
 	assert.match((await api('savedBuilds.get', 'GET', fromPlanner, owner)).json.result.data.xml, /<PathOfBuilding2/)
 	const broken = await api('savedBuilds.save', 'POST', { name: 'Broken', planner: 'not json' }, owner)
 	assert.equal(broken.response.status, 400)
@@ -674,7 +1031,7 @@ test('pairs the desktop helper with a device code, syncs only its owner files an
 	assert.equal((await asHelper('file', access_token, { key: `build:${build}` })).json.result.data.content, xml)
 	assert.equal((await asHelper('file', access_token, { key: `filter:${foreign}` })).status, 404)
 	// Another account cannot overwrite a filter, and the owner's replacement renews the version the helper sees.
-	const overwrite = { id: filter, name: 'Mine', text: 'Hide' }
+	const overwrite = { id: filter, version: files.json.result.data[0].version, name: 'Mine', text: 'Hide' }
 	assert.equal((await api('saved.save', 'POST', overwrite, other)).response.status, 404)
 	const replaced = (await api('saved.save', 'POST', overwrite, owner)).json.result.data
 	assert.equal(replaced.id, filter)

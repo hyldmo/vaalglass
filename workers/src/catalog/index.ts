@@ -66,25 +66,23 @@ const passiveNode = (entry: Entry) => ({
 	stats: entry.stats
 })
 
+const searchArgs = {
+	...page,
+	query: z.string().max(200).default(''),
+	kinds: z.array(z.enum(kinds)).max(kinds.length).optional(),
+	tags: z.array(z.string().max(60)).max(10).optional()
+}
+function entryDetails(catalog: Catalog, id: string) {
+	const entry = resolve(catalog, id, kinds)
+	return { catalog: meta(catalog), entry, related: related(catalog, entry) }
+}
 export const router = t.router({
 	search: publicProcedure
-		.input(
-			z.object({
-				query: z.string().max(200).default(''),
-				kinds: z.array(z.enum(kinds)).max(kinds.length).optional(),
-				tags: z.array(z.string().max(60)).max(10).optional(),
-				limit: z.number().int().min(1).max(200).default(50),
-				offset: z.number().int().min(0).default(0),
-				revision
-			})
-		)
+		.input(z.object(searchArgs))
 		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => search(catalog, input))),
-	get: publicProcedure.input(z.object({ id: ref, revision })).query(({ ctx, input }) =>
-		withCatalog(ctx.env, input.revision, catalog => {
-			const entry = resolve(catalog, input.id, kinds)
-			return { catalog: meta(catalog), entry, related: related(catalog, entry) }
-		})
-	),
+	get: publicProcedure
+		.input(z.object({ id: ref, revision }))
+		.query(({ ctx, input }) => withCatalog(ctx.env, input.revision, catalog => entryDetails(catalog, input.id))),
 	tree: publicProcedure.input(z.object({ revision }).default({})).query(({ ctx, input }) =>
 		withCatalog(ctx.env, input.revision, catalog => ({
 			catalog: meta(catalog),
@@ -141,6 +139,18 @@ export function register(mcp: McpServer, env: Bindings) {
 				where && (entry => where(entry, input))
 			)
 
+	tool(
+		'search_catalog',
+		'Search all Studio catalog kinds including effects, with optional tags and pagination.',
+		searchArgs,
+		search
+	)
+	tool(
+		'get_catalog_entry',
+		'Read the catalog record and its related entries.',
+		{ id: ref, revision },
+		(catalog, input) => entryDetails(catalog, input.id)
+	)
 	tool(
 		'inspect_spell_gem',
 		'Show a spell gem with per-level values, applied effects, compatible supports and uniques that grant it.',

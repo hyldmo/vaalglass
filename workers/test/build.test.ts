@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { test } from 'vitest'
-import { editBuild, exportBuild, parseBuild, register, router, toNative } from '../src/build'
+import { buildEdit, editBuild, exportBuild, parseBuild, register, router, toNative } from '../src/build'
 import { exportNative, parseNative } from '../src/build/native'
 
 // An original three-weapon-set fixture with a custom section, alternate sets and outdated saved stats.
@@ -349,4 +349,99 @@ test('tRPC and MCP adapters import, edit and export the same build', async () =>
 	} finally {
 		await client.close()
 	}
+})
+
+test('new_build and copy_build_set put a copied reference tree and item set next to a fresh build', async () => {
+	const mcp = new McpServer({ name: 'build-test', version: '1.0.0' })
+	register(mcp, {} as never)
+	const client = new Client({ name: 'build-test', version: '1.0.0' })
+	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+	await mcp.connect(serverTransport)
+	await client.connect(clientTransport)
+	const call = async (name: string, args: Record<string, unknown>) =>
+		(await client.callTool({ name, arguments: args })).structuredContent as Record<string, any>
+	try {
+		const fresh = await call('new_build', { class_name: 'witch', ascendancy: 'lich', level: 68 })
+		assert.deepEqual(
+			[fresh.className, fresh.ascendancy, fresh.level, fresh.treeVersion, fresh.nodes, fresh.warnings],
+			['Witch', 'Lich', 68, '1_0', [], []]
+		)
+		assert.deepEqual(await parseBuild(fresh.xml), { ...fresh, xml: fresh.xml.trim() })
+
+		const tree = await call('copy_build_set', {
+			build: fresh.xml,
+			from: xml,
+			kind: 'tree',
+			id: '1',
+			title: 'Reference'
+		})
+		assert.equal(tree.build.active.tree, '1')
+		assert.deepEqual(
+			[tree.copied.id, tree.copied.title, tree.copied.nodes],
+			['2', 'Reference', ['100', '200', '300', '400']]
+		)
+		assert.deepEqual(
+			tree.copied.jewels.map((jewel: { nodeId: string; itemId: string; name: string }) => [
+				jewel.nodeId,
+				jewel.itemId,
+				jewel.name
+			]),
+			[['200', '1', 'Glimmer Eye']]
+		)
+		assert.deepEqual(tree.warnings, [
+			'The copied tree uses tree version 0_3, but the active tree uses 1_0.',
+			'The copied tree is for Witch Infernalist, but the active tree is for Witch Lich.'
+		])
+
+		const items = await call('copy_build_set', { build: tree.build.xml, from: xml, kind: 'items', id: '1' })
+		assert.deepEqual([items.copied.id, items.copied.title, items.build.active.items], ['2', 'Main', '1'])
+		assert.deepEqual(
+			items.copied.items.map((item: { slot: string; itemId: string; name: string }) => [
+				item.slot,
+				item.itemId,
+				item.name
+			]),
+			[
+				['Weapon 1', '2', 'Example Staff'],
+				['Weapon 1 Swap', '2', 'Example Staff'],
+				['Weapon 1 Set 3', '2', 'Example Staff'],
+				['Helmet', '3', 'Gale Cowl'],
+				['Ring 3', '4', 'Sapphire Ring of Haste']
+			]
+		)
+		assert.deepEqual((await parseBuild(items.build.xml)).treeSets[1].jewels[0].name, 'Glimmer Eye')
+	} finally {
+		await client.close()
+	}
+})
+
+test('jewel and class edits change one tree set', () => {
+	const edit = (...edits: unknown[]) =>
+		editBuild(
+			xml,
+			edits.map(entry => buildEdit.parse(entry))
+		)
+	const edited = edit(
+		{ op: 'jewel', id: '1', node: '300', text: 'Rarity: MAGIC\nBright Ruby of Fire' },
+		{ op: 'jewel', id: '1', node: '200', text: null },
+		{ op: 'class', id: '2', className: 'ranger', ascendancy: 'Deadeye' },
+		{ op: 'class', id: '1', className: 'Witch', ascendancy: null }
+	)
+	assert.deepEqual(
+		edited.treeSets[0].jewels.map(jewel => [jewel.nodeId, jewel.name]),
+		[['300', 'Bright Ruby of Fire']]
+	)
+	assert.deepEqual(
+		edited.treeSets.map(set => [set.classId, set.ascendClassId, set.ascendancyId, set.nodes.length]),
+		[
+			['1', '0', '', 4],
+			['2', '1', 'Ranger1', 2]
+		]
+	)
+	assert.deepEqual([edited.className, edited.ascendancy], ['Witch', ''])
+	assert.throws(() => edit({ op: 'jewel', id: '2', node: '200', text: 'Rarity: MAGIC\nRuby' }), /not allocated/)
+	assert.throws(
+		() => edit({ op: 'class', id: '1', className: 'Witch', ascendancy: 'Deadeye' }),
+		/no ascendancy Deadeye/
+	)
 })

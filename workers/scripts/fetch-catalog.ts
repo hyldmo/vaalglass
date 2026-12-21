@@ -1,11 +1,16 @@
 // Materialize a private candidate from the revisions found by workers/scripts/discover.ts.
+// --pob <dir> takes gems, skills and uniques from workers/scripts/export-pob.ts output instead of RePoE's PoB export.
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parseArgs } from 'node:util'
 import { z } from 'zod'
 
-const [report, directory] = process.argv.slice(2)
-if (!(report && directory)) throw new Error('Expected <discovery.json> <new source directory>')
+const {
+	positionals: [report, directory],
+	values: { pob: exported }
+} = parseArgs({ allowPositionals: true, options: { pob: { type: 'string' } } })
+if (!(report && directory)) throw new Error('Expected <discovery.json> <new source directory> [--pob <export dir>]')
 const pin = z
 	.object({
 		game: z.string().regex(/^[0-9.]+$/),
@@ -19,7 +24,19 @@ const pin = z
 const exile = `https://data.exiledata.dev/poe2/${pin.game}/`
 const repo = 'https://repoe-fork.github.io/pob-data/poe2/'
 const official = `https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/${pin.tree}/data.json`
+const radiusSource = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/${pin.engine}/src/`
 const checksums: Record<string, string> = {}
+const local = exported
+	? z
+			.object({ upstream: z.string(), sources: z.record(z.string(), z.string()) })
+			.parse(JSON.parse(await readFile(join(exported, 'version.json'), 'utf8')))
+	: undefined
+if (local && local.upstream !== pin.engine)
+	throw new Error(`The PoB export is from ${local.upstream}, not ${pin.engine}. Export from that engine.`)
+// Each source hash matches the raw file on GitHub at the engine commit.
+for (const [path, hash] of Object.entries(local?.sources ?? {})) checksums[radiusSource + path] = hash
+const pobFile = async (file: string) =>
+	JSON.parse(exported ? await readFile(join(exported, file), 'utf8') : await download(repo + file))
 async function download(url: string, expected?: string) {
 	let response: Response | undefined
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -51,8 +68,8 @@ async function exportedPob() {
 	return version
 }
 const missing: string[] = []
-// The PoB export can lag a PoB2 release by days. Record the gap and keep the rest.
-const exporterVersion = await exportedPob()
+// The RePoE export can lag a PoB2 release by days. Record the gap and keep the rest.
+const exporterVersion = local ? pin.pob : await exportedPob()
 if (exporterVersion !== pin.pob) {
 	missing.push(`PoB data export is from ${exporterVersion}, not ${pin.pob}.`)
 	console.warn(missing.at(-1))
@@ -92,10 +109,14 @@ for (const [id, mod] of Object.entries<any>(mods)) {
 		mod.name ||
 		id
 }
-const gems = JSON.parse(await download(`${repo}Gems.json`))
+const gems = await pobFile('Gems.json')
 const skills: Record<string, any> = {}
-for (const group of ['act_int', 'act_str', 'act_dex', 'sup_int', 'sup_str', 'sup_dex', 'other', 'glove', 'spectre']) {
-	Object.assign(skills, JSON.parse(await download(`${repo}Skills/${group}.json`)))
+for (const group of exported
+	? await readdir(join(exported, 'Skills'))
+	: ['act_int', 'act_str', 'act_dex', 'sup_int', 'sup_str', 'sup_dex', 'other', 'glove', 'spectre'].map(
+			group => `${group}.json`
+		)) {
+	Object.assign(skills, await pobFile(`Skills/${group}`))
 }
 const effects: Record<string, unknown> = {}
 for (const [id, gem] of Object.entries<any>(gems)) {
@@ -143,6 +164,23 @@ for (const [id, gem] of Object.entries<any>(gems)) {
 		),
 		castTime: skill.castTime,
 		skillTypes: Object.keys(skill.skillTypes ?? {}).map(Number),
+		additionalSkills: Object.entries(gem).flatMap(([key, ref]) => {
+			if (!key.startsWith('additionalGrantedEffectId') || typeof ref !== 'string') return []
+			const effect = skills[ref]
+			if (!effect) {
+				missing.push(`Missing additional skill ${ref}`)
+				return []
+			}
+			return effect.support || effect.cannotBeSupported
+				? []
+				: [
+						{
+							name: effect.name,
+							skillTypes: Object.keys(effect.skillTypes ?? {}).map(Number),
+							minionTypes: Object.keys(effect.minionSkillTypes ?? {}).map(Number)
+						}
+					]
+		}),
 		minionTypes: Object.keys(skill.minionSkillTypes ?? {}).map(Number),
 		requireSkillTypes: skill.requireSkillTypes ?? [],
 		excludeSkillTypes: skill.excludeSkillTypes ?? [],
@@ -156,20 +194,30 @@ for (const [id, gem] of Object.entries<any>(gems)) {
 const gemIds = new Map(Object.entries<any>(gems).map(([id, gem]) => [gem.name, id]))
 const uniques: Record<string, unknown> = {}
 const pinned = JSON.parse(await readFile(new URL('../../engine/upstream.json', import.meta.url), 'utf8'))
-const radiusSource = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/${pin.engine}/src/`
 const radii = await download(`${radiusSource}Modules/Data.lua`)
 const constants = await download(`${radiusSource}Data/Misc.lua`)
 const outer = Number(radii.match(/inner = 0, outer = (\d+)[^\n]*label = "Very Large"/)?.[1])
 const multiplier = Number(constants.match(/"PassiveTreeJewelDistanceMultiplier"\] = ([\d.]+)/)?.[1])
 
 const baseNames = new Set(Object.values<any>(bases).map(base => base.name))
-const uniqueIndex = await download(`${repo}Uniques/`)
-const files = Array.from(uniqueIndex.matchAll(/href="[.]\/([\w-]+[.]json)"/g), m => m[1])
+const files = exported
+	? await readdir(join(exported, 'Uniques'))
+	: Array.from((await download(`${repo}Uniques/`)).matchAll(/href="[.]\/([\w-]+[.]json)"/g), m => m[1])
 if (!files.length) throw new Error('No PoB unique files discovered')
 for (const file of files) {
-	const records = JSON.parse(await download(`${repo}Uniques/${file}`))
+	const records = await pobFile(`Uniques/${file}`)
 	for (const raw of Object.values<string>(records)) {
-		const [name, base, ...lines] = raw.trim().split(/\r?\n/)
+		const [name, ...all] = raw.trim().split(/\r?\n/)
+		// PoB selects the last Version unless the item names one, and a {version:...} line, the base too, applies
+		// only to the versions it lists. Keep the selected version.
+		const selected =
+			Number(all.find(x => x.startsWith('Selected Version: '))?.slice(18)) ||
+			all.filter(x => x.startsWith('Version: ')).length
+		const [base, ...lines] = all.flatMap(line => {
+			const tag = line.match(/\{version:([^}]*)\}/)
+			if (!tag) return /^(Selected )?Version: /.test(line) ? [] : [line]
+			return tag[1].match(/\d+/g)?.map(Number).includes(selected) ? [line.replace(tag[0], '')] : []
+		})
 		if (!baseNames.has(base)) {
 			missing.push(`Unresolved unique base for ${name}`)
 			continue
@@ -202,7 +250,7 @@ for (const file of files) {
 		uniques[key] = { name, base, mods, variants, grants, ...jewel }
 	}
 }
-if ((await exportedPob()) !== exporterVersion)
+if (!local && (await exportedPob()) !== exporterVersion)
 	throw new Error('PoB export changed during the fetch. Run discovery and review compatibility.')
 
 // Inventory art by entry ID. RePoE keys items by game ID, and uniques by name.
@@ -261,13 +309,12 @@ function source(id: string, name: string, url: string, revision: string, files: 
 		upstreamChecksums: Object.fromEntries(Object.entries(checksums).filter(([key]) => key.startsWith(url)))
 	}
 }
+const pobFiles = ['gems.json', 'effects.json', 'uniques.json']
 const sources = [
 	source('exiledata', 'ExileData', exile, pin.game, ['base_items.json', 'mods.json', 'stat_translations.json']),
-	source('pob', 'RePoE PoB2 export', repo, `${exporterVersion}@${pin.exporter}`, [
-		'gems.json',
-		'effects.json',
-		'uniques.json'
-	]),
+	local
+		? source('pob', 'Path of Building 2', `${radiusSource}Data/`, pin.engine, pobFiles)
+		: source('pob', 'RePoE PoB2 export', repo, `${exporterVersion}@${pin.exporter}`, pobFiles),
 	source('pob-radius', 'PoB2 jewel geometry', radiusSource, pin.engine, []),
 	source('repoe', 'RePoE PoE2 export', repoe, repoeVersion, ['art.json']),
 	source('ggg', 'PoE 2 skill tree', official, pin.tree, ['tree.json'])

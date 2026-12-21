@@ -8,7 +8,7 @@ Build a Path of Exile 2 loot filter or explore a Path of Building 2 build in you
 2. Pick a built-in theme or provide your own using JSON or an HTTPS URL. Turn on **Console-compatible sounds** to replace PC-only audio with built-in game sounds.
 3. Build the filter, preview the result, and review any syntax errors or warnings. Save the filter to your linked PoE2 folder or download it, then refresh the item filter in the game.
 
-Sign in with Steam or a username and password to save, download, and delete filters in your private library. Username accounts have no email-based password recovery. Each account holds up to 100 filters and 100 builds, 50 MB in total.
+Sign in with Steam or a username and password to save, download, and delete filters in your private library. Username accounts have no email-based password recovery. Each account holds up to 100 filters, 100 builds and 100 gear plans, 50 MB in total.
 
 ## Link local folders
 
@@ -19,8 +19,8 @@ The browser remembers the folders and may ask for permission again. Saving write
 ## Work with a build
 
 1. Open **Build editor**. Paste your PoB2 share code or XML, or open a PoB2 `.xml` or PoE2 planner `.build` file. Treat a share code as private if your build includes personal notes.
-2. Keep a baseline before editing. Check **Skills & supports** and **Passive tree** for conflicts. Use **Compare** to see what changed and **Combat** to review assumptions.
-3. Your active build and baseline save automatically in this browser. **Clear draft** removes both from this device. To keep a build across devices, sign in, name the active build and choose **Save to account**. Under **My builds**, choose a name to open that build or **Replace** to update it with your current edits.
+2. Keep a baseline before editing. Check **Skills & supports** and **Passive tree** for conflicts. Use **Compare** to see what changed and **Combat** to review assumptions. The **Notes** tab shows and edits the notes that PoB2 keeps in the build.
+3. Your active build and baseline save automatically in this browser. When you sign in, Studio also syncs this draft to your account. **Clear draft** removes your working copy and baseline. To keep a build across devices, sign in, name the active build and choose **Save to account**. Under **My builds**, choose a name to open that build or **Replace** to update it with your current edits.
 
 PoB XML keeps the most detail. The in-game planner format leaves out character level, gem levels and item modifiers. Imported plans start at level 1. Check the import warnings and any export omissions before replacing a file.
 
@@ -36,7 +36,7 @@ Open **Mapping** with your current PoB2 draft. **Map check** recalculates it in 
 
 - **Check a Waystone.** Hover it in the game, press Ctrl+C and paste the English text. Paste another to compare revives, rewards and overlapping threats. Hit estimates isolate the resistance changes on the stone. Check unassessed lines, Atlas effects and boss mechanics separately.
 - **Find gear.** Pick a slot to see what you need with the old item removed. Split large gaps across several purchases. Adjust the minimum resistance rolls and league before opening the trade site. The search uses explicit rolls and can stick to the same base for a replacement.
-- **Try loot.** Paste an English item copy from the game or trade site. Check the slot, what you lose, unsatisfied requirements and any lines PoB skipped. Switch slots to try the other ring or weapon set.
+- **Try loot.** Paste an English item copy from the game or trade site. Check the slot, what you lose, unsatisfied requirements and any lines PoB skipped. Switch slots to try the other ring or weapon set. Paste up to 20 items one after another to rank them for one slot. Each row opens to the full comparison and **Equip in draft**. Armour and jewellery are checked on every weapon set that has a skill. Skill cost and recovery count, so an item that adds damage and loses leech is a trade-off. Cost per second shows in the table and does not decide the verdict.
 - **Next passives.** Choose **Rank with PoB** to compare the nearest paths by main skill DPS or effective health per point. Check the cost, attribute choices and defence losses before adding a path.
 - **Map runs.** Choose `logs/Client.txt` from your game folder to see the full log locally. On supported browsers the file refreshes while this view is open. The Windows helper syncs the latest 100 runs to your account. Re-entering a map counts as another visit to the same run. Deaths depend on identifying your character from a checkpoint respawn. The log cannot tell you what killed you or whether you cleared the map.
 
@@ -50,6 +50,18 @@ Each price shows the gain over your build and what the extra spend buys over the
 
 Prices are poe.ninja estimates. The search uses mid-range rolls and skips items it cannot model. It checks promising swaps together, so it can miss combinations that only work as a set. Market searches unique items. Use **Mapping → Try loot** to check a specific rare. Your draft stays unchanged. Update your gear after a purchase and run the search again.
 
+## Plan your gear
+
+Open **Gear plan** and sign in. You see the plans that you or an MCP client saved, and you can make a new plan. Each slot shows what to buy, the expected price and a trade search. Tick a slot when you bought the item and enter what it cost. The totals show what you spent, what the open slots are expected to cost and what is left of your budget, with poe.ninja currency rates. **Edit** opens the goal, the target item, the search limits and the notes of a slot.
+
+With an active build, the plan recalculates in your browser. Each check starts when you click it.
+
+- **Refresh search** builds a new trade search for a slot from PoB's modifier weights. It keeps your attribute requirements and capped resistances on every weapon set, and it lists each limit with its reason.
+- **Compare with active build** checks the item text that you pasted under **Bought item**. **Equip in build** puts the item into your active build and ticks the slot.
+- **Check requirements** shows Strength, Dexterity and Intelligence against what your gear and gems need on each weapon set, and where each attribute and resistance comes from. When attribute passives can close a gap, it lists the node changes and **Apply to active build** makes them.
+
+These checks need the newest calculator release. If an MCP client changed the plan while you had it open, the page tells you and loads the new version.
+
 ## Price runeshape rewards
 
 Install the desktop helper from **Integrations** on a Windows PC. Open the **Runeshape Combinations** panel in Path of Exile 2 and press F7. A price tag appears beside each reward, and the most valuable reward has a gold frame. Press F7 again or Esc to hide the tags. To stop the helper from reading the game, clear **In-game panels (F7)** in the helper's tray menu. Exchange items use poe.ninja prices. For runic gems, Vaalglass shares the prices that players' helpers found in the last hour. A shared price appears once three players' helpers found it. Your helper searches GGG's trade site from your PC only for gems without a shared price, and it shares what it finds. Vaalglass stores those prices with your account and never shows other players who sent them. Build value and upgrade value on the **Market** page also use these shared gem prices. The helper uses at most half of the trade site's request limits, so your own searches keep the rest. A reward shows `?` when it has no price, for example a random unique item or a Verisium Pile. The helper reads English game text only.
@@ -62,9 +74,13 @@ The listings come from [StashSage](https://rheinze08.github.io/StashSage/). Vaal
 
 ## Use Vaalglass with an MCP client
 
-In **Integrations**, select **Copy MCP URL**. Add it to ChatGPT as a custom MCP server with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` if your client asks for default scopes. Sign in to Vaalglass and approve access. Then ask your client to find a build or loot filter saved to your account, inspect the build's gear and skills, or edit a copy of the filter. Give it a build you want to copy, such as a poe.ninja character, and it can plan what to buy first.
+In **Integrations**, select **Copy MCP URL**. Add it to your client with **OAuth** and **Dynamic Client Registration**. Use `mcp:read offline_access` for read access. Your client can open named builds and filters, compare builds, and export edited copies.
 
-For builds, start with `health_check` and choose `analyze_build` or `optimize_for_goal`. Your client sends submitted content to the server. For fresh stats, use **Combat** with a compatible calculator, export a snapshot and pass it to `pob_get_calcs` as `snapshot`. Share only the information you want your client and the service to process.
+To let the client save, rename or delete files, request `mcp:write` as well and check the permission when connecting. Ask it to preview the changes, save a copy or update the specific file you chose, and reopen it. A named save leaves the current editor alone. Connected PCs can sync the changes.
+
+The separate `mcp:studio` permission shares the synced draft, baseline and helper reports. Unsynced browser edits stay on that device. With both extra permissions the client can also update the synced draft, disconnect a PC or request a price check for a copied rare.
+
+For fresh PoB2 stats, turn on **MCP calculator** in the tray menu of the desktop helper on your Windows PC. The helper downloads the calculator once, about 47 MB, and a calculation uses about 480 MB of memory for a few seconds. You can also sign in, choose **Connect MCP calculator** in **Integrations** and keep that tab open. Ask the client to check each weapon set on the tree you want, compare several items for one slot, show where an attribute comes from, or generate a weighted trade link within your budget. Ask it for a gear plan with a budget: it saves the plan to your account and gives you a link to **Gear plan**. It can also copy the tree or gear of a reference build into your build and cut a tree down to your level. Check the reported skill, costs and unsupported effects before buying. Trade links open a search when you follow them. Without a compatible calculator the client can still compare saved values and inspect a snapshot exported from **Combat**.
 
 ## Contributing
 

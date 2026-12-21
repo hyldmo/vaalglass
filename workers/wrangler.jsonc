@@ -2,7 +2,9 @@
 	"$schema": "../node_modules/wrangler/config-schema.json",
 	"name": "vaalglass",
 	"account_id": "c8c7ccb7eeb85a9f45d757ad57cae67b",
-	"main": "src/index.ts",
+	"main": "src/worker.ts",
+	"durable_objects": { "bindings": [{ "name": "CALCULATORS", "class_name": "StudioCalculator" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["StudioCalculator"] }],
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 	// shortcut: the Cache API stores nothing on workers.dev, so production fetches NeverSink and poe.ninja on every request. Add a custom domain route when GitHub or poe.ninja start to limit the Worker, and keep workers.dev for paired helpers.
@@ -25,6 +27,7 @@
 	"env": {
 		"production": {
 			"name": "vaalglass",
+			"durable_objects": { "bindings": [{ "name": "CALCULATORS", "class_name": "StudioCalculator" }] },
 			"d1_databases": [
 				{
 					"binding": "DB",

@@ -97,7 +97,9 @@ export function NextPassives({ build, apply }: DraftProps) {
 			for (const item of nearby) {
 				let outcome: Outcome
 				try {
-					const [after] = await calculate([{ ...options, xml: withPath(build, item.path).xml }])
+					const [after] = await calculate([
+						engineOptions(withPath(build, item.path), { build: build.xml, clean: false })
+					])
 					if (JSON.stringify(after.version) !== JSON.stringify(base.version))
 						throw new Error('The calculator release changed during ranking. Rank again.')
 					if (after.skill !== base.skill || after.weaponSet !== base.weaponSet)

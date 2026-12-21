@@ -107,7 +107,7 @@ test('refuses paths through a terminal socket and finds legal paths and nearby n
 test('Entwined Realities takes passives near an allocated keystone with no path, and no path on', () => {
 	const leap =
 		'Non-Keystone Passive Skills in Medium Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree'
-	const graph = passiveGraph([
+	const nodes = [
 		entry('k.start', 'node', 'Ranger start', { x: 0, y: 0, neighbors: ['k.a'], type: 'start', class: 'Ranger' }),
 		entry('k.a', 'node', 'A', { x: 100, y: 0, neighbors: ['k.key'] }),
 		entry('k.key', 'keystone', 'Key', { x: 200, y: 0 }),
@@ -122,7 +122,8 @@ test('Entwined Realities takes passives near an allocated keystone with no path,
 			ascendancy: 'Seer'
 		}),
 		{ ...entry('k.leap', 'notable', 'Leap', { x: 9100, y: 0, ascendancy: 'Seer' }), text: leap }
-	])
+	]
+	const graph = passiveGraph(nodes)
 	const build = { className: 'Ranger', ascendancy: 'Seer' }
 	assert.deepEqual(analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.near'] }).disconnected, ['k.near'])
 
@@ -136,6 +137,14 @@ test('Entwined Realities takes passives near an allocated keystone with no path,
 	)
 	const far = analyzeTree(graph, { ...build, nodes: ['k.a', 'k.key', 'k.leap', 'k.near', 'k.far'] })
 	assert.deepEqual(far.disconnected, ['k.far'])
+	// A catalog radius, which the fetcher takes from PoB2, replaces the Medium radius of older catalogs.
+	const wide = passiveGraph(
+		nodes.map(node => (node.id === 'k.leap' ? { ...node, fields: { ...node.fields, radius: 2000 } } : node))
+	)
+	assert.deepEqual(
+		analyzeTree(wide, { ...build, nodes: ['k.a', 'k.key', 'k.leap', 'k.near', 'k.far'] }).disconnected,
+		[]
+	)
 })
 
 test('reports missing saved stats as skipped checks rather than passes or failures', () => {

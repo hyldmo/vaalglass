@@ -33,12 +33,13 @@ yarn biome format --write workers/src/catalog/fixture.json
 | --- | --- |
 | `manifest.json` | `revision`, `game`, `tree`, declared `coverage` per kind, and `sources`. Each source has `url`, `revision`, `retrievedAt`, `rights`, `attribution`, `permittedUses` and its `files`. |
 | `gems.json` | Gems by ID: `name`, `type` (`spell` or `support`), `tags`, `description`, `stats`, `requires`, `excludes`, `family`, `effects`, `levels` and other values. |
-| `tree.json` | Passive tree export: `classes`, `groups`, `constants.orbitRadii`, `constants.skillsPerOrbit` and `nodes` with `group`, `orbit`, `orbitIndex`, `out`, `in`, node flags and stat lines. |
+| `tree.json` | Passive tree export: `classes`, `groups`, `constants.orbitRadii`, `constants.skillsPerOrbit` and `nodes` with `group`, `orbit`, `orbitIndex`, `out`, `in`, node flags and stat lines. A node whose text names a jewel radius, such as the Medium Radius of Entwined Realities, has `radius` in tree units from PoB2's radius table. |
 | `mods.json` | Mods by ID: `name`, `generation_type`, `domain`, `groups`, `required_level`, ordered `spawn_weights`, `stats` and `text`. |
 | `base_items.json` | Bases by ID: `name`, `item_class`, `tags`, `drop_level`, `prefixes`, `suffixes`, `implicits`, `requirements` and `properties`. |
 | `uniques.json` | Uniques by ID: `name`, `base` (ID or name), `mods` lines, `grants`, `variants` and `flavour`. |
 | `effects.json` | Original mechanic explanations: `name`, `text`, `interpretation`, `stats`, `formula` and `verified`. |
 | `stat_translations.json` | `ids` and `English[].string` templates. The importer uses them to find stat IDs for passive and unique lines. Lines without a match become gaps and keep that kind partial. |
+| `passive_stat_translations.json` | The game's passive skill descriptions in the same shape. The tree text comes from them. |
 | `art.json` | Inventory art by entry ID: `path` (the RePoE `Art/...` path without `.dds`) plus `width` and `height` in inventory cells. The build page loads the images from RePoE's GitHub Pages. When RePoE lags the game or fails to load, the fetch keeps what it can get and lists the gap in `manifest.json`. |
 
 The [candidate fetcher](../workers/scripts/fetch-catalog.ts) checks the game manifest and file digests, the official tree release and the PoB export version. It records missing effects and unresolved unique bases. It uses the explicit coordinates and shared class starts in the official tree when present. Base IDs have a `base/` prefix so an item and the skill it grants can coexist. Record the upstream revision and rights in the manifest. The fetcher marks every source for hosted processing and public display. GGG publishes the tree export for tool developers, and the other sources extract GGG-owned game data on the same basis as other fan tools. That basis needs the non-affiliation notice on every page and no commercial use. Redistribution stays off, so bulk MCP resources leave these records out. Review these rights again when a source or GGG's developer policy changes.
@@ -53,6 +54,15 @@ node --experimental-transform-types workers/scripts/fetch-catalog.ts .context/re
 ```
 
 The engine directory comes from `engine/scripts/prepare.ts`, and `runtime.wasm` from `wasm/build.ts`. The export runs PoB's own data modules in the WebAssembly runtime with [`export-catalog.lua`](../engine/scripts/export-catalog.lua) and writes `Gems.json`, `Skills/<group>.json` and `Uniques/<file>.json` in RePoE's shapes. It reads only the clean tree, so Vaalglass overrides still apply in the importer. `version.json` names the upstream commit and the SHA-256 of each Lua file. Each hash matches the raw file on GitHub at that commit. The fetcher rejects an export when its commit differs from the engine in the discovery report. The manifest then names Path of Building 2 at that commit as the `pob` source, and the RePoE version gap does not apply. Without `--pob`, the fetcher uses RePoE as before.
+
+### Stat IDs for passive and unique lines
+
+The importer compares each line with the templates after it removes game markup, PoB tags such as `{variant:1}` or `{desecrated}`, letter case and line breaks. A number can stand for a placeholder, also as a range with a sign, such as `+(10-15)`.
+
+- A tree line tries the passive descriptions first and then the general ones. It never takes an item-only `local_` stat.
+- A unique line uses the general descriptions. PoB wraps a long modifier over lines with the same tags. When a line fits no template alone, the importer joins it with the next lines.
+- A line that matches its template without the looser comparison keeps the first rule, as earlier releases did. Any other match must name one stat set. When several fit a unique line, the importer keeps the stat sets of the game's unique and implicit modifiers in `mods.json`. If more than one is left, the gap says `several stat IDs fit`.
+- PoB2's item parser reads some unique lines as item properties: `Requires Level`, variant choices, `Sockets`, `Radius`, `Limited to`, `Base Type Id`, `Crafted`, `Corrupted` and `Mirrored`. They have no stat ID and are no gaps. The record text keeps them.
 
 PoB2 keeps the history of a unique as `Version:` lines. A `{version:...}` line, the base line too, applies only to the versions it lists. The fetcher keeps the version that PoB selects: the last one, unless the item names a `Selected Version`.
 

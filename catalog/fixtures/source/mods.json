@@ -349,5 +349,15 @@
 		"spawn_weights": [],
 		"stats": [{ "id": "base_spell_damage_+%", "min": 8, "max": 12 }],
 		"text": "(8-12)% increased Spell Damage"
+	},
+	"UniqueAllAttributes1": {
+		"name": "",
+		"generation_type": "unique",
+		"domain": "item",
+		"groups": ["AllAttributes"],
+		"required_level": 1,
+		"spawn_weights": [],
+		"stats": [{ "id": "additional_all_attributes", "min": 5, "max": 10 }],
+		"text": "+(5-10) to all Attributes"
 	}
 }

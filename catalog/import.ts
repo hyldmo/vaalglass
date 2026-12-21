@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 
 const kinds = ['spell', 'support', 'keystone', 'notable', 'node', 'unique', 'base', 'mod', 'effect'] as const
 type Kind = (typeof kinds)[number]
+const passives = new Set<Kind>(['keystone', 'notable', 'node'])
 type Entry = {
 	id: string
 	kind: Kind
@@ -70,7 +71,7 @@ if (!/^[\w.-]{1,64}$/.test(manifest.revision)) errors.push(`Invalid revision "${
 gaps.push(...(manifest.gaps ?? []))
 const sourceOf = (file: string) => manifest.sources.find(source => source.files.includes(file))?.id ?? 'unknown'
 
-const translations = await read<{ ids: string[]; English: { string: string }[] }[]>('stat_translations.json')
+type Translation = { ids: string[]; English: { string: string }[] }
 const number = String.raw`\(?[+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)?`
 /** Removes game markup: [Id|Shown] and [Shown] become Shown, <tag>{X} becomes X, <<Prefix>> goes. */
 function clean(text: string) {
@@ -88,33 +89,82 @@ const plain = (line: string) =>
 	clean(line)
 		.replace(/\{(?:variant|range|tags):[^}]+\}/gi, '')
 		.trim()
+// Also drops every PoB tag, such as {desecrated}, turns line breaks into spaces and takes a sign before a range.
+const loose = (line: string) =>
+	clean(line)
+		.replace(/\{[a-z]\w*(?::[^}]*)?\}/gi, '')
+		.replace(/\s+/g, ' ')
+		.trim()
 const key = (line: string) => line.toLowerCase().replace(/[^a-z]/g, '')
-const matchers = new Map<string, { ids: string[]; pattern: RegExp }[]>()
-for (const rule of translations.flatMap(({ ids, English }) =>
-	English.map(({ string }) => ({
-		ids,
-		key: key(plain(string)),
-		pattern: new RegExp(
-			`^${plain(string)
-				.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-				.replace(/\\\{\d+\\\}/g, number)}$`,
-			'i'
-		)
-	}))
-)) {
-	const rules = matchers.get(rule.key) ?? []
-	rules.push(rule)
-	matchers.set(rule.key, rules)
+type Rule = { ids: string[]; exact: RegExp; loose: RegExp }
+function rules(translations: Translation[]) {
+	const byKey = new Map<string, Rule[]>()
+	const pattern = (text: string, value: string) =>
+		new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d+\\\}/g, value)}$`, 'i')
+	for (const { ids, English } of translations)
+		for (const { string } of English) {
+			const rule = { ids, exact: pattern(plain(string), number), loose: pattern(loose(string), `[+-]?${number}`) }
+			byKey.set(key(loose(string)), [...(byKey.get(key(loose(string))) ?? []), rule])
+		}
+	return byKey
 }
-function statIds(kind: Kind, id: string, lines: string[]) {
-	return lines.flatMap(line => {
-		const ids = matchers.get(key(plain(line)))?.find(({ pattern }) => pattern.test(plain(line)))?.ids
-		if (!ids) {
-			gaps.push(`${kind} ${id}: no stat ID for "${line}"`)
+const translations = await read<Translation[]>('stat_translations.json')
+const general = [rules(translations)]
+// Tree text comes from the game's passive skill descriptions, which fall back to the general ones.
+// Passives never carry the item-only local_ stats.
+const passive = [
+	rules(await read<Translation[]>('passive_stat_translations.json')),
+	rules(translations.filter(({ ids }) => !ids.some(id => id.startsWith('local_'))))
+]
+/**
+ * IDs of the first rule set that fits the line, or 'ambiguous' when its templates name different stats.
+ * `uses` holds the stat sets of the game's own modifiers for this kind of record. They can tell shared texts apart.
+ */
+function find(sets: Map<string, Rule[]>[], line: string, uses?: Set<string>) {
+	for (const set of sets) {
+		const candidates = set.get(key(loose(line))) ?? []
+		// An exact match takes the first rule, as earlier releases did. A looser match must name one stat set.
+		const exact = candidates.find(rule => rule.exact.test(plain(line)))
+		if (exact) return exact.ids
+		const fits = [
+			...new Set(candidates.filter(rule => rule.loose.test(loose(line))).map(rule => rule.ids.join(' ')))
+		]
+		const [only, ...more] = fits.length > 1 ? fits.filter(ids => uses?.has(ids)) : fits
+		if (only && !more.length) return only.split(' ')
+		if (fits.length) return 'ambiguous'
+	}
+}
+// Lines that PoB2's item parser reads as item properties, such as the level requirement and variant choices.
+const property =
+	/^(?:Requires Level \d+|(?:Selected(?: Alt)?|Has Alt|Allow Duplicate) Variants?\b.*|(?:Sockets|Radius|Limited to|Base Type Id|Crafted): .+|Corrupted|Mirrored)$/
+const tags = (line: string) => /^(?:\{[^}]*\})*/.exec(line)?.[0]
+function statIds(kind: Kind, id: string, lines: string[], uses?: Set<string>) {
+	const sets = passives.has(kind) ? passive : general
+	const found: string[] = []
+	for (let i = 0; i < lines.length; i++) {
+		if (property.test(lines[i]) || !loose(lines[i])) continue
+		let line = lines[i]
+		let ids = find(sets, line, uses)
+		// PoB wraps a long unique modifier over lines that carry the same tags and fit no template alone.
+		for (
+			let end = i + 1;
+			!ids &&
+			end < Math.min(i + 4, lines.length) &&
+			tags(lines[end]) === tags(line) &&
+			!find(sets, lines[end], uses);
+			end++
+		) {
+			const joined = lines.slice(i, end + 1).join('\n')
+			ids = find(sets, joined, uses)
+			if (ids) [line, i] = [joined, end]
+		}
+		if (Array.isArray(ids)) found.push(...ids)
+		else {
+			gaps.push(`${kind} ${id}: ${ids ? 'several stat IDs fit' : 'no stat ID for'} "${line}"`)
 			gapKinds.add(kind)
 		}
-		return ids ?? []
-	})
+	}
+	return found
 }
 
 const entries: Entry[] = []
@@ -183,6 +233,8 @@ type TreeNode = {
 	/** Any one of these node or variant effect IDs opens the node, for this ascendancy ID only when set. */
 	unlockConstraint?: { nodes: number[]; ascendancy?: string }
 	variantEffects?: { effect: number; stats: string[] }[]
+	/** Size in tree units of the jewel radius that the stats name, such as the Medium Radius of Entwined Realities. */
+	radius?: number
 	ascendancyName?: string
 	/** Class name and slot, such as Shadow1. The slot picks the ascendancy's art. */
 	ascendancyId?: string
@@ -318,6 +370,7 @@ for (const [id, node] of Object.entries(tree.nodes)) {
 							}
 						}
 					: {}),
+				...(node.radius ? { radius: node.radius } : {}),
 				...(node.isMultipleChoice ? { choice: true } : {}),
 				...(node.multipleChoiceParent !== undefined ? { choiceParent: String(node.multipleChoiceParent) } : {}),
 				...(node.variantEffects
@@ -457,6 +510,12 @@ type Unique = {
 	variants: string[]
 	flavour?: string
 }
+// Unique and implicit modifiers in the game data, by stat set.
+const uniqueStats = new Set(
+	Object.values(mods).flatMap(mod =>
+		mod.generation_type === 'unique' ? [mod.stats.map(stat => stat.id).join(' ')] : []
+	)
+)
 for (const [id, unique] of Object.entries(await read<Record<string, Unique>>('uniques.json'))) {
 	const baseId = bases[unique.base] ? unique.base : Object.keys(bases).find(key => bases[key].name === unique.base)
 	const base = baseId ? entries.find(entry => entry.id === baseId) : undefined
@@ -467,7 +526,7 @@ for (const [id, unique] of Object.entries(await read<Record<string, Unique>>('un
 			name: unique.name,
 			text: unique.mods.map(clean).join('\n'),
 			tags: ['unique', String(base?.fields.slot ?? 'unknown')],
-			stats: statIds('unique', id, unique.mods),
+			stats: statIds('unique', id, unique.mods, uniqueStats),
 			fields: {
 				base: baseId ?? unique.base,
 				slot: base?.fields.slot ?? null,
@@ -628,7 +687,6 @@ if (overrideText && applied.length) {
 	})
 }
 
-const passives = new Set<Kind>(['keystone', 'notable', 'node'])
 function expect(owner: Entry, field: string, allowed: Kind[]) {
 	const value = owner.fields[field]
 	for (const id of Array.isArray(value) ? value : [value]) {

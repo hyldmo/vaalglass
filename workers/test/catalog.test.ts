@@ -225,6 +225,44 @@ test('tRPC serves inventory art by name for bases, uniques and gems', async () =
 	assert.equal(art.base['Test Mail'], undefined)
 })
 
+// The bundled fixture has a sample line for each stat matching rule of catalog/import.ts.
+const caller = () => t.createCallerFactory(router)({ env: {} } as never)
+const statsOf = async (name: string) => (await caller().get({ id: name })).entry.stats
+
+test('a tree line reads the passive descriptions before the item descriptions', async () => {
+	// "+10 to Strength" is base_strength on passives and additional_strength on items.
+	assert.deepEqual(await statsOf('Bulwark Doctrine'), ['base_armour', 'stun_threshold_+%', 'base_strength'])
+})
+
+test('a tree line never takes an item-only local_ stat', async () => {
+	assert.deepEqual(await statsOf('Battle Rhythm'), ['attack_speed_+%', 'movement_speed_+%', 'physical_damage_+%'])
+	assert.ok((await statsOf('Emberwake')).includes('local_physical_damage_+%'))
+})
+
+test('a unique line matches with PoB tags such as {desecrated} in front', async () => {
+	assert.ok((await statsOf('Hollow Vigil')).includes('cast_speed_+%'))
+})
+
+test('a unique line matches with a sign in front of a range, as in +(10-15)', async () => {
+	assert.ok((await statsOf("Wayfarer's Stride")).includes('additional_strength'))
+})
+
+test('a unique modifier that PoB wraps over two lines gets one stat ID', async () => {
+	assert.ok((await statsOf('Cinder Loop')).includes('recover_life_on_ignite_once_per_second'))
+})
+
+test('a line that several stats share stays a gap unless the unique modifiers use only one of them', async () => {
+	const { gaps } = await caller().freshness()
+	assert.ok(gaps.includes('unique unique/cinder-loop: several stat IDs fit "+(50-80) to Accuracy Rating"'))
+	assert.ok((await statsOf("Wayfarer's Stride")).includes('additional_all_attributes'))
+})
+
+test('PoB item properties such as the level requirement are no stat gaps', async () => {
+	const { gaps } = await caller().freshness()
+	assert.ok(!gaps.some(gap => /Requires Level|Has Alt Variant/.test(gap)))
+	assert.match((await caller().get({ id: 'Hollow Vigil' })).entry.text, /^Requires Level 40$/m)
+})
+
 test('the importer rebuilds the bundled release, applies corrections and rejects broken sources', async () => {
 	const scratch = await mkdtemp(join(tmpdir(), 'vaalglass-catalog-'))
 	const importer = (...args: string[]) =>

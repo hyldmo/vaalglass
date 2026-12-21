@@ -20,6 +20,7 @@
 				"uniques.json",
 				"effects.json",
 				"stat_translations.json",
+				"passive_stat_translations.json",
 				"art.json"
 			]
 		}

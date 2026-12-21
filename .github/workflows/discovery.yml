@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '19 5 * * *'
   workflow_dispatch:
+  # calculator.yml publishes the calculator that this run builds and tests.
+  workflow_call:
 
 permissions:
   contents: read

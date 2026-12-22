@@ -1,10 +1,10 @@
 {
 	"snapshot": {
-		"revision": "fixture-2026-12-13-aaad7e7b",
+		"revision": "fixture-2026-12-13-713d0d27",
 		"game": "fixture",
 		"tree": "fixture-tree-1",
 		"retrievedAt": "2026-12-13T00:00:00Z",
-		"checksum": "aaad7e7b2dff624fae9e104f6f13cca785e605fe3d8ab106e6cd2d76c1844124",
+		"checksum": "713d0d27526010ac3905076e24aa831edefd1703401740b81591b17979c56082",
 		"counts": {
 			"spell": 6,
 			"support": 10,
@@ -39,12 +39,12 @@
 				"permittedUses": ["hosted-processing", "public-display", "redistribution"],
 				"checksums": {
 					"gems.json": "c64f25b773d8328c7a17d01b0a08ec65980a726d7a23a20738ee68ec8f22936d",
-					"tree.json": "e3c96297a2a9c31a1aaf2d633e25e11d22f2d19841253c756feb1be68bea7310",
+					"tree.json": "97e523edf78ef423525c59e8dbf9ecbff85d3b20f5358662540c298a34a23de0",
 					"mods.json": "e038ebb3596d84921e88b90b6ea770a3944aa5f77045b461d757248d239667b5",
 					"base_items.json": "3ec57e23747c551ec1904c38a995e7375fd68e585f58dc6b6b27d29a3c9ee2dc",
-					"uniques.json": "0fbf6a8cb8e67eebb6601ce7466283e74dfa2962f448462568c3e5ee30e90ea7",
+					"uniques.json": "a103e789f24ad841242413d5dd0f40fce4a6288c9f1eca487da53b58d57aac0e",
 					"effects.json": "41aeb1b4b1be4082b7b3a5c021d2abeec434f10da5c870352c998485fbd53cbb",
-					"stat_translations.json": "3a01296070959e7b52fdd5ababccc4d938d5adb9c4f682d3330a099af0bce037",
+					"stat_translations.json": "43363cc759cc950b44ea8865c6a52efd6c49b9beff6fc053c2d8cc520a5b842a",
 					"passive_stat_translations.json": "f7a70e03c86083f19c4b9a7b05f9ee6bd7a20dd54bbeaa0dd7e7505cc87e987d",
 					"art.json": "e2cce96b3c7825c9dea0a9609caae080214d977cbd528af85ac72a3e65a3737e"
 				}
@@ -996,7 +996,14 @@
 				"arcs": {
 					"206": [1800, 200]
 				},
-				"group": "14"
+				"group": "14",
+				"overrides": {
+					"Warrior": {
+						"name": "Strength",
+						"text": "+5 to Strength",
+						"stats": ["base_strength"]
+					}
+				}
 			},
 			"source": "vaalglass-fixtures"
 		},
@@ -1004,13 +1011,14 @@
 			"id": "unique/cinder-loop",
 			"kind": "unique",
 			"name": "Cinder Loop",
-			"text": "Adds 3 to 7 Fire Damage to Attacks\n+15% to Fire Resistance\n+(50-80) to Accuracy Rating\nRecover 10 Life when you Ignite an Enemy, no more\nthan once per second",
+			"text": "Adds 3 to 7 Fire Damage to Attacks\n+15% to Fire Resistance\n+(50-80) to Accuracy Rating\nRecover 10 Life when you Ignite an Enemy, no more\nthan once per second\nAlternating every 5 seconds:\n20% increased Fire Damage\n20% increased Cold Damage",
 			"tags": ["unique", "ring"],
 			"stats": [
 				"attack_minimum_added_fire_damage",
 				"attack_maximum_added_fire_damage",
 				"base_fire_damage_resistance_%",
-				"recover_life_on_ignite_once_per_second"
+				"recover_life_on_ignite_once_per_second",
+				"alternating_fire_and_cold_damage_+%"
 			],
 			"fields": {
 				"base": "Metadata/Items/Rings/FixtureRing1",
@@ -1020,7 +1028,10 @@
 					"+15% to Fire Resistance",
 					"+(50-80) to Accuracy Rating",
 					"Recover 10 Life when you Ignite an Enemy, no more",
-					"than once per second"
+					"than once per second",
+					"Alternating every 5 seconds:",
+					"20% increased Fire Damage",
+					"20% increased Cold Damage"
 				],
 				"grants": [],
 				"variants": [],
@@ -1125,9 +1136,15 @@
 			"id": "unique/wayfarers-stride",
 			"kind": "unique",
 			"name": "Wayfarer's Stride",
-			"text": "20% increased Movement Speed\n+25 to maximum Life\n+(10-15) to Strength\n+(5-10) to all Attributes",
+			"text": "20% increased Movement Speed\n+25 to maximum Life\n+(10-15) to Strength\n+(5-10) to all Attributes\nHas +2 Charm Slots",
 			"tags": ["unique", "boots"],
-			"stats": ["movement_speed_+%", "base_maximum_life", "additional_strength", "additional_all_attributes"],
+			"stats": [
+				"movement_speed_+%",
+				"base_maximum_life",
+				"additional_strength",
+				"additional_all_attributes",
+				"local_additional_charm_slots"
+			],
 			"fields": {
 				"base": "Metadata/Items/Armours/Boots/FixtureBoots1",
 				"slot": "boots",
@@ -1135,7 +1152,8 @@
 					"20% increased Movement Speed",
 					"+25 to maximum Life",
 					"+(10-15) to Strength",
-					"+(5-10) to all Attributes"
+					"+(5-10) to all Attributes",
+					"Has +2 Charm Slots"
 				],
 				"grants": [],
 				"variants": [],

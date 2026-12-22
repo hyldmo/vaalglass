@@ -33,16 +33,18 @@ yarn biome format --write workers/src/catalog/fixture.json
 | --- | --- |
 | `manifest.json` | `revision`, `game`, `tree`, declared `coverage` per kind, and `sources`. Each source has `url`, `revision`, `retrievedAt`, `rights`, `attribution`, `permittedUses` and its `files`. |
 | `gems.json` | Gems by ID: `name`, `type` (`spell` or `support`), `tags`, `description`, `stats`, `requires`, `excludes`, `family`, `effects`, `levels` and other values. |
-| `tree.json` | Passive tree export: `classes`, `groups`, `constants.orbitRadii`, `constants.skillsPerOrbit` and `nodes` with `group`, `orbit`, `orbitIndex`, `out`, `in`, node flags and stat lines. A node whose text names a jewel radius, such as the Medium Radius of Entwined Realities, has `radius` in tree units from PoB2's radius table. |
+| `tree.json` | Passive tree export: `classes`, `groups`, `constants.orbitRadii`, `constants.skillsPerOrbit` and `nodes` with `group`, `orbit`, `orbitIndex`, `out`, `in`, node flags and stat lines. A node whose text names a jewel radius, such as the Medium Radius of Entwined Realities, has `radius` in tree units from PoB2's radius table. `statIds` lists the stats that the game's passive table gives the node. |
 | `mods.json` | Mods by ID: `name`, `generation_type`, `domain`, `groups`, `required_level`, ordered `spawn_weights`, `stats` and `text`. |
 | `base_items.json` | Bases by ID: `name`, `item_class`, `tags`, `drop_level`, `prefixes`, `suffixes`, `implicits`, `requirements` and `properties`. |
-| `uniques.json` | Uniques by ID: `name`, `base` (ID or name), `mods` lines, `grants`, `variants` and `flavour`. |
+| `uniques.json` | Uniques by ID: `name`, `base` (ID or name), `mods` lines, `statIds`, `grants`, `variants` and `flavour`. `statIds` lists the stats of the item's own modifiers. |
 | `effects.json` | Original mechanic explanations: `name`, `text`, `interpretation`, `stats`, `formula` and `verified`. |
-| `stat_translations.json` | `ids` and `English[].string` templates. The importer uses them to find stat IDs for passive and unique lines. Lines without a match become gaps and keep that kind partial. |
+| `stat_translations.json` | `ids` and `English[]` templates with `string` and `format`. The importer uses them to find stat IDs for passive and unique lines. Lines without a match become gaps and make that kind partial. |
 | `passive_stat_translations.json` | The game's passive skill descriptions in the same shape. The tree text comes from them. |
 | `art.json` | Inventory art by entry ID: `path` (the RePoE `Art/...` path without `.dds`) plus `width` and `height` in inventory cells. The build page loads the images from RePoE's GitHub Pages. When RePoE lags the game or fails to load, the fetch keeps what it can get and lists the gap in `manifest.json`. |
 
 The [candidate fetcher](../workers/scripts/fetch-catalog.ts) checks the game manifest and file digests, the official tree release and the PoB export version. It records missing effects and unresolved unique bases. It uses the explicit coordinates and shared class starts in the official tree when present. Base IDs have a `base/` prefix so an item and the skill it grants can coexist. Record the upstream revision and rights in the manifest. The fetcher marks every source for hosted processing and public display. GGG publishes the tree export for tool developers, and the other sources extract GGG-owned game data on the same basis as other fan tools. That basis needs the non-affiliation notice on every page and no commercial use. Redistribution stays off, so bulk MCP resources leave these records out. Review these rights again when a source or GGG's developer policy changes.
+
+The manifest calls a kind `complete` when no record and no value of it is missing. A gap that the fetcher finds, such as an unresolved unique base, makes its kind `partial`, and so does a line without a stat ID in the importer. Missing art is listed as a gap and leaves the kind complete.
 
 ### Gems, skills and uniques from the pinned engine
 
@@ -57,11 +59,13 @@ The engine directory comes from `engine/scripts/prepare.ts`, and `runtime.wasm` 
 
 ### Stat IDs for passive and unique lines
 
-The importer compares each line with the templates after it removes game markup, PoB tags such as `{variant:1}` or `{desecrated}`, letter case and line breaks. A number can stand for a placeholder, also as a range with a sign, such as `+(10-15)`.
+The importer compares each line with the templates after it removes game markup, PoB tags such as `{variant:1}` or `{desecrated}`, letter case and line breaks. A number can stand for a placeholder, also as a range with a sign, such as `+(10-15)`. The plus must agree with the template's format: `Has 2 Charm Slots` and `Has +2 Charm Slots` are two stats.
 
-- A tree line tries the passive descriptions first and then the general ones. It never takes an item-only `local_` stat.
-- A unique line uses the general descriptions. PoB wraps a long modifier over lines with the same tags. When a line fits no template alone, the importer joins it with the next lines.
-- A line that matches its template without the looser comparison keeps the first rule, as earlier releases did. Any other match must name one stat set. When several fit a unique line, the importer keeps the stat sets of the game's unique and implicit modifiers in `mods.json`. If more than one is left, the gap says `several stat IDs fit`.
+- A tree line uses the passive and the general descriptions. It never takes an item-only `local_` stat. A unique line uses the general descriptions.
+- Many stats share one text, such as the local and the global `increased Attack Speed`. The record's `statIds` say which of them it has, and a line takes only those. The fetcher reads them from the game's passive table and from PoB2's `Export/Uniques` files, which name each modifier of a unique by its game ID. The implicits of a unique's base count too.
+- The game has no record for a class version of a node. Its shared texts take the stat that other passives have.
+- PoB wraps a long modifier over up to four lines, and one of those lines can fit another stat alone. The longest run of lines that names a stat of the record wins.
+- A line that fits one template takes its stats when `statIds` names none of them, because PoB writes a few lines by hand. When several templates fit and `statIds` does not settle it, the line is a gap that says `several stat IDs fit`.
 - PoB2's item parser reads some unique lines as item properties: `Requires Level`, variant choices, `Sockets`, `Radius`, `Limited to`, `Base Type Id`, `Crafted`, `Corrupted` and `Mirrored`. They have no stat ID and are no gaps. The record text keeps them.
 
 PoB2 keeps the history of a unique as `Version:` lines. A `{version:...}` line, the base line too, applies only to the versions it lists. The fetcher keeps the version that PoB selects: the last one, unless the item names a `Selected Version`.

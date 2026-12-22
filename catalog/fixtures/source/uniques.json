@@ -8,6 +8,7 @@
 			"15% chance to Ignite",
 			"Your Ignites spread to nearby enemies when they die"
 		],
+		"statIds": ["fire_damage_+%", "local_physical_damage_+%", "chance_to_ignite_%", "ignites_spread_on_death"],
 		"grants": ["Metadata/Items/Gems/SkillGemEmberBolt"],
 		"variants": ["Original fixture variant"],
 		"flavour": "A wand carved from a tree that burned for a year and did not fall."
@@ -35,8 +36,12 @@
 			"+15% to Fire Resistance",
 			"+(50-80) to Accuracy Rating",
 			"Recover 10 Life when you Ignite an Enemy, no more",
-			"than once per second"
+			"than once per second",
+			"Alternating every 5 seconds:",
+			"20% increased Fire Damage",
+			"20% increased Cold Damage"
 		],
+		"statIds": ["recover_life_on_ignite_once_per_second", "alternating_fire_and_cold_damage_+%"],
 		"grants": [],
 		"variants": [],
 		"flavour": "Still warm."
@@ -48,8 +53,10 @@
 			"20% increased Movement Speed",
 			"+25 to maximum Life",
 			"+(10-15) to Strength",
-			"+(5-10) to all Attributes"
+			"+(5-10) to all Attributes",
+			"Has +2 Charm Slots"
 		],
+		"statIds": ["additional_all_attributes"],
 		"grants": [],
 		"variants": [],
 		"flavour": "Every road ends somewhere."

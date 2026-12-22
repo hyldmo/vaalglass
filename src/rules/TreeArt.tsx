@@ -18,6 +18,13 @@ type Edge = readonly [GraphNode, GraphNode, string]
 const orbitRadii = [82, 164, 334, 488, 657, 839, 250, 1076, 1320]
 
 /**
+ * Whether to spread the art over many short steps. Chromium paints only the new sprites of a step. Safari, and so every
+ * browser on an iPhone, draws the whole map again each time, which takes long enough that all at once is far faster.
+ * A hidden tab gets no input to keep waiting, no frames, and only one timer a second.
+ */
+const inSteps = () => 'userAgentData' in navigator && !document.hidden
+
+/**
  * GGG publishes these sprite sheets with the tree export for tool developers. Each sprite is cut into its own
  * image once, because thousands of cropped views of a whole sheet stall the browser's SVG painting.
  */
@@ -38,7 +45,13 @@ export async function loadSprites(tree: string, names: string[]) {
 			const file = await fetch(base + sheet.meta.image)
 			if (!file.ok) throw new Error(`${sheet.meta.image} returned ${file.status}`)
 			// A bitmap decodes off the main thread. A decoded <img> would decode the whole sheet again on the first cut.
-			const image = await createImageBitmap(await file.blob())
+			const bitmap = await createImageBitmap(await file.blob())
+			// Safari copies the whole bitmap for every sprite cut from it, so the cuts come from a canvas of the sheet.
+			const image = document.createElement('canvas')
+			image.width = bitmap.width
+			image.height = bitmap.height
+			image.getContext('2d', { willReadFrequently: true })?.drawImage(bitmap, 0, 0)
+			bitmap.close()
 			return { ...sheet, image }
 		})
 	)
@@ -48,7 +61,7 @@ export async function loadSprites(tree: string, names: string[]) {
 		const scale = Number(meta.scale)
 		for (const [key, { frame }] of Object.entries(frames)) {
 			// Give way to input and drawing between short runs, so a wheel during the load is not held up.
-			if (performance.now() - rested > 8) {
+			if (performance.now() - rested > 8 && inSteps()) {
 				await new Promise(resolve => setTimeout(resolve))
 				rested = performance.now()
 			}
@@ -103,8 +116,14 @@ export function useStaged(total: number, step: number) {
 	useEffect(() => {
 		if (!total) setShown(0)
 		if (shown >= total) return
-		const frame = requestAnimationFrame(() => setShown(shown + step))
-		return () => cancelAnimationFrame(frame)
+		const next = () => setShown(inSteps() ? shown + step : total)
+		if (!inSteps()) return next()
+		const frame = requestAnimationFrame(next)
+		document.addEventListener('visibilitychange', next)
+		return () => {
+			cancelAnimationFrame(frame)
+			document.removeEventListener('visibilitychange', next)
+		}
 	}, [shown, total, step])
 	return shown
 }

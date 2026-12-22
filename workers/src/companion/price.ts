@@ -1,5 +1,6 @@
 // F7 on a rare item prices it from the trade site's cheapest listings that are at least as good, which the helper looks
-// up. When none is listed, or the lookup must wait, the price comes from StashSage's dated comparisons (stashsage.ts).
+// up. When none is listed, or the lookup must wait, the price comes from StashSage's dated comparisons: its models on the
+// player's PC (helper/stashsage.ts), or its hosted API for MCP clients and helpers without them (stashsage.ts).
 // The helper and the Price page filter the saved listings locally, so editing filters sends no requests.
 /**
  * A modifier: its text with # for each number, its value and the text as shown. `fixed` is the part of the value that
@@ -191,6 +192,8 @@ export function buildRolls(text: string, varying = false) {
 export function readItem(text: string): Item | null {
 	const sections = text
 		.replace(/\r/g, '')
+		// The game adds this warning above the name when the character cannot equip the item.
+		.replace(/^You cannot use this item.*\n(-{8,}\n)?/m, '')
 		.split(/\n-{8,}\n/)
 		.map(section =>
 			section

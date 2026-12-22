@@ -19,6 +19,7 @@ export function meta() {
 }
 
 const DOWNLOAD = '/api/helper/download'
+const STASHSAGE = 'https://github.com/rheinze08/StashSage/releases/latest'
 
 function describe(error: { message?: string; error_description?: string } | null, fallback: string) {
 	return error?.error_description || error?.message || fallback
@@ -65,6 +66,26 @@ export default function Integrations() {
 				</div>
 			</Panel>
 			{user && <Connected key={user.id} />}
+			<Panel>
+				<h2>StashSage</h2>
+				<p>
+					A free price checker for rare items by Budodude. When the trade site lists no item as good as yours,
+					the desktop helper estimates its price with StashSage's models. You don't need the StashSage app for
+					that.
+				</p>
+				<p>
+					The full app adds its own overlay, price history and stash pricing. It is a download of about 500 MB
+					and needs 2 GB of disk space. Extract the whole ZIP, then run StashSage.exe.
+				</p>
+				<div className="actions">
+					<a className={buttonClass.outline} href={`${STASHSAGE}/download/StashSageWindows.zip`}>
+						<Download size={15} aria-hidden="true" /> Download StashSage for Windows
+					</a>
+					<a href={STASHSAGE} target="_blank" rel="noreferrer">
+						Release notes
+					</a>
+				</div>
+			</Panel>
 		</Page>
 	)
 }

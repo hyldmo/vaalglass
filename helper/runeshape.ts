@@ -25,6 +25,7 @@ import {
 import { readRewards } from '../workers/src/companion/runeshape.ts'
 import { waystoneTag } from '../workers/src/companion/waystones.ts'
 import { BLACK, SEMIBOLD } from './cinzel.ts'
+import type { Estimate } from './stashsage.ts'
 
 type Line = { text: string; left: number; top: number; right: number; bottom: number }
 /** The game window on screen, the OCR scale and the OCR lines in scaled image pixels. */
@@ -824,14 +825,15 @@ const mark = (tone: string, text: string, right: number, top: number, size: numb
 /**
  * Returns a switch for the F7 reader. While it is on, the reader restarts a minute after it stops.
  * Off stops it, so the helper neither watches keys nor reads the screen. With prices on, F7 also copies a hovered item.
- * `browse` opens the trade search in the player's browser.
+ * `browse` opens the trade search in the player's browser. `estimate` prices an item with StashSage's models on this PC.
  */
 export function watchRuneshapes(
 	query: Query,
 	mutate: Query,
 	log: (line: string) => void,
 	userAgent: string,
-	browse: (url: string) => void
+	browse: (url: string) => void,
+	estimate: (text: string, item: Item, league: string) => Promise<Estimate | undefined>
 ) {
 	const agent = `${userAgent} (contact: https://github.com/hyldmo/vaalglass/issues)`
 	let send: ((message: object) => void) | undefined
@@ -967,7 +969,8 @@ export function watchRuneshapes(
 
 	/**
 	 * Prices a copied rare item from the trade site's listings that are at least as good. When none is listed, or the
-	 * lookup fails, the server asks StashSage. The Price page shows the full check.
+	 * lookup fails, StashSage's models on this PC price it. Without them the server asks StashSage. The Price page shows
+	 * the full check.
 	 */
 	async function check(copied: Copied) {
 		// A second F7 on the item whose card still shows opens its trade search.
@@ -993,7 +996,17 @@ export function watchRuneshapes(
 			log(`Could not look an item up on trade: ${error}`)
 			return undefined
 		})
-		const result = await mutate<Check>('helper.checkItem', { text: copied.item, live }).catch(error => {
+		const text = copied.item
+		const model = live?.listings.length
+			? undefined
+			: await ninja(query)
+					.then(({ league }) => estimate(text, item, league))
+					.catch(error => {
+						// The error never holds the item text.
+						log(`Could not price an item with StashSage's models: ${error}`)
+						return undefined
+					})
+		const result = await mutate<Check>('helper.checkItem', { text, live, model }).catch(error => {
 			// The error never holds the item text.
 			log(`Could not check an item price: ${error}`)
 			return undefined

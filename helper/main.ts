@@ -10,6 +10,7 @@ import { pobCalculator, serveCalculator } from './calculator.ts'
 import { EXTENSIONS, type Folder, forget, type Saved, saveFile } from './files.ts'
 import { syncGame } from './game.ts'
 import { watchRuneshapes } from './runeshape.ts'
+import { stashSage } from './stashsage.ts'
 import { startTray } from './tray.ts'
 import { onlineFilterName, Rejected, uploadFiles } from './upload.ts'
 
@@ -449,6 +450,16 @@ function calculator(on: boolean) {
 	}
 }
 
+const sage = stashSage(join(dirname(LOG_FILE), 'stashsage'), USER_AGENT)
+/** Fetches StashSage's newest models while price checks are on. Until they arrive, the server asks StashSage. */
+const refreshModels = () => {
+	if (state.prices)
+		sage.refresh().then(
+			fresh => fresh && log("Downloaded StashSage's newest price models"),
+			error => log(`Could not download StashSage's price models: ${message(error)}`)
+		)
+}
+
 let updating: Promise<void> | undefined
 
 async function main() {
@@ -483,6 +494,7 @@ async function main() {
 				)
 				panels?.(state.panels !== false, state.prices === true)
 				calculator(state.calculator === true)
+				if (name === 'prices') refreshModels()
 			},
 			log
 		)
@@ -492,10 +504,14 @@ async function main() {
 	}
 	checkUpdate()
 	setInterval(checkUpdate, UPDATE_EVERY)
+	if (process.platform === 'win32') {
+		refreshModels()
+		setInterval(refreshModels, UPDATE_EVERY)
+	}
 	calculator(state.calculator === true)
 	documents = await documentsDir()
 	if (process.platform === 'win32') {
-		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT, open)
+		panels = watchRuneshapes(trpc, mutate, log, USER_AGENT, open, sage.price)
 		panels(state.panels !== false, state.prices === true)
 	}
 	await loop()

@@ -79,8 +79,9 @@ function Latest() {
 				</p>
 				<p className="muted text-muted">
 					F7 copies the item with Ctrl+C, which replaces your clipboard. The helper searches the official
-					trade site for items that are at least as good. If none is listed, the item text goes through
-					Vaalglass to StashSage for an estimate. Vaalglass keeps only the parsed stats and the listings.
+					trade site for items that are at least as good. If none is listed, StashSage's price models on your
+					PC estimate the price. If they have no model for the item, its text goes through Vaalglass to
+					StashSage. Vaalglass keeps only the parsed stats and the listings.
 				</p>
 			</Panel>
 		)

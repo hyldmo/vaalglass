@@ -188,28 +188,34 @@ const quoteReport = z.object({
 // What a helper found on the trade site for its owner's rare item: how many items are at least as good, and the cheapest
 // of them with asks in exalted orbs. The listings stay on the owner's check and carry no seller.
 const figure = z.number().min(0).max(1e9).optional()
+const reportedListings = z.array(
+	z.object({
+		name: z.string().max(200),
+		base: z.string().max(100).optional(),
+		category: z.string().max(100).optional(),
+		price: z.number().positive().max(1e12).nullable(),
+		pdps: figure,
+		edps: figure,
+		ar: figure,
+		ev: figure,
+		es: figure,
+		mods: z
+			.array(z.object({ pattern: z.string().max(300), value: z.number(), display: z.string().max(300) }))
+			.max(60)
+			.optional()
+	})
+)
 const liveReport = z.object({
 	league: z.string().trim().min(1).max(80),
 	total: z.number().int().min(0).max(1e9),
-	listings: z
-		.array(
-			z.object({
-				name: z.string().max(200),
-				base: z.string().max(100).optional(),
-				category: z.string().max(100).optional(),
-				price: z.number().positive().max(1e12).nullable(),
-				pdps: figure,
-				edps: figure,
-				ar: figure,
-				ev: figure,
-				es: figure,
-				mods: z
-					.array(z.object({ pattern: z.string().max(300), value: z.number(), display: z.string().max(300) }))
-					.max(60)
-					.optional()
-			})
-		)
-		.max(10)
+	listings: reportedListings.max(10)
+})
+// What StashSage's models on the player's PC say: an estimate, and the most similar listings of their dated snapshot.
+const modelReport = z.object({
+	league: z.string().trim().min(1).max(80),
+	asOf: z.iso.datetime(),
+	estimate: z.number().min(0).max(1e12),
+	listings: reportedListings.max(50)
 })
 
 export const appRouter = t.router({
@@ -555,19 +561,27 @@ export const appRouter = t.router({
 			return row ? { ...gameReport.parse(JSON.parse(row.state)), updated_at: row.updatedAt } : null
 		}),
 		// F7 on a rare item. The helper sends the trade site's cheapest listings that are at least as good, and they
-		// price the item. Without them the copied text goes to StashSage. The text is never stored, so the Price page
-		// keeps only the parse.
+		// price the item. Without them StashSage's models on the player's PC do. Without either, as from an MCP client,
+		// the copied text goes to StashSage. The text is never stored, so the Price page keeps only the parse.
 		checkItem: protectedProcedure
-			.input(z.object({ text: z.string().min(1).max(10_000), live: liveReport.optional() }))
+			.input(
+				z.object({
+					text: z.string().min(1).max(10_000),
+					live: liveReport.optional(),
+					model: modelReport.optional()
+				})
+			)
 			.mutation(async ({ ctx, input }) => {
 				const item = readItem(input.text)
 				if (!item) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Copy a complete rare item.' })
-				const { live } = input
+				const { live, model } = input
 				// Only leagues that poe.ninja lists open a trade search from the Price page.
-				if (live && !(await leagues()).leagues.some(({ id }) => id === live.league))
-					throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unknown league.' })
+				for (const report of [live, model])
+					if (report && !(await leagues()).leagues.some(({ id }) => id === report.league))
+						throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unknown league.' })
 				const checkedAt = Date.now()
 				const priced = async (): Promise<Check> => {
+					if (model) return { ...model, item, ...(live && { total: 0 }), checkedAt }
 					const key = ctx.env.STASHSAGE_API_KEY
 					const league = key
 						? await resolveLeague(key, (await leagues()).leagues)

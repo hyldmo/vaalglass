@@ -1204,6 +1204,18 @@ test('F7 prices a copied rare from shared StashSage listings, and only its owner
 	assert.deepEqual([none.price, none.source, none.note], ['~13 ex', 'StashSage estimate', 'None as good listed'])
 	assert.equal((await looked(ringText, { ...live, league: 'Made Up League' })).response.status, 400)
 
+	// StashSage's models on the player's PC price an item before the hosted API is asked.
+	const model = { league: 'Test League', asOf: '2026-12-17T17:52:51.494Z', estimate: 21, listings: live.listings }
+	const modelled = (report: object) => api('helper.checkItem', 'POST', { text: ringText, ...report }, owner)
+	const local: Check = (await modelled({ model, live: { ...live, total: 0, listings: [] } })).json.result.data
+	const localCard = card(local)
+	assert.deepEqual(
+		[local.asOf, local.league, localCard.price, localCard.source, localCard.note, localCard.rows.length],
+		[model.asOf, 'Test League', '~21 ex', 'StashSage estimate', 'None as good listed', 1]
+	)
+	assert.equal(card((await modelled({ model, live })).json.result.data).price, '~2 ex')
+	assert.equal((await modelled({ model: { ...model, league: 'Made Up League' } })).response.status, 400)
+
 	const named = async (name: string) =>
 		((await check(ringText.replace('Gale Coil', name), owner)).json.result.data as Check).error
 	assert.equal(await named('Wrong Coil'), 'StashSage answered for another league.')

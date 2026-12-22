@@ -8,8 +8,11 @@ import { expect, test } from 'vitest'
 import pin from '../../engine/upstream.json'
 import { pobCalculator } from '../../helper/calculator'
 import { forget, type Saved, saveFile, sha256 } from '../../helper/files'
+import { stashSage } from '../../helper/stashsage'
 import { onlineFilterName, uploadFiles } from '../../helper/upload'
 import { safeFilename } from '../../src/lib/filename'
+import { readItem } from '../src/companion/price'
+import { ringText } from './stashsage'
 
 test('helper filenames follow Windows rules', () => {
 	expect(safeFilename('con', '.filter')).toBe('_con.filter')
@@ -319,6 +322,119 @@ test('the helper calculator runs no file that fails its SHA-256 or names a path,
 		await expect(calculate(jobs, signal)).rejects.toThrow('Calculator integrity check failed. No calculation ran.')
 		files['/api/pob/active.json'] = { ...release, wasm: { runtime: '../../escape', bundle } }
 		await expect(calculate(jobs, signal)).rejects.toThrow('No reviewed calculator is available on this server.')
+		expect(await readdir(dir)).toEqual([])
+	} finally {
+		server.close()
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+/** A ZIP archive with uncompressed files. */
+function archive(files: Record<string, Uint8Array | object>) {
+	const parts: Buffer[] = []
+	const index: Buffer[] = []
+	let offset = 0
+	for (const [path, content] of Object.entries(files)) {
+		const data = content instanceof Uint8Array ? Buffer.from(content) : Buffer.from(JSON.stringify(content))
+		const name = Buffer.from(path)
+		const local = Buffer.alloc(30)
+		local.writeUInt32LE(0x04034b50, 0)
+		local.writeUInt16LE(name.length, 26)
+		const entry = Buffer.alloc(46)
+		entry.writeUInt32LE(0x02014b50, 0)
+		entry.writeUInt32LE(data.length, 20)
+		entry.writeUInt32LE(data.length, 24)
+		entry.writeUInt16LE(name.length, 28)
+		entry.writeUInt32LE(offset, 42)
+		parts.push(local, name, data)
+		index.push(entry, name)
+		offset += local.length + name.length + data.length
+	}
+	const end = Buffer.alloc(22)
+	end.writeUInt32LE(0x06054b50, 0)
+	end.writeUInt16LE(Object.keys(files).length, 10)
+	end.writeUInt32LE(offset, 16)
+	return Buffer.concat([...parts, ...index, end])
+}
+
+test('the helper prices a rare item from the StashSage pack on this PC, and never uses a changed or foreign pack', async () => {
+	// One tree with one split: 100 ex from 80 Life, else 10 ex. A node is left, right, feature, value and default.
+	const nodes = [
+		[1, 2, 0, 80, 0],
+		[-1, -1, 0, 10, 0],
+		[-1, -1, 0, 100, 0]
+	]
+	const trees = Buffer.alloc(24 + 8 + 60)
+	trees.write('SSXGB001', 'latin1')
+	trees.writeUInt32LE(1, 8)
+	trees.writeUInt32LE(3, 28)
+	for (const [i, node] of nodes.entries())
+		for (const [j, value] of node.entries())
+			if (j === 3) trees.writeFloatLE(value, 32 + i * 20 + 12)
+			else trees.writeInt32LE(value, 32 + i * 20 + j * 4)
+	const scaled = {
+		features: ['# to maximum life', '#% to fire resistance', '#% to cold resistance'],
+		mean: [0, 0, 0],
+		scale: [1, 1, 1]
+	}
+	const root = 'assets/models/test-league'
+	const pack = archive({
+		'assets/bundled_league.json': { id: 'test-league' },
+		[`${root}/manifest.json`]: { league: { label: 'Test League' }, models: ['ring'] },
+		[`${root}/features.json`]: {
+			percent_defence: [],
+			flat_defence: [],
+			dps_omitted: [],
+			dps_categories: [],
+			extra_sockets: {}
+		},
+		[`${root}/quality.json`]: {},
+		[`${root}/ring/model.json`]: {
+			xgb: { ...scaled, clip_low: 0, clip_high: 1000, log_target: false },
+			knn: {
+				...scaled,
+				rows: 3,
+				sqrt_weights: [1, 1, 1],
+				min_price: 1,
+				max_price: 1000,
+				training_conversion_snapshot: { captured_at: '2026-12-17T17:52:51.494448+00:00' }
+			}
+		},
+		[`${root}/ring/trees.bin`]: trees,
+		// The last ring costs more than the model's highest price, so it is no comparison.
+		[`${root}/ring/knn.f32`]: new Uint8Array(new Float32Array([10, 0, 0, 85, 40, 30, 84, 43, 28]).buffer),
+		[`${root}/ring/prices.f32`]: new Uint8Array(new Float32Array([2, 14, 5000]).buffer)
+	})
+	const files: Record<string, Uint8Array | object> = { '/pack.zip': pack }
+	const server = await serve(files)
+	const dir = await mkdtemp(join(tmpdir(), 'vaalglass-stashsage-'))
+	const name = (sha: string, url = `${server.origin}/pack.zip`) => {
+		files['/manifest.json'] = { mobile_pack: { url, sha256: sha, size: pack.length } }
+	}
+	try {
+		const sage = stashSage(dir, 'VaalglassHelper/1.0.0', `${server.origin}/manifest.json`, server.origin)
+		const item = readItem(ringText)
+		if (!item) throw new Error('The ring did not parse')
+		name(sha256('another pack'))
+		await expect(sage.refresh()).rejects.toThrow('failed its integrity check')
+		name('../../escape')
+		await expect(sage.refresh()).rejects.toThrow('names no usable model pack')
+		name(sha256(pack), 'https://example.com/pack.zip')
+		await expect(sage.refresh()).rejects.toThrow('names no usable model pack')
+		expect(await readdir(dir)).toEqual([])
+		expect(await sage.price(ringText, item, 'Test League')).toBeUndefined()
+
+		name(sha256(pack))
+		expect([await sage.refresh(), await sage.refresh()]).toEqual([true, false])
+		const priced = await sage.price(ringText, item, 'Test League')
+		expect(priced).toMatchObject({ league: 'Test League', asOf: '2026-12-17T17:52:51.494Z', estimate: 100 })
+		expect(priced?.listings.map(({ price, mods }) => [price, mods?.map(mod => mod.display)])).toEqual([
+			[14, ['85 to maximum life', '40% to fire resistance', '30% to cold resistance']],
+			[2, ['10 to maximum life']]
+		])
+		expect(await sage.price(ringText, item, 'Another League')).toBeUndefined()
+		await writeFile(join(dir, sha256(pack)), 'changed on disk')
+		expect(await sage.price(ringText, item, 'Test League')).toBeUndefined()
 		expect(await readdir(dir)).toEqual([])
 	} finally {
 		server.close()

@@ -67,19 +67,33 @@ async function exportedPob() {
 	if (!version) throw new Error('PoB export version not found. Run discovery and review compatibility.')
 	return version
 }
+const kinds = ['spell', 'support', 'base', 'mod', 'keystone', 'notable', 'node', 'unique', 'effect'] as const
+type Kind = (typeof kinds)[number]
 const missing: string[] = []
+const partial = new Set<Kind>()
+/** Records a gap and the kinds that lack a record or a value because of it. Missing art leaves a kind complete. */
+function gap(text: string, ...affected: Kind[]) {
+	missing.push(text)
+	for (const kind of affected) partial.add(kind)
+}
 // The RePoE export can lag a PoB2 release by days. Record the gap and keep the rest.
 const exporterVersion = local ? pin.pob : await exportedPob()
 if (exporterVersion !== pin.pob) {
-	missing.push(`PoB data export is from ${exporterVersion}, not ${pin.pob}.`)
+	gap(`PoB data export is from ${exporterVersion}, not ${pin.pob}.`, 'spell', 'support', 'effect', 'unique')
 	console.warn(missing.at(-1))
 }
 const tree = JSON.parse(await download(official))
 const ascendants = new Map<string, string>()
 for (const cls of tree.classes) for (const asc of cls.ascendancies) ascendants.set(asc.id, asc.name)
 delete tree.nodes.root
-for (const node of Object.values<any>(tree.nodes)) {
+// Several stats can share one text. The game's own passive table says which of them a node has.
+const { passives } = await gameFile('passive_skill_trees/Default')
+const passiveStats = new Map(
+	Object.values<any>(passives).map(({ hash, stats }) => [String(hash), Object.keys(stats ?? {})])
+)
+for (const [id, node] of Object.entries<any>(tree.nodes)) {
 	node.gameId = node.id
+	node.statIds = passiveStats.get(id)
 	node.out = node.out.filter((id: string) => id !== 'root')
 	node.in = node.in.filter((id: string) => id !== 'root')
 	node.ascendancyName = ascendants.get(node.ascendancyId) ?? node.ascendancyId
@@ -98,7 +112,7 @@ for (const [id, base] of Object.entries<any>(bases)) {
 		continue
 	}
 	base.implicits = (base.implicits ?? []).filter((mod: string) => {
-		if (!mods[mod]) missing.push(`Missing implicit ${mod} on ${id}`)
+		if (!mods[mod]) gap(`Missing implicit ${mod} on ${id}`, 'base')
 		return mods[mod]
 	})
 }
@@ -123,8 +137,9 @@ for (const group of exported
 const effects: Record<string, unknown> = {}
 for (const [id, gem] of Object.entries<any>(gems)) {
 	const skill = skills[gem.grantedEffectId]
+	const type = skill?.support || gem.gemType === 'Support' ? 'support' : 'spell'
 	if (!skill) {
-		missing.push(`Missing skill ${gem.grantedEffectId}`)
+		gap(`Missing skill ${gem.grantedEffectId}`, type, 'effect')
 		delete gems[id]
 		continue
 	}
@@ -143,7 +158,7 @@ for (const [id, gem] of Object.entries<any>(gems)) {
 	effects[effect] = { name: skill.name ?? gem.name, tags, stats, text: skill.description ?? '', verified: true }
 	gems[id] = {
 		name: gem.name,
-		type: skill.support || gem.gemType === 'Support' ? 'support' : 'spell',
+		type,
 		gameId: gem.gameId,
 		description: skill.description ?? '',
 		tags,
@@ -170,7 +185,7 @@ for (const [id, gem] of Object.entries<any>(gems)) {
 			if (!key.startsWith('additionalGrantedEffectId') || typeof ref !== 'string') return []
 			const effect = skills[ref]
 			if (!effect) {
-				missing.push(`Missing additional skill ${ref}`)
+				gap(`Missing additional skill ${ref}`, type)
 				return []
 			}
 			return effect.support || effect.cannotBeSupported
@@ -207,7 +222,11 @@ for (const node of Object.values<any>(tree.nodes)) {
 	const label = node.stats.join('\n').match(/\b(Small|Medium|Large|Very Large) Radius\b/)?.[1]
 	if (!label) continue
 	if (pin.engine === pinned.commit && jewelRadius(label)) node.radius = jewelRadius(label)
-	else missing.push(`Review the ${label} radius of passive ${node.name} against this engine version.`)
+	else
+		gap(
+			`Review the ${label} radius of passive ${node.name} against this engine version.`,
+			node.isKeystone ? 'keystone' : node.isNotable ? 'notable' : 'node'
+		)
 }
 
 const baseNames = new Set(Object.values<any>(bases).map(base => base.name))
@@ -215,22 +234,39 @@ const files = exported
 	? await readdir(join(exported, 'Uniques'))
 	: Array.from((await download(`${repo}Uniques/`)).matchAll(/href="[.]\/([\w-]+[.]json)"/g), m => m[1])
 if (!files.length) throw new Error('No PoB unique files discovered')
+/** Name, base and other lines of a unique in PoB's format. */
+function pobUnique(raw: string) {
+	const [name, ...all] = raw.trim().split(/\r?\n/)
+	// PoB selects the last Version unless the item names one, and a {version:...} line, the base too, applies
+	// only to the versions it lists. Keep the selected version.
+	const selected =
+		Number(all.find(x => x.startsWith('Selected Version: '))?.slice(18)) ||
+		all.filter(x => x.startsWith('Version: ')).length
+	const [base, ...lines] = all.flatMap(line => {
+		const tag = line.match(/\{version:([^}]*)\}/)
+		if (!tag) return /^(Selected )?Version: /.test(line) ? [] : [line]
+		return tag[1].match(/\d+/g)?.map(Number).includes(selected) ? [line.replace(tag[0], '')] : []
+	})
+	return { name, base, lines }
+}
 for (const file of files) {
-	const records = await pobFile(`Uniques/${file}`)
-	for (const raw of Object.values<string>(records)) {
-		const [name, ...all] = raw.trim().split(/\r?\n/)
-		// PoB selects the last Version unless the item names one, and a {version:...} line, the base too, applies
-		// only to the versions it lists. Keep the selected version.
-		const selected =
-			Number(all.find(x => x.startsWith('Selected Version: '))?.slice(18)) ||
-			all.filter(x => x.startsWith('Version: ')).length
-		const [base, ...lines] = all.flatMap(line => {
-			const tag = line.match(/\{version:([^}]*)\}/)
-			if (!tag) return /^(Selected )?Version: /.test(line) ? [] : [line]
-			return tag[1].match(/\d+/g)?.map(Number).includes(selected) ? [line.replace(tag[0], '')] : []
-		})
+	const records = Object.values<string>(await pobFile(`Uniques/${file}`))
+	if (!records.length) continue
+	// PoB2 writes these texts from files that name each modifier by its game ID. Those give the stats of each unique.
+	const source = await download(`${radiusSource}Export/Uniques/${file.replace('.json', '.lua')}`)
+	const uniqueStats = new Map<string, string[]>()
+	for (const [, raw] of source.matchAll(/\[\[(.*?)\]\]/gs)) {
+		const { name, base, lines } = pobUnique(raw)
+		const own = lines.map(line => mods[line.replace(/\{[^}]*\}/g, '').match(/^\w+/)?.[0] ?? ''])
+		uniqueStats.set(
+			`${name}/${base}`,
+			own.flatMap(mod => mod?.stats.map((stat: { id: string }) => stat.id) ?? [])
+		)
+	}
+	for (const raw of records) {
+		const { name, base, lines } = pobUnique(raw)
 		if (!baseNames.has(base)) {
-			missing.push(`Unresolved unique base for ${name}`)
+			gap(`Unresolved unique base for ${name}`, 'unique')
 			continue
 		}
 		const key = `unique/${name}/${base}`
@@ -240,7 +276,7 @@ for (const file of files) {
 			const skill = line.match(/Grants Skill: Level \S+ (.+)$/)?.[1]
 			if (!skill) return []
 			const gem = gemIds.get(skill)
-			if (!gem) missing.push(`Unknown granted skill on ${name}: ${skill}`)
+			if (!gem) gap(`Unknown granted skill on ${name}: ${skill}`, 'unique')
 			return gem ? [gem] : []
 		})
 		if (uniques[key]) throw new Error(`Duplicate unique ${key}`)
@@ -256,9 +292,9 @@ for (const file of files) {
 			if (pin.engine === pinned.commit && mods.includes('Radius: Very Large') && jewelRadius('Very Large')) {
 				jewel.radius = jewelRadius('Very Large')
 				jewel.radiusSource = radiusSource
-			} else missing.push('Review the jewel radius against this engine version.')
+			} else gap('Review the jewel radius against this engine version.', 'unique')
 		}
-		uniques[key] = { name, base, mods, variants, grants, ...jewel }
+		uniques[key] = { name, base, mods, statIds: uniqueStats.get(`${name}/${base}`), variants, grants, ...jewel }
 	}
 }
 if (!local && (await exportedPob()) !== exporterVersion)
@@ -272,7 +308,7 @@ const repoeVersion = await download(`${repoe}version.txt`).then(
 	() => 'unavailable'
 )
 if (repoeVersion !== pin.game) {
-	missing.push(`Item art is from RePoE ${repoeVersion}, not game ${pin.game}.`)
+	gap(`Item art is from RePoE ${repoeVersion}, not game ${pin.game}.`)
 	console.warn(missing.at(-1))
 }
 const art: Record<string, { path: string; width: number; height: number }> = {}
@@ -295,10 +331,10 @@ try {
 				width: record.inventory_width,
 				height: record.inventory_height
 			}
-		else missing.push(`No art for ${label}`)
+		else gap(`No art for ${label}`)
 	}
 } catch (error) {
-	missing.push(`No item art: ${error instanceof Error ? error.message : error}`)
+	gap(`No item art: ${error instanceof Error ? error.message : error}`)
 	console.warn(missing.at(-1))
 }
 
@@ -331,7 +367,7 @@ const sources = [
 	local
 		? source('pob', 'Path of Building 2', `${radiusSource}Data/`, pin.engine, pobFiles)
 		: source('pob', 'RePoE PoB2 export', repo, `${exporterVersion}@${pin.exporter}`, pobFiles),
-	source('pob-radius', 'PoB2 jewel geometry', radiusSource, pin.engine, []),
+	source('pob-radius', 'PoB2 jewel radii and unique modifiers', radiusSource, pin.engine, []),
 	source('repoe', 'RePoE PoE2 export', repoe, repoeVersion, ['art.json']),
 	source('ggg', 'PoE 2 skill tree', official, pin.tree, ['tree.json'])
 ]
@@ -353,12 +389,8 @@ for (const [file, record] of Object.entries({
 		revision,
 		tree: pin.tree,
 		sources,
-		coverage: Object.fromEntries(
-			['spell', 'support', 'base', 'mod', 'keystone', 'notable', 'node', 'unique', 'effect'].map(k => [
-				k,
-				'partial'
-			])
-		),
+		// The importer marks a kind partial too when a line of it has no stat ID.
+		coverage: Object.fromEntries(kinds.map(kind => [kind, partial.has(kind) ? 'partial' : 'complete'])),
 		gaps: missing
 	}
 })) {

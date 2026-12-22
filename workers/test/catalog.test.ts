@@ -229,14 +229,29 @@ test('tRPC serves inventory art by name for bases, uniques and gems', async () =
 const caller = () => t.createCallerFactory(router)({ env: {} } as never)
 const statsOf = async (name: string) => (await caller().get({ id: name })).entry.stats
 
-test('a tree line reads the passive descriptions before the item descriptions', async () => {
+test('a tree line that several stats share takes the one that the game gives the node', async () => {
 	// "+10 to Strength" is base_strength on passives and additional_strength on items.
 	assert.deepEqual(await statsOf('Bulwark Doctrine'), ['base_armour', 'stun_threshold_+%', 'base_strength'])
 })
 
+test('the class version of a node takes the shared stat that other passives have', async () => {
+	const { entry } = await caller().get({ id: '205' })
+	assert.deepEqual(entry.fields.overrides, {
+		Warrior: { name: 'Strength', text: '+5 to Strength', stats: ['base_strength'] }
+	})
+})
+
 test('a tree line never takes an item-only local_ stat', async () => {
 	assert.deepEqual(await statsOf('Battle Rhythm'), ['attack_speed_+%', 'movement_speed_+%', 'physical_damage_+%'])
-	assert.ok((await statsOf('Emberwake')).includes('local_physical_damage_+%'))
+})
+
+test("a unique line that several stats share takes the ones of the item's own modifiers", async () => {
+	assert.deepEqual(await statsOf('Emberwake'), ['fire_damage_+%', 'local_physical_damage_+%', 'chance_to_ignite_%'])
+})
+
+test('a plus in front of a number names another stat than the number alone', async () => {
+	const stats = await statsOf("Wayfarer's Stride")
+	assert.ok(stats.includes('local_additional_charm_slots') && !stats.includes('local_charm_slots'))
 })
 
 test('a unique line matches with PoB tags such as {desecrated} in front', async () => {
@@ -247,11 +262,14 @@ test('a unique line matches with a sign in front of a range, as in +(10-15)', as
 	assert.ok((await statsOf("Wayfarer's Stride")).includes('additional_strength'))
 })
 
-test('a unique modifier that PoB wraps over two lines gets one stat ID', async () => {
-	assert.ok((await statsOf('Cinder Loop')).includes('recover_life_on_ignite_once_per_second'))
+test('a unique modifier that PoB wraps over several lines gets one stat ID, also when a line fits another stat', async () => {
+	assert.deepEqual((await statsOf('Cinder Loop')).slice(-2), [
+		'recover_life_on_ignite_once_per_second',
+		'alternating_fire_and_cold_damage_+%'
+	])
 })
 
-test('a line that several stats share stays a gap unless the unique modifiers use only one of them', async () => {
+test('a line that several stats share stays a gap unless the game gives the item one of them', async () => {
 	const { gaps } = await caller().freshness()
 	assert.ok(gaps.includes('unique unique/cinder-loop: several stat IDs fit "+(50-80) to Accuracy Rating"'))
 	assert.ok((await statsOf("Wayfarer's Stride")).includes('additional_all_attributes'))
@@ -290,6 +308,16 @@ test('the importer rebuilds the bundled release, applies corrections and rejects
 		const bolt = release.entries.find((entry: { name: string }) => entry.name === 'Ember Bolt')
 		assert.equal(bolt.fields.castTime, 0.75)
 		assert.deepEqual(release.snapshot.overrides, [{ kind: 'spell', id: bolt.id }])
+
+		const reviewed = join(scratch, 'reviewed')
+		await cp(source, reviewed, { recursive: true })
+		const manifest = JSON.parse(await readFile(join(reviewed, 'manifest.json'), 'utf8'))
+		for (const kind in manifest.coverage) manifest.coverage[kind] = 'complete'
+		await writeFile(join(reviewed, 'manifest.json'), JSON.stringify(manifest))
+		assert.equal(importer(reviewed, join(scratch, 'reviewed.json')).status, 0)
+		const { coverage } = JSON.parse(await readFile(join(scratch, 'reviewed.json'), 'utf8')).snapshot
+		assert.equal(coverage.keystone, 'complete')
+		assert.equal(coverage.unique, 'partial', 'A line without a stat ID keeps its kind partial.')
 
 		const broken = join(scratch, 'broken')
 		await cp(source, broken, { recursive: true })

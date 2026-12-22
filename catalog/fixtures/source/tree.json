@@ -1,8 +1,9 @@
 {
 	"classes": [
 		{ "name": "Witch", "ascendancies": [{ "id": "Ashbinder", "name": "Ashbinder" }] },
-		{ "name": "Warrior", "ascendancies": [] }
+		{ "name": "Warrior", "overridePairs": { "205": 900 }, "ascendancies": [] }
 	],
+	"skillOverrides": { "900": { "name": "Strength", "stats": ["+5 to Strength"] } },
 	"constants": { "orbitRadii": [0, 82, 162, 335], "skillsPerOrbit": [1, 6, 12, 12] },
 	"groups": {
 		"1": { "x": 0, "y": 0 },
@@ -173,6 +174,7 @@
 			"name": "Bulwark Doctrine",
 			"isNotable": true,
 			"stats": ["+40 to Armour", "10% increased Stun Threshold", "+10 to Strength"],
+			"statIds": ["base_armour", "stun_threshold_+%", "base_strength"],
 			"group": 12,
 			"orbit": 0,
 			"orbitIndex": 0,

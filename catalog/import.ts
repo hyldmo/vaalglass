@@ -71,8 +71,11 @@ if (!/^[\w.-]{1,64}$/.test(manifest.revision)) errors.push(`Invalid revision "${
 gaps.push(...(manifest.gaps ?? []))
 const sourceOf = (file: string) => manifest.sources.find(source => source.files.includes(file))?.id ?? 'unknown'
 
-type Translation = { ids: string[]; English: { string: string }[] }
-const number = String.raw`\(?[+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)?`
+type Translation = { ids: string[]; English: { string: string; format?: string[] }[] }
+// A number or a range, such as 5, +(10-15) or (-10-20).
+const number = String.raw`[+-]?\(?[+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)?`
+// The format says whether the game prints a plus: "Has 2 Charm Slots" and "Has +2 Charm Slots" are two stats.
+const sign: Record<string, string> = { '#': String.raw`(?!\(?\+)`, '+#': String.raw`(?=\(?[+-])` }
 /** Removes game markup: [Id|Shown] and [Shown] become Shown, <tag>{X} becomes X, <<Prefix>> goes. */
 function clean(text: string) {
 	let out = text
@@ -85,82 +88,65 @@ function clean(text: string) {
 	}
 	return out
 }
+// Also drops every PoB tag, such as {variant:1} or {desecrated}, and turns line breaks into spaces.
 const plain = (line: string) =>
-	clean(line)
-		.replace(/\{(?:variant|range|tags):[^}]+\}/gi, '')
-		.trim()
-// Also drops every PoB tag, such as {desecrated}, turns line breaks into spaces and takes a sign before a range.
-const loose = (line: string) =>
 	clean(line)
 		.replace(/\{[a-z]\w*(?::[^}]*)?\}/gi, '')
 		.replace(/\s+/g, ' ')
 		.trim()
 const key = (line: string) => line.toLowerCase().replace(/[^a-z]/g, '')
-type Rule = { ids: string[]; exact: RegExp; loose: RegExp }
+type Rules = Map<string, { ids: string[]; pattern: RegExp }[]>
 function rules(translations: Translation[]) {
-	const byKey = new Map<string, Rule[]>()
-	const pattern = (text: string, value: string) =>
-		new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d+\\\}/g, value)}$`, 'i')
+	const byKey: Rules = new Map()
 	for (const { ids, English } of translations)
-		for (const { string } of English) {
-			const rule = { ids, exact: pattern(plain(string), number), loose: pattern(loose(string), `[+-]?${number}`) }
-			byKey.set(key(loose(string)), [...(byKey.get(key(loose(string))) ?? []), rule])
+		for (const { string, format } of English) {
+			const text = plain(string)
+			const pattern = text
+				.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+				.replace(/\\\{(\d+)\\\}/g, (_, index) => (sign[format?.[index] ?? ''] ?? '') + number)
+			const rule = { ids, pattern: new RegExp(`^${pattern}$`, 'i') }
+			byKey.set(key(text), [...(byKey.get(key(text)) ?? []), rule])
 		}
 	return byKey
 }
 const translations = await read<Translation[]>('stat_translations.json')
-const general = [rules(translations)]
+const general = rules(translations)
 // Tree text comes from the game's passive skill descriptions, which fall back to the general ones.
 // Passives never carry the item-only local_ stats.
-const passive = [
-	rules(await read<Translation[]>('passive_stat_translations.json')),
-	rules(translations.filter(({ ids }) => !ids.some(id => id.startsWith('local_'))))
-]
-/**
- * IDs of the first rule set that fits the line, or 'ambiguous' when its templates name different stats.
- * `uses` holds the stat sets of the game's own modifiers for this kind of record. They can tell shared texts apart.
- */
-function find(sets: Map<string, Rule[]>[], line: string, uses?: Set<string>) {
-	for (const set of sets) {
-		const candidates = set.get(key(loose(line))) ?? []
-		// An exact match takes the first rule, as earlier releases did. A looser match must name one stat set.
-		const exact = candidates.find(rule => rule.exact.test(plain(line)))
-		if (exact) return exact.ids
-		const fits = [
-			...new Set(candidates.filter(rule => rule.loose.test(loose(line))).map(rule => rule.ids.join(' ')))
-		]
-		const [only, ...more] = fits.length > 1 ? fits.filter(ids => uses?.has(ids)) : fits
-		if (only && !more.length) return only.split(' ')
-		if (fits.length) return 'ambiguous'
-	}
+const passive = rules([
+	...(await read<Translation[]>('passive_stat_translations.json')),
+	...translations.filter(({ ids }) => !ids.some(id => id.startsWith('local_')))
+])
+/** Each stat set whose template fits the text. With `known`, only the stats of a set that it holds. */
+function fits(templates: Rules, text: string, known?: Set<string>) {
+	const line = plain(text)
+	const sets = (templates.get(key(line)) ?? []).filter(rule => rule.pattern.test(line)).map(rule => rule.ids)
+	const held = known ? sets.map(ids => ids.filter(id => known.has(id))) : sets
+	return [...new Map(held.filter(ids => ids.length).map(ids => [ids.join(' '), ids])).values()]
 }
 // Lines that PoB2's item parser reads as item properties, such as the level requirement and variant choices.
 const property =
 	/^(?:Requires Level \d+|(?:Selected(?: Alt)?|Has Alt|Allow Duplicate) Variants?\b.*|(?:Sockets|Radius|Limited to|Base Type Id|Crafted): .+|Corrupted|Mirrored)$/
-const tags = (line: string) => /^(?:\{[^}]*\})*/.exec(line)?.[0]
-function statIds(kind: Kind, id: string, lines: string[], uses?: Set<string>) {
-	const sets = passives.has(kind) ? passive : general
+/**
+ * Stat IDs of the lines. Several stats can share a text, and `known` holds the ones that the game gives the record.
+ * A text that they do not settle is a gap, never a guess.
+ */
+function statIds(kind: Kind, id: string, lines: string[], known: Set<string>) {
+	const templates = passives.has(kind) ? passive : general
 	const found: string[] = []
 	for (let i = 0; i < lines.length; i++) {
-		if (property.test(lines[i]) || !loose(lines[i])) continue
-		let line = lines[i]
-		let ids = find(sets, line, uses)
-		// PoB wraps a long unique modifier over lines that carry the same tags and fit no template alone.
-		for (
-			let end = i + 1;
-			!ids &&
-			end < Math.min(i + 4, lines.length) &&
-			tags(lines[end]) === tags(line) &&
-			!find(sets, lines[end], uses);
-			end++
-		) {
-			const joined = lines.slice(i, end + 1).join('\n')
-			ids = find(sets, joined, uses)
-			if (ids) [line, i] = [joined, end]
-		}
-		if (Array.isArray(ids)) found.push(...ids)
-		else {
-			gaps.push(`${kind} ${id}: ${ids ? 'several stat IDs fit' : 'no stat ID for'} "${line}"`)
+		if (property.test(lines[i]) || !plain(lines[i])) continue
+		// PoB wraps a long modifier over up to four lines, and one of them can fit another stat alone.
+		// So the longest run of lines that names a known stat wins.
+		const run = [4, 3, 2, 1]
+			.map(size => ({ size, sets: fits(templates, lines.slice(i, i + size).join('\n'), known) }))
+			.find(({ sets }) => sets.length)
+		const { size, sets } = run ?? { size: 1, sets: fits(templates, lines[i]) }
+		if (sets.length === 1) {
+			found.push(...sets[0])
+			i += size - 1
+		} else {
+			gaps.push(`${kind} ${id}: ${sets.length ? 'several stat IDs fit' : 'no stat ID for'} "${lines[i]}"`)
 			gapKinds.add(kind)
 		}
 	}
@@ -213,6 +199,8 @@ type TreeNode = {
 	name: string
 	gameId?: string
 	stats: string[]
+	/** The stats that the game gives the node. Several stats can share the text in `stats`. */
+	statIds?: string[]
 	icon?: string
 	group: string | number
 	orbit: number
@@ -284,6 +272,8 @@ for (const { name, overridePairs, ascendancies } of tree.classes) {
 			alternatesOf.set(base, [...(alternatesOf.get(base) ?? []), { name: a.name ?? a.id, artSlot: index + 1 }])
 	})
 }
+// The game has no record for a class version of a node. Its shared texts take the stat that other passives have.
+const passiveStats = new Set(Object.values(tree.nodes).flatMap(node => node.statIds ?? []))
 const neighbors = new Map<string, Set<string>>()
 for (const [id, node] of Object.entries(tree.nodes)) {
 	for (const other of [...node.out, ...node.in]) {
@@ -344,7 +334,7 @@ for (const [id, node] of Object.entries(tree.nodes)) {
 			name: clean(node.name || node.gameId || `Node ${id}`),
 			text: node.stats.map(clean).join('\n'),
 			tags: ascendancy ? [type, 'ascendancy'] : [type],
-			stats: statIds(kind, id, node.stats),
+			stats: statIds(kind, id, node.stats, node.statIds ? new Set(node.statIds) : passiveStats),
 			fields: {
 				x: node.x ?? Math.round((group?.x ?? 0) + radius * Math.sin(angle)),
 				y: node.y ?? Math.round((group?.y ?? 0) - radius * Math.cos(angle)),
@@ -390,7 +380,7 @@ for (const [id, node] of Object.entries(tree.nodes)) {
 										name: clean(name),
 										...(icon ? { icon } : {}),
 										text: stats.map(clean).join('\n'),
-										stats: statIds(kind, `${id} (${key})`, stats)
+										stats: statIds(kind, `${id} (${key})`, stats, passiveStats)
 									}
 								])
 							)
@@ -506,16 +496,12 @@ type Unique = {
 	name: string
 	base: string
 	mods: string[]
+	/** The stats of the item's own modifiers. Several stats can share the text in `mods`. */
+	statIds?: string[]
 	grants: string[]
 	variants: string[]
 	flavour?: string
 }
-// Unique and implicit modifiers in the game data, by stat set.
-const uniqueStats = new Set(
-	Object.values(mods).flatMap(mod =>
-		mod.generation_type === 'unique' ? [mod.stats.map(stat => stat.id).join(' ')] : []
-	)
-)
 for (const [id, unique] of Object.entries(await read<Record<string, Unique>>('uniques.json'))) {
 	const baseId = bases[unique.base] ? unique.base : Object.keys(bases).find(key => bases[key].name === unique.base)
 	const base = baseId ? entries.find(entry => entry.id === baseId) : undefined
@@ -526,7 +512,7 @@ for (const [id, unique] of Object.entries(await read<Record<string, Unique>>('un
 			name: unique.name,
 			text: unique.mods.map(clean).join('\n'),
 			tags: ['unique', String(base?.fields.slot ?? 'unknown')],
-			stats: statIds('unique', id, unique.mods, uniqueStats),
+			stats: statIds('unique', id, unique.mods, new Set([...(unique.statIds ?? []), ...(base?.stats ?? [])])),
 			fields: {
 				base: baseId ?? unique.base,
 				slot: base?.fields.slot ?? null,

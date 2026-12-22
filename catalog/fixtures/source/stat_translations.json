@@ -31,7 +31,10 @@
 	},
 	{ "ids": ["cannot_evade_attacks"], "English": [{ "string": "Cannot Evade Enemy Attacks" }] },
 	{ "ids": ["additional_strength"], "English": [{ "string": "{0} to [Strength]" }] },
-	{ "ids": ["local_physical_damage_+%"], "English": [{ "string": "{0}% increased [Physical] Damage" }] },
+	{
+		"ids": ["local_physical_damage_+%", "local_weapon_no_physical_damage"],
+		"English": [{ "string": "{0}% increased [Physical] Damage" }]
+	},
 	{ "ids": ["physical_damage_+%"], "English": [{ "string": "{0}% increased [Physical] Damage" }] },
 	{ "ids": ["local_accuracy_rating"], "English": [{ "string": "{0} to [Accuracy] Rating" }] },
 	{ "ids": ["accuracy_rating"], "English": [{ "string": "{0} to [Accuracy] Rating" }] },
@@ -40,5 +43,13 @@
 	{
 		"ids": ["recover_life_on_ignite_once_per_second"],
 		"English": [{ "string": "Recover {0} Life when you [Ignite] an Enemy, no more than once per second" }]
-	}
+	},
+	{
+		"ids": ["alternating_fire_and_cold_damage_+%"],
+		"English": [
+			{ "string": "Alternating every 5 seconds:\n{0}% increased Fire Damage\n{0}% increased Cold Damage" }
+		]
+	},
+	{ "ids": ["local_charm_slots"], "English": [{ "string": "Has {0} [Charm] Slots", "format": ["#"] }] },
+	{ "ids": ["local_additional_charm_slots"], "English": [{ "string": "Has {0} [Charm] Slots", "format": ["+#"] }] }
 ]
